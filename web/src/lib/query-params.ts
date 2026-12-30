@@ -15,6 +15,8 @@ export const ROUTE_OWNED_SEARCH_KEYS = [
   'to',
   'q',
   'region',
+  'area',
+  'days',
   'store',
   'sort',
   'category',

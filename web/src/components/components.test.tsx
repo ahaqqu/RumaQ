@@ -814,7 +814,7 @@ describe('shared UI primitives', () => {
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     // Labelled tabs (#997): the visible label is the accessible name when no
     // unchecked badge is shown (#1129).
-    for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
+    for (const label of ['Beranda', 'Promo', 'Katalog', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }
     // The bar's chrome is capped at the 520px app column and centred (#1044),
@@ -2204,8 +2204,8 @@ describe('shared UI primitives', () => {
     await waitFor(() => {
       expect(screen.getByTestId('account-sync-locale')).toHaveTextContent('en')
       expect(screen.getByTestId('account-sync-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+      expect(document.documentElement.lang).toBe('en')
     })
-    expect(document.documentElement.lang).toBe('en')
     expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/account/settings')).toBe(true)
     expect(readGuestStoreSafe()).toMatchObject({
       locale: 'id',
@@ -2221,8 +2221,8 @@ describe('shared UI primitives', () => {
     await waitFor(() => {
       expect(screen.getByTestId('account-sync-locale')).toHaveTextContent('en')
       expect(screen.getByTestId('account-sync-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+      expect(document.documentElement.lang).toBe('en')
     })
-    expect(document.documentElement.lang).toBe('en')
     expect(readGuestStoreSafe()).toMatchObject({
       locale: 'id',
       retailerRegionId: FIXTURE_REGION_JKT_ID,

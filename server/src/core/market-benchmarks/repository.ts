@@ -35,6 +35,68 @@ export async function readTodayWibDateTx(tx: MarketBenchmarkSqlOrTx, now?: Date)
   return String((row as { today_wib: string }).today_wib)
 }
 
+function mapCommodityRow(raw: unknown): CommodityRecord {
+  const r = raw as {
+    id: string
+    slug: string
+    display_name_id: string
+    display_name_en: string
+    category_group: CommodityCategoryGroup
+    base_unit: CommodityBaseUnit
+    het_idr: string | number | null
+    hap_min_idr: string | number | null
+    hap_max_idr: string | number | null
+    regulation_ref: string | null
+    plausible_min_idr: string | number
+    plausible_max_idr: string | number
+    sort_order: number
+  }
+  return {
+    id: r.id,
+    slug: r.slug,
+    displayNameId: r.display_name_id,
+    displayNameEn: r.display_name_en,
+    categoryGroup: r.category_group,
+    baseUnit: r.base_unit,
+    hetIdr: r.het_idr === null ? null : Number(r.het_idr),
+    hapMinIdr: r.hap_min_idr === null ? null : Number(r.hap_min_idr),
+    hapMaxIdr: r.hap_max_idr === null ? null : Number(r.hap_max_idr),
+    regulationRef: r.regulation_ref,
+    plausibleMinIdr: Number(r.plausible_min_idr),
+    plausibleMaxIdr: Number(r.plausible_max_idr),
+    sortOrder: Number(r.sort_order),
+  }
+}
+
+function mapBenchmarkSeriesRow(raw: unknown): BenchmarkSeriesRow {
+  const r = raw as {
+    id: string
+    source_code: MarketBenchmarkSourceCode
+    commodity_id: string
+    area_code: MarketBenchmarkAreaCode
+    market_tier: MarketBenchmarkTier
+    observed_date: string
+    price_idr: string | number
+    prev_price_idr: string | number | null
+    sanity_status: MarketBenchmarkSanityStatus
+    quarantine_reason: MarketBenchmarkQuarantineReason | null
+    source_url: string
+  }
+  return {
+    id: r.id,
+    sourceCode: r.source_code,
+    commodityId: r.commodity_id,
+    areaCode: r.area_code,
+    marketTier: r.market_tier,
+    observedDate: r.observed_date,
+    priceIdr: Number(r.price_idr),
+    prevPriceIdr: r.prev_price_idr === null ? null : Number(r.prev_price_idr),
+    sanityStatus: r.sanity_status,
+    quarantineReason: r.quarantine_reason,
+    sourceUrl: r.source_url,
+  }
+}
+
 export async function listCommoditiesTx(
   sqlOrTx: MarketBenchmarkSqlOrTx
 ): Promise<CommodityRecord[]> {
@@ -55,38 +117,32 @@ export async function listCommoditiesTx(
       sort_order
     from app.commodities
     order by sort_order asc, slug asc`
-  return rows.map((raw) => {
-    const r = raw as {
-      id: string
-      slug: string
-      display_name_id: string
-      display_name_en: string
-      category_group: CommodityCategoryGroup
-      base_unit: CommodityBaseUnit
-      het_idr: string | number | null
-      hap_min_idr: string | number | null
-      hap_max_idr: string | number | null
-      regulation_ref: string | null
-      plausible_min_idr: string | number
-      plausible_max_idr: string | number
-      sort_order: number
-    }
-    return {
-      id: r.id,
-      slug: r.slug,
-      displayNameId: r.display_name_id,
-      displayNameEn: r.display_name_en,
-      categoryGroup: r.category_group,
-      baseUnit: r.base_unit,
-      hetIdr: r.het_idr === null ? null : Number(r.het_idr),
-      hapMinIdr: r.hap_min_idr === null ? null : Number(r.hap_min_idr),
-      hapMaxIdr: r.hap_max_idr === null ? null : Number(r.hap_max_idr),
-      regulationRef: r.regulation_ref,
-      plausibleMinIdr: Number(r.plausible_min_idr),
-      plausibleMaxIdr: Number(r.plausible_max_idr),
-      sortOrder: Number(r.sort_order),
-    }
-  })
+  return rows.map(mapCommodityRow)
+}
+
+export async function findCommodityBySlugTx(
+  sqlOrTx: MarketBenchmarkSqlOrTx,
+  slug: string
+): Promise<CommodityRecord | null> {
+  const [row] = await sqlOrTx`
+    select
+      id,
+      slug,
+      display_name_id,
+      display_name_en,
+      category_group,
+      base_unit,
+      het_idr,
+      hap_min_idr,
+      hap_max_idr,
+      regulation_ref,
+      plausible_min_idr,
+      plausible_max_idr,
+      sort_order
+    from app.commodities
+    where slug = ${slug}
+    limit 1`
+  return row ? mapCommodityRow(row) : null
 }
 
 export async function listRecentAcceptedBenchmarksForIngestTx(
@@ -110,34 +166,7 @@ export async function listRecentAcceptedBenchmarksForIngestTx(
     where sanity_status = 'accepted'
       and observed_date between ${minObservedDate}::date and ${maxObservedDate}::date
     order by observed_date asc, source_code asc`
-  return rows.map((raw) => {
-    const r = raw as {
-      id: string
-      source_code: MarketBenchmarkSourceCode
-      commodity_id: string
-      area_code: MarketBenchmarkAreaCode
-      market_tier: MarketBenchmarkTier
-      observed_date: string
-      price_idr: string | number
-      prev_price_idr: string | number | null
-      sanity_status: MarketBenchmarkSanityStatus
-      quarantine_reason: MarketBenchmarkQuarantineReason | null
-      source_url: string
-    }
-    return {
-      id: r.id,
-      sourceCode: r.source_code,
-      commodityId: r.commodity_id,
-      areaCode: r.area_code,
-      marketTier: r.market_tier,
-      observedDate: r.observed_date,
-      priceIdr: Number(r.price_idr),
-      prevPriceIdr: r.prev_price_idr === null ? null : Number(r.prev_price_idr),
-      sanityStatus: r.sanity_status,
-      quarantineReason: r.quarantine_reason,
-      sourceUrl: r.source_url,
-    }
-  })
+  return rows.map(mapBenchmarkSeriesRow)
 }
 
 export async function upsertMarketBenchmarksTx(
@@ -472,34 +501,49 @@ export async function listPublicAcceptedBenchmarksTx(
       and (${!retailOnly}::boolean or market_tier = 'market_retail')
     order by observed_date asc, source_code asc`
 
-  return rows.map((raw) => {
-    const r = raw as {
-      id: string
-      source_code: MarketBenchmarkSourceCode
-      commodity_id: string
-      area_code: MarketBenchmarkAreaCode
-      market_tier: MarketBenchmarkTier
-      observed_date: string
-      price_idr: string | number
-      prev_price_idr: string | number | null
-      sanity_status: MarketBenchmarkSanityStatus
-      quarantine_reason: MarketBenchmarkQuarantineReason | null
-      source_url: string
-    }
-    return {
-      id: r.id,
-      sourceCode: r.source_code,
-      commodityId: r.commodity_id,
-      areaCode: r.area_code,
-      marketTier: r.market_tier,
-      observedDate: r.observed_date,
-      priceIdr: Number(r.price_idr),
-      prevPriceIdr: r.prev_price_idr === null ? null : Number(r.prev_price_idr),
-      sanityStatus: r.sanity_status,
-      quarantineReason: r.quarantine_reason,
-      sourceUrl: r.source_url,
-    }
-  })
+  return rows.map(mapBenchmarkSeriesRow)
+}
+
+// Public read query: NEVER selects source_raw_min_idr or source_raw_max_idr.
+export async function listPublicAcceptedCommodityHistoryTx(
+  tx: MarketBenchmarkSqlOrTx,
+  {
+    areaCode,
+    commodityId,
+    minObservedDate,
+    effectiveAsOf,
+  }: {
+    areaCode: JabodetabekAreaCode
+    commodityId: string
+    minObservedDate: string
+    effectiveAsOf: string
+  }
+): Promise<BenchmarkSeriesRow[]> {
+  const areas: JabodetabekAreaCode[] =
+    areaCode === 'dki-jakarta' ? ['dki-jakarta'] : [areaCode, 'dki-jakarta']
+
+  const rows = await tx`
+    select
+      id,
+      source_code,
+      commodity_id,
+      area_code,
+      market_tier,
+      observed_date::text as observed_date,
+      price_idr,
+      prev_price_idr,
+      sanity_status,
+      quarantine_reason,
+      source_url
+    from app.market_benchmarks
+    where sanity_status = 'accepted'
+      and commodity_id = ${commodityId}::uuid
+      and area_code = any(${areas}::text[])
+      and observed_date between ${minObservedDate}::date and ${effectiveAsOf}::date
+      and market_tier in ('market_retail', 'market_wholesale')
+    order by observed_date asc, source_code asc`
+
+  return rows.map(mapBenchmarkSeriesRow)
 }
 
 export async function listCommodityProductLinksTx(

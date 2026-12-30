@@ -43,6 +43,7 @@ campaign-page-url.spec.ts        src/features/catalog
 fixtures-17.spec.ts              src/fixtures src/features/catalog src/features/shopping src/features/admin-review
 page-titles.spec.ts              src/lib/page-titles.ts
 pantry-gate-c6.spec.ts           src/features/pantry src/features/profile src/lib/pantry-queries.ts src/lib/household-queries.ts
+pasar-benchmarks.spec.ts         src/features/pasar src/lib/pasar-area.ts src/lib/last-catalog-tab.ts src/components/CatalogSegment.tsx
 product-back-nav.spec.ts         src/features/catalog src/features/watchlist src/lib/nav-origin.ts src/lib/navigation-fallback.ts
 product-proof-link.spec.ts       src/features/catalog
 product-share.spec.ts            src/features/share src/features/catalog

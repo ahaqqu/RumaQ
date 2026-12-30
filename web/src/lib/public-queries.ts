@@ -2,17 +2,21 @@ import { QueryClient, infiniteQueryOptions, queryOptions, useMutation } from '@t
 import { useTranslation } from 'react-i18next'
 import {
   FIXTURE_REGION_JKT_ID,
+  buildFixtureMarketBenchmarkDetail,
   fixtureCategoryCounts,
   getCatalogFixture,
   type CatalogFixtureSet,
   type PublicCampaignDetailDto,
   type PublicCampaignsDto,
   type PublicHomeDto,
+  type PublicMarketBenchmarkDetailDto,
+  type PublicMarketBenchmarksDto,
   type PublicMetaDto,
   type PublicOfferDto,
   type PublicOffersDto,
   type PublicProductDetailDto,
 } from '../fixtures'
+import type { JabodetabekAreaCode } from './pasar-area'
 import {
   ApiError,
   apiRequest,
@@ -28,10 +32,15 @@ export type {
   PublicCampaignSummaryDto,
   PublicCampaignsDto,
   PublicHomeDto,
+  PublicMarketBenchmarkCommodityDto,
+  PublicMarketBenchmarkDetailDto,
+  PublicMarketBenchmarkHistoryPointDto,
+  PublicMarketBenchmarksDto,
   PublicMetaDto,
   PublicOfferDto,
   PublicOffersDto,
   PublicProductDetailDto,
+  PublicProductMarketBenchmarkDto,
 } from '../fixtures/catalog-fixtures'
 
 export type OfferSort = NonNullable<QueryParams<'/api/v1/offers', 'get'>>['sort']
@@ -565,26 +574,49 @@ export function publicCampaignPageOffersQueryOptions(
   })
 }
 
-export function publicProductQueryKey(productId: string, regionId?: string | null, asOf?: string) {
+export function publicProductQueryKey(
+  productId: string,
+  regionId?: string | null,
+  asOf?: string,
+  area?: JabodetabekAreaCode
+) {
   return [
     'public',
     'product',
     productId,
-    { regionId: regionId ?? null, asOf: asOf ?? null },
+    {
+      regionId: regionId ?? null,
+      asOf: asOf ?? null,
+      ...(area && area !== 'dki-jakarta' ? { area } : {}),
+    },
   ] as const
 }
 
 export function publicProductQueryOptions(
   productId: string,
-  params: { regionId?: string | null; asOf?: string } = {}
+  params: { regionId?: string | null; asOf?: string; area?: JabodetabekAreaCode } = {}
 ) {
   return queryOptions<PublicProductDetailDto>({
-    queryKey: publicProductQueryKey(productId, params.regionId, params.asOf),
+    queryKey: publicProductQueryKey(productId, params.regionId, params.asOf, params.area),
     queryFn: async ({ signal }) => {
       maybeThrowNetworkFixtureError()
       const fixture = readFixtureFromLocation()
       if (fixture) {
-        return getCatalogFixture(fixture).productDetail
+        const detail = getCatalogFixture(fixture).productDetail
+        if (detail.marketBenchmark && params.area && params.area !== 'dki-jakarta') {
+          return {
+            ...detail,
+            marketBenchmark: {
+              ...detail.marketBenchmark,
+              observedAreaCode:
+                detail.marketBenchmark.sourceCode === 'info_pangan_jakarta'
+                  ? 'dki-jakarta'
+                  : params.area,
+              isFallbackArea: detail.marketBenchmark.sourceCode === 'info_pangan_jakarta',
+            },
+          }
+        }
+        return detail
       }
       return apiRequest({
         method: 'get',
@@ -592,6 +624,112 @@ export function publicProductQueryOptions(
         pathParams: { id: productId },
         query: {
           regionId: params.regionId ?? undefined,
+          area: params.area,
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export function publicMarketBenchmarksQueryKey(
+  params: { area?: JabodetabekAreaCode; asOf?: string } = {}
+) {
+  return [
+    'public',
+    'market-benchmarks',
+    {
+      area: params.area ?? 'dki-jakarta',
+      asOf: params.asOf ?? null,
+    },
+  ] as const
+}
+
+export function publicMarketBenchmarksQueryOptions(
+  params: { area?: JabodetabekAreaCode; asOf?: string } = {}
+) {
+  const area = params.area ?? 'dki-jakarta'
+  return queryOptions<PublicMarketBenchmarksDto>({
+    queryKey: publicMarketBenchmarksQueryKey({ area, asOf: params.asOf }),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        return getCatalogFixture(fixture).marketBenchmarksByArea[area]
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/market-benchmarks',
+        query: {
+          area,
+          asOf: params.asOf,
+        },
+        signal,
+      })
+    },
+  })
+}
+
+export type MarketBenchmarkHistoryDays = 7 | 30 | 90
+
+export function publicMarketBenchmarkDetailQueryKey(params: {
+  slug: string
+  area?: JabodetabekAreaCode
+  days?: MarketBenchmarkHistoryDays
+  asOf?: string
+}) {
+  return [
+    'public',
+    'market-benchmark-detail',
+    params.slug,
+    {
+      area: params.area ?? 'dki-jakarta',
+      days: params.days ?? 30,
+      asOf: params.asOf ?? null,
+    },
+  ] as const
+}
+
+export function publicMarketBenchmarkDetailQueryOptions(params: {
+  slug: string
+  area?: JabodetabekAreaCode
+  days?: MarketBenchmarkHistoryDays
+  asOf?: string
+}) {
+  const area = params.area ?? 'dki-jakarta'
+  const days = params.days ?? 30
+  return queryOptions<PublicMarketBenchmarkDetailDto>({
+    queryKey: publicMarketBenchmarkDetailQueryKey({
+      slug: params.slug,
+      area,
+      days,
+      asOf: params.asOf,
+    }),
+    queryFn: async ({ signal }) => {
+      maybeThrowNetworkFixtureError()
+      const fixture = readFixtureFromLocation()
+      if (fixture) {
+        const detail = buildFixtureMarketBenchmarkDetail(
+          getCatalogFixture(fixture).marketBenchmarksByArea,
+          { slug: params.slug, area, days }
+        )
+        if (!detail) {
+          throw new ApiError({
+            message: 'Commodity not found',
+            status: 404,
+            code: 'not_found',
+          })
+        }
+        return detail
+      }
+      return apiRequest({
+        method: 'get',
+        path: '/api/v1/market-benchmarks/{slug}',
+        pathParams: { slug: params.slug },
+        query: {
+          area,
+          days: String(days) as '7' | '30' | '90',
           asOf: params.asOf,
         },
         signal,

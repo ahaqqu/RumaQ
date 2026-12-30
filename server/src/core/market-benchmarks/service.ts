@@ -10,20 +10,24 @@ import {
   CROSS_SOURCE_CONFIRM_WINDOW_DAYS,
   INGEST_MAX_AGE_DAYS,
   JUMP_LOOKBACK_DAYS,
+  PUBLIC_ACTIVE_WINDOW_DAYS,
   calendarDayDiff,
   evaluateIngestBatchGates,
   isStrictCalendarDate,
   resolveAreaBenchmarks,
+  resolveCommodityBenchmarkDetail,
   resolveProductBenchmarksFromRows,
   shiftIsoDate,
 } from './gates'
 import { matchProductsToCommodities } from './matcher'
 import {
+  findCommodityBySlugTx,
   isPostgresUniqueViolation,
   listCommoditiesTx,
   listCommodityProductLinksTx,
   listMatchableProductsTx,
   listPublicAcceptedBenchmarksTx,
+  listPublicAcceptedCommodityHistoryTx,
   listRecentAcceptedBenchmarksForIngestTx,
   lockMarketBenchmarksIngestTx,
   readMarketBenchmarksVersionClockTx,
@@ -37,7 +41,9 @@ import {
 import type {
   CommodityRecord,
   JabodetabekAreaCode,
+  MarketBenchmarkHistoryDays,
   MarketBenchmarkReadEnvelope,
+  PublicMarketBenchmarkDetailResponse,
   PublicMarketBenchmarksResponse,
   PublicProductMarketBenchmark,
 } from './types'
@@ -223,6 +229,53 @@ export async function getPublicMarketBenchmarks(
     })
     const digest = sha256Hex(
       `mb-v1|${clock.benchVer}|${clock.commVer}|${clock.jakartaDate}|${clock.effectiveAsOf}|${area}`
+    )
+    return {
+      data,
+      etag: `W/"${digest.slice(0, 24)}"`,
+      nextTransitionAt: clock.nextTransitionAt,
+    }
+  })
+}
+
+export async function getPublicMarketBenchmarkBySlug(
+  sql: MarketBenchmarkSql,
+  input: {
+    slug: string
+    area?: JabodetabekAreaCode
+    days?: MarketBenchmarkHistoryDays
+    asOf?: string
+    now?: Date
+  }
+): Promise<MarketBenchmarkReadEnvelope<PublicMarketBenchmarkDetailResponse> | null> {
+  const area: JabodetabekAreaCode = input.area ?? 'dki-jakarta'
+  const days: MarketBenchmarkHistoryDays = input.days ?? 30
+  return sql.begin('read only', async (tx) => {
+    const [commodity, clock] = await Promise.all([
+      findCommodityBySlugTx(tx, input.slug),
+      readMarketBenchmarksVersionClockTx(tx, input.asOf, input.now),
+    ])
+    if (commodity === null) {
+      return null
+    }
+    const lookbackDays = Math.max(days - 1, PUBLIC_ACTIVE_WINDOW_DAYS)
+    const minObservedDate = shiftIsoDate(clock.effectiveAsOf, -lookbackDays)
+    const acceptedRows = await listPublicAcceptedCommodityHistoryTx(tx, {
+      areaCode: area,
+      commodityId: commodity.id,
+      minObservedDate,
+      effectiveAsOf: clock.effectiveAsOf,
+    })
+    const data = resolveCommodityBenchmarkDetail({
+      commodity,
+      acceptedRows,
+      area,
+      asOfDate: clock.effectiveAsOf,
+      nextTransitionAt: clock.nextTransitionAt,
+      days,
+    })
+    const digest = sha256Hex(
+      `mb-detail-v1|${clock.benchVer}|${clock.commVer}|${clock.jakartaDate}|${clock.effectiveAsOf}|${input.slug}|${area}|${days}`
     )
     return {
       data,

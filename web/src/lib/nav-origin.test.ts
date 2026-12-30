@@ -93,17 +93,22 @@ describe('nav origin tracking', () => {
   it('maps an origin pathname to the bottom tab that owns it', () => {
     expect(resolveNavTabLabelKey('/')).toBe('nav.tabs.home')
     expect(resolveNavTabLabelKey('/promos')).toBe('nav.tabs.promos')
-    expect(resolveNavTabLabelKey('/campaigns/c1')).toBe('nav.tabs.flyers')
+    expect(resolveNavTabLabelKey('/campaigns/c1')).toBe('nav.tabs.catalog')
+    expect(resolveNavTabLabelKey('/pasar')).toBe('nav.tabs.catalog')
+    expect(resolveNavTabLabelKey('/pasar/info')).toBe('nav.tabs.catalog')
+    expect(resolveNavTabLabelKey('/pasar/cabai-merah-keriting')).toBe('nav.tabs.catalog')
     expect(resolveNavTabLabelKey('/watchlist')).toBe('nav.tabs.shop')
     expect(resolveNavTabLabelKey('/household/pantry')).toBe('nav.tabs.shop')
     expect(resolveNavTabLabelKey('/privacy')).toBeNull()
   })
 
-  it('labels product and non-tab origins as a generic Back and campaign origins as Flyers', () => {
+  it('labels product and non-tab origins as a generic Back and campaign/pasar origins as Catalog', () => {
     expect(resolveOriginLabelKey('/products/p1')).toBe('common.back')
     expect(resolveOriginLabelKey('/privacy')).toBe('common.back')
-    expect(resolveOriginLabelKey('/campaigns/c1')).toBe('nav.tabs.flyers')
-    expect(resolveOriginLabelKey('/campaigns')).toBe('nav.tabs.flyers')
+    expect(resolveOriginLabelKey('/campaigns/c1')).toBe('nav.tabs.catalog')
+    expect(resolveOriginLabelKey('/campaigns')).toBe('nav.tabs.catalog')
+    expect(resolveOriginLabelKey('/pasar')).toBe('nav.tabs.catalog')
+    expect(resolveOriginLabelKey('/pasar/cabai-merah-keriting')).toBe('nav.tabs.catalog')
     expect(resolveOriginLabelKey('/promos')).toBe('nav.tabs.promos')
     expect(resolveOriginLabelKey('/')).toBe('nav.tabs.home')
   })

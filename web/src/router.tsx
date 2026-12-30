@@ -57,9 +57,11 @@ export function createAppRouter({
     // per-history-entry key.
     getScrollRestorationKey: (location) =>
       resolvePersonalTabRoute(location.pathname) ??
-      (location.pathname === '/promos'
-        ? promoScrollRestorationKey(location.search as Record<string, unknown>)
-        : (location.state as { __TSR_key?: string } | undefined)?.__TSR_key || location.href),
+      (location.pathname === '/campaigns' || location.pathname === '/pasar'
+        ? location.pathname
+        : location.pathname === '/promos'
+          ? promoScrollRestorationKey(location.search as Record<string, unknown>)
+          : (location.state as { __TSR_key?: string } | undefined)?.__TSR_key || location.href),
   })
   // Client-only, like scroll restoration: a detail page's back control needs to
   // know which in-app page its history entry was pushed from.

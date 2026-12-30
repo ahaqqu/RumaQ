@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market-benchmarks/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Single Jabodetabek pasar commodity benchmark with daily retail and wholesale pasar induk price history over 7, 30, or 90 days. */
+        get: operations["getApiV1MarketBenchmarksBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{id}": {
         parameters: {
             query?: never;
@@ -2396,6 +2413,136 @@ export interface operations {
                             path?: string;
                             message: string;
                         }[];
+                    };
+                };
+            };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
+                    };
+                };
+            };
+        };
+    };
+    getApiV1MarketBenchmarksBySlug: {
+        parameters: {
+            query?: {
+                area?: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                days?: "7" | "30" | "90";
+                asOf?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Commodity benchmark detail and price history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        area: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                        asOfDate: string;
+                        latestObservedDate: string | null;
+                        /** @enum {string} */
+                        freshness: "fresh" | "holiday_gap" | "stale";
+                        nextTransitionAt: string;
+                        /** @enum {number} */
+                        days: 7 | 30 | 90;
+                        commodity: {
+                            id: string;
+                            slug: string;
+                            displayNameId: string;
+                            displayNameEn: string;
+                            /** @enum {string} */
+                            categoryGroup: "beras" | "minyak_gula" | "bumbu_sayur" | "protein" | "energi_lain";
+                            /** @enum {string} */
+                            baseUnit: "kg" | "L" | "ekor" | "butir" | "tabung";
+                            sortOrder: number;
+                            retail: {
+                                priceIdr: number;
+                                prevPriceIdr: number | null;
+                                observedDate: string;
+                                /** @enum {string} */
+                                sourceCode: "pihps_bi" | "info_pangan_jakarta" | "sp2kp_kemendag";
+                                median7dIdr: number | null;
+                                delta7dPct: number | null;
+                                isFallbackArea: boolean;
+                                /** @enum {string} */
+                                observedAreaCode: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                            } | null;
+                            wholesale: {
+                                priceIdr: number;
+                                observedDate: string;
+                                retailSpreadPct: number | null;
+                                delta7dPct: number | null;
+                            } | null;
+                            regulation: {
+                                hetIdr: number | null;
+                                hapMinIdr: number | null;
+                                hapMaxIdr: number | null;
+                                regulationRef: string | null;
+                            } | null;
+                        };
+                        history: {
+                            observedDate: string;
+                            retailPriceIdr: number | null;
+                            wholesalePriceIdr: number | null;
+                            isFallbackArea: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid path or query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Commodity slug not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "not_found";
+                    };
+                };
+            };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
                     };
                 };
             };

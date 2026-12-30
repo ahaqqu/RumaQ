@@ -9,6 +9,7 @@ import {
 import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
+  buildFixtureMarketBenchmarkDetail,
   fixtureCategoryCounts,
   getCatalogFixture,
   type CatalogFixtureSet,
@@ -16,10 +17,15 @@ import {
   type PublicCampaignSummaryDto,
   type PublicCampaignsDto,
   type PublicHomeDto,
+  type PublicMarketBenchmarkCommodityDto,
+  type PublicMarketBenchmarkDetailDto,
+  type PublicMarketBenchmarkHistoryPointDto,
+  type PublicMarketBenchmarksDto,
   type PublicMetaDto,
   type PublicOfferDto,
   type PublicOffersDto,
   type PublicProductDetailDto,
+  type PublicProductMarketBenchmarkDto,
 } from './catalog-fixtures'
 import { FIXTURE_KEYS, type FixtureErrorSubMode, type FixtureKey } from './types'
 
@@ -29,6 +35,7 @@ export {
   FIXTURE_KEYS,
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
+  buildFixtureMarketBenchmarkDetail,
   fixtureCategoryCounts,
   getCatalogFixture,
 }
@@ -44,10 +51,15 @@ export type {
   PublicCampaignSummaryDto,
   PublicCampaignsDto,
   PublicHomeDto,
+  PublicMarketBenchmarkCommodityDto,
+  PublicMarketBenchmarkDetailDto,
+  PublicMarketBenchmarkHistoryPointDto,
+  PublicMarketBenchmarksDto,
   PublicMetaDto,
   PublicOfferDto,
   PublicOffersDto,
   PublicProductDetailDto,
+  PublicProductMarketBenchmarkDto,
 }
 
 export function getAdminFixture(key: FixtureKey | null): AdminReviewFixtureSet {

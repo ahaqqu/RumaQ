@@ -1,3 +1,4 @@
+import type { JabodetabekAreaCode } from '../lib/pasar-area'
 import type { ShoppingSummaryInput } from '../lib/shopping-summary'
 import {
   AS_OF,
@@ -51,9 +52,20 @@ import {
   type PublicOffersDto,
   type PublicProductDetailDto,
 } from './catalog-fixture-data'
+import {
+  FIXTURE_SANIA_MARKET_BENCHMARK,
+  buildFixtureMarketBenchmarkDetail,
+  buildMarketBenchmarksByArea,
+  type PublicMarketBenchmarkCommodityDto,
+  type PublicMarketBenchmarkDetailDto,
+  type PublicMarketBenchmarkHistoryPointDto,
+  type PublicMarketBenchmarksDto,
+  type PublicProductMarketBenchmarkDto,
+} from './pasar-fixture-data'
 import type { FixtureKey } from './types'
 
 export {
+  buildFixtureMarketBenchmarkDetail,
   FIXTURE_CAMPAIGN_CURRENT_ID,
   FIXTURE_CAMPAIGN_ENDED_ID,
   FIXTURE_CAMPAIGN_LONG_ID,
@@ -88,10 +100,15 @@ export type {
   PublicCampaignSummaryDto,
   PublicCampaignsDto,
   PublicHomeDto,
+  PublicMarketBenchmarkCommodityDto,
+  PublicMarketBenchmarkDetailDto,
+  PublicMarketBenchmarkHistoryPointDto,
+  PublicMarketBenchmarksDto,
   PublicMetaDto,
   PublicOfferDto,
   PublicOffersDto,
   PublicProductDetailDto,
+  PublicProductMarketBenchmarkDto,
 }
 
 export interface CatalogFixtureSet {
@@ -101,6 +118,7 @@ export interface CatalogFixtureSet {
   campaigns: PublicCampaignsDto
   campaignDetail: PublicCampaignDetailDto
   productDetail: PublicProductDetailDto
+  marketBenchmarksByArea: Record<JabodetabekAreaCode, PublicMarketBenchmarksDto>
   isStale: boolean
   shoppingItems: ShoppingSummaryInput[]
 }
@@ -135,6 +153,8 @@ function buildStandardSet(opts: {
   campaigns: PublicCampaignSummaryDto[]
   campaignDetail?: PublicCampaignDetailDto
   productDetail?: PublicProductDetailDto
+  productMarketBenchmark?: PublicProductDetailDto['marketBenchmark']
+  marketBenchmarksByArea?: Record<JabodetabekAreaCode, PublicMarketBenchmarksDto>
   shoppingItems?: ShoppingSummaryInput[]
   lastCheckedAt?: string | null
   isStale?: boolean
@@ -168,8 +188,14 @@ function buildStandardSet(opts: {
       product: primaryOffer.product,
       currentOffers: opts.offers.length > 0 ? [primaryOffer] : [],
       lastKnownValidUntilInclusive: primaryOffer.validUntilInclusive,
+      marketBenchmark: opts.productMarketBenchmark ?? null,
       meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
     },
+    marketBenchmarksByArea:
+      opts.marketBenchmarksByArea ??
+      buildMarketBenchmarksByArea({
+        freshness: opts.isStale ? 'stale' : 'fresh',
+      }),
     isStale: opts.isStale ?? false,
     shoppingItems: opts.shoppingItems ?? DEFAULT_PARTIAL_SHOPPING.slice(0, 1),
   }
@@ -182,6 +208,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
         offers: [],
         campaigns: [],
         lastCheckedAt: null,
+        marketBenchmarksByArea: buildMarketBenchmarksByArea({ empty: true }),
         campaignDetail: {
           status: 'ended',
           campaign: CAMPAIGN_ENDED,
@@ -204,6 +231,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
       return buildStandardSet({
         offers: [OFFER_SANIA],
         campaigns: [{ ...CAMPAIGN_CURRENT, verifiedOfferCount: 1 }],
+        productMarketBenchmark: FIXTURE_SANIA_MARKET_BENCHMARK,
       })
 
     case 'long': {
@@ -498,6 +526,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           lastKnownValidUntilInclusive: OFFER_SANIA.validUntilInclusive,
           meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 3 },
         },
+        marketBenchmarksByArea: buildMarketBenchmarksByArea(),
         isStale: false,
         shoppingItems: DEFAULT_PARTIAL_SHOPPING,
       }

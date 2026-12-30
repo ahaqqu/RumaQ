@@ -21,6 +21,7 @@
     "tabs": {
       "home": "Beranda",
       "promos": "Promo",
+      "catalog": "Katalog",
       "flyers": "Brosur",
       "shop": "Belanja",
       "profile": "Profil"
@@ -63,6 +64,10 @@
     "home": "RumaQ — Promo Terverifikasi",
     "promos": "Cari & Filter Promo — RumaQ",
     "campaigns": "Katalog & Kampanye — RumaQ",
+    "pasar": "Harga Pasar Jabodetabek — RumaQ",
+    "pasarInfo": "Tentang Data Harga Pasar — RumaQ",
+    "pasarDetail": "Patokan Pasar — RumaQ",
+    "pasarNotFound": "Komoditas Tidak Ditemukan — RumaQ",
     "watchlist": "Favorit & Pantauan — RumaQ",
     "shopping": "Daftar Belanja — RumaQ",
     "profile": "Profil — RumaQ",
@@ -1224,6 +1229,158 @@
       "moduleDisabled": "Modul Stok Dapur sedang nonaktif. Aktifkan kembali di Profil.",
       "shoppingListMissing": "Daftar belanja belum tersedia. Buka halaman Belanja terlebih dahulu lalu coba lagi.",
       "shoppingAddFailed": "Gagal menambahkan ke Daftar Belanja. Coba lagi."
+    }
+  },
+  "catalog": {
+    "segmentGroupLabel": "Bagian Katalog",
+    "segmentBrochures": "Brosur",
+    "segmentPasar": "Pasar"
+  },
+  "pasar": {
+    "heroTitleFallback": "Harga Pasar",
+    "heroDownUnit": "bahan lagi turun",
+    "heroTotalUnit": "patokan pasar",
+    "heroHighCount": "{{count}} masih mahal",
+    "heroProofLine": "Data pasar {{date}} · Harga dibulatkan",
+    "heroProofFallback": "Data pasar resmi · Harga dibulatkan",
+    "heroHowToRead": "Cara baca",
+    "areaSelectorLabel": "Pilih wilayah Jabodetabek",
+    "categoriesGroupLabel": "Kategori bahan pokok",
+    "categories": {
+      "all": "Semua",
+      "beras": "Beras",
+      "minyak_gula": "Minyak & Gula",
+      "bumbu_sayur": "Cabai & Bumbu",
+      "protein": "Telur & Daging",
+      "energi_lain": "Energi & Lain"
+    },
+    "status": {
+      "down": "Lagi turun",
+      "steady": "Stabil",
+      "up": "Mulai naik",
+      "pricey_easing": "Masih mahal · turun",
+      "pricey": "Lagi mahal",
+      "unavailable": "Belum tersedia"
+    },
+    "holidayGapBanner": "Hari ini pasar libur atau data harian belum terbit — menampilkan patokan hari perdagangan terakhir.",
+    "fallbackNotice": "Sebagian bahan memakai Acuan DKI Jakarta",
+    "fallbackLearnMore": "Pelajari",
+    "fallbackChip": "Acuan DKI",
+    "emptyCategory": "Belum ada komoditas di kategori ini.",
+    "cardDetailAria": "Detail {{name}}",
+    "wholesaleLine": "Pasar induk Rp {{price}} / {{unit}}",
+    "retailPortions": "Beli eceran: ¼ kg Rp {{quarter}} · ½ kg Rp {{half}}",
+    "normalGuide": "Patokan normal: {{range}}",
+    "viewPriceChart": "Lihat grafik harga →",
+    "footerInfoLink": "Tentang data pasar, arti status & sumber resmi →",
+    "detail": {
+      "backToPasar": "Kembali ke Pasar",
+      "retailLabel": "Rata-rata pasar",
+      "wholesaleLabel": "Pasar induk",
+      "chartHeading": "Grafik Harga",
+      "rangeGroupLabel": "Rentang hari grafik",
+      "rangeDays": "{{days}} hari",
+      "legendRetail": "Rata-rata pasar",
+      "legendWholesale": "Pasar induk",
+      "chartAria": "Grafik riwayat harga {{name}}",
+      "readoutRetail": "Pasar",
+      "readoutWholesale": "Induk",
+      "minLabel": "Terendah",
+      "maxLabel": "Tertinggi",
+      "collectingHistory": "Riwayat harga sedang dikumpulkan — grafik akan terisi otomatis setiap hari kerja.",
+      "notFoundTitle": "Komoditas tidak ditemukan",
+      "notFoundBody": "Komoditas pasar ini tidak tersedia atau tautannya tidak valid.",
+      "browsePasarCta": "Lihat semua harga pasar",
+      "footerInfoLink": "Tentang data pasar & sumber resmi →"
+    },
+    "productPanel": {
+      "heading": "Banding Harga Pasar",
+      "marketPriceLabel": "Pasar {{area}}:",
+      "subtitle": "{{commodity}} ({{unit}}) · Data pasar {{date}}",
+      "belowMarket": "Lebih hemat {{pct}}%",
+      "aboveMarket": "Di atas pasar {{pct}}%",
+      "nearMarket": "Setara harga pasar",
+      "viewPasar": "Lihat pasar →",
+      "aboutData": "Tentang data"
+    },
+    "info": {
+      "backToPasar": "Kembali ke Pasar",
+      "badge": "Tentang Data Pasar",
+      "title": "Cara Baca & Sumber Harga Pasar",
+      "subtitle": "Contoh interaktif arti setiap angka di kartu pasar beserta daftar sumber resmi Jabodetabek.",
+      "exampleHeading": "Contoh cara baca kartu",
+      "examplePrompt": "Ketuk bagian harga atau tombol di bawah untuk melihat arti dan sumber datanya.",
+      "exampleGroupLabel": "Pilih bagian kartu contoh",
+      "exampleSampleName": "Cabai Merah Keriting",
+      "exampleRetailPrice": "Rp 58.400",
+      "exampleRetailUnit": "/ kg",
+      "exampleWholesale": "Pasar induk Rp 47.500 / kg",
+      "examplePortions": "Beli eceran: ¼ kg Rp 14.600 · ½ kg Rp 29.200",
+      "exampleNormal": "Patokan normal: Rp 37.000–55.000/kg",
+      "exampleStatus": "Masih mahal · turun",
+      "calloutMeaningLabel": "Apa artinya",
+      "calloutSourceLabel": "Asal data",
+      "parts": {
+        "retail": {
+          "pill": "1. Harga pasar",
+          "title": "Harga pasar (eceran kota)",
+          "meaning": "Rata-rata harga jual eceran di pasar tradisional kota pilihan (dibulatkan ke Rp 100 terdekat). Bukan harga tetap tiap lapak.",
+          "source": "Survei harian PIHPS Nasional (Bank Indonesia) & Info Pangan Jakarta."
+        },
+        "wholesale": {
+          "pill": "2. Pasar induk",
+          "title": "Harga pasar induk",
+          "meaning": "Harga pedagang besar / grosir di pasar induk sebagai pembanding sebelum barang masuk ke lapak eceran. Hanya tampil jika datanya tersedia di kota tersebut.",
+          "source": "Data pedagang besar PIHPS Nasional (Bank Indonesia)."
+        },
+        "portions": {
+          "pill": "3. Beli eceran",
+          "title": "Perkiraan beli eceran",
+          "meaning": "Perkiraan harga jika membeli porsi kecil (¼ kg dan ½ kg) untuk bumbu, sayur, telur, daging, atau ikan.",
+          "source": "Dihitung otomatis oleh RumaQ (Harga pasar ÷ 4 dan ÷ 2, dibulatkan ke Rp 100 terdekat)."
+        },
+        "normal": {
+          "pill": "4. Patokan normal",
+          "title": "Patokan harga normal",
+          "meaning": "Kisaran harga wajar atau batas atas resmi pemerintah (HET atau HAP) untuk menilai apakah harga pasar sedang wajar atau lagi mahal.",
+          "source": "Badan Pangan Nasional (Bapanas) & Kementerian Perdagangan RI."
+        },
+        "status": {
+          "pill": "5. Label status",
+          "title": "Label status warna",
+          "meaning": "Ringkasan singkat dari tren harga 7 hari terakhir dibandingkan patokan normal (lihat arti 5 warna di bawah).",
+          "source": "Disimpulkan otomatis oleh RumaQ dari riwayat harga pasar & patokan pemerintah."
+        }
+      },
+      "statusHeading": "Arti 5 status warna",
+      "statusIntro": "Setiap komoditas mendapat satu status gabungan berdasarkan pergerakan harga 7 hari dan patokan pemerintah (jika ada):",
+      "statusDesc": {
+        "down": "Harga pasar sedang turun (≥3%) dan berada dalam batas wajar.",
+        "steady": "Harga pasar relatif stabil tanpa lonjakan berarti.",
+        "up": "Harga pasar mulai naik (≥3%), meski masih di dalam batas patokan.",
+        "pricey_easing": "Harga masih di atas patokan pemerintah (HET/HAP), tetapi sudah mulai turun.",
+        "pricey": "Harga pasar sedang di atas patokan pemerintah (HET/HAP).",
+        "unavailable": "Jika pengamatan terbaru belum tersedia atau tertahan penyaring kewajaran, kartu bertanda Belum tersedia."
+      },
+      "fallbackHeading": "Apa arti Acuan DKI Jakarta?",
+      "fallbackBody": "Untuk Kota Depok, Bekasi, Bogor, dan Tangerang, sebagian bahan khusus (seperti komoditas dari Info Pangan Jakarta) atau pengamatan harian yang kosong sementara merujuk ke rata-rata DKI Jakarta. Kartu selalu menandainya secara terbuka dengan lencana Acuan DKI.",
+      "fallbackExampleLabel": "Contoh tanda pada kartu:",
+      "sourcesHeading": "Daftar sumber data & jadwal pembaruan",
+      "sourcesDataLabel": "Data:",
+      "sourcesList": {
+        "pihpsTitle": "1. PIHPS Nasional — Bank Indonesia",
+        "pihpsUrl": "bi.go.id/hargapangan",
+        "pihpsData": "Rata-rata harga pasar tradisional & harga pasar induk (pedagang besar) untuk DKI Jakarta, Depok, Bekasi, Bogor, dan Tangerang.",
+        "ipjTitle": "2. Info Pangan Jakarta — Perumda Pasar Jaya / Pemprov DKI",
+        "ipjUrl": "infopangan.jakarta.go.id",
+        "ipjData": "Rata-rata harga harian pasar tradisional DKI Jakarta untuk bahan tambahan (seperti MinyakKita, ikan kembung, tahu, dan tempe).",
+        "govTitle": "3. Badan Pangan Nasional (Bapanas) & Kemendag RI",
+        "govData": "Batas harga resmi (HET & HAP) sebagai patokan kewajaran harga.",
+        "rumaqTitle": "4. Perhitungan Otomatis RumaQ",
+        "rumaqData": "Perkiraan beli eceran (¼ kg & ½ kg), pembulatan ke Rp 100, label status, dan grafik riwayat 7/30/90 hari."
+      },
+      "sourcesSchedule": "Jadwal pembaruan: 2× sehari pada hari kerja dengan penyaring otomatis untuk menahan salah ketik data mentah. RumaQ tidak berafiliasi dengan penerbit sumber resmi; hak atas data tetap milik masing-masing instansi.",
+      "backButton": "Kembali ke Harga Pasar"
     }
   }
 }

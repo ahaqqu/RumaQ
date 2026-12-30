@@ -15,6 +15,9 @@ const RESPONSIVE_ROUTES = [
   '/?fixture=partial-total',
   '/promos?fixture=partial-total',
   '/campaigns?fixture=partial-total',
+  '/pasar?fixture=partial-total',
+  '/pasar/cabai-merah-keriting?fixture=partial-total',
+  '/pasar/info',
   `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
   `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`,
   '/shopping?fixture=partial-total',
@@ -52,7 +55,7 @@ test.describe('Responsive matrix, target sizes, zoom/reflow & reduced motion', (
       if (vp.isMobile) {
         const mobileNav = page.getByRole('navigation', { name: 'Navigasi bawah' })
         await expect(mobileNav).toBeVisible()
-        for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
+        for (const label of ['Beranda', 'Promo', 'Katalog', 'Belanja', 'Profil']) {
           await expect(mobileNav.getByRole('link', { name: label })).toBeVisible()
         }
 

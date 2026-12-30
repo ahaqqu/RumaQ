@@ -3050,4 +3050,176 @@ describePg('public offers search contract (#999)', () => {
     )
     expect(prodAfter.headers.get('etag')).not.toBe(prodEtagBefore)
   })
+
+  test('GET /api/v1/market-benchmarks/:slug serves 7/30/90d history under rumaq_readonly with Bodetabek fallback, ETag 304, and 404/400 validation', async () => {
+    const db = pgDb()
+    const readonlyApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'public-api-ro-detail-test' }),
+      ready: readyOk,
+      sql: db.readonly,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+    })
+
+    const [todayRow] = await db.app`
+      select (now() at time zone 'Asia/Jakarta')::date::text as today_wib`
+    const todayWib = (todayRow as { today_wib: string }).today_wib
+    const dayMinus10 = shiftIsoDate(todayWib, -10)
+    const dayMinus2 = shiftIsoDate(todayWib, -2)
+
+    await ingestMarketBenchmarks(db.app, {
+      idempotencyKey: 'public-bench-detail-1',
+      route: '/internal/v1/market-benchmarks/ingest',
+      body: {
+        sourceRunRef: 'public-detail-test',
+        observations: [
+          {
+            sourceCode: 'pihps_bi',
+            commoditySlug: 'cabai-merah-keriting',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: dayMinus10,
+            priceIdr: 65000,
+            prevPriceIdr: null,
+            sourceRawMinIdr: 40000,
+            sourceRawMaxIdr: 85000,
+            sourceUrl: 'https://www.bi.go.id/hargapangan',
+          },
+          {
+            sourceCode: 'pihps_bi',
+            commoditySlug: 'cabai-merah-keriting',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: dayMinus2,
+            priceIdr: 60000,
+            prevPriceIdr: 65000,
+            sourceRawMinIdr: 40000,
+            sourceRawMaxIdr: 80000,
+            sourceUrl: 'https://www.bi.go.id/hargapangan',
+          },
+          {
+            sourceCode: 'pihps_bi',
+            commoditySlug: 'cabai-merah-keriting',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_wholesale',
+            observedDate: dayMinus2,
+            priceIdr: 49000,
+            prevPriceIdr: null,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://www.bi.go.id/hargapangan',
+          },
+          {
+            sourceCode: 'pihps_bi',
+            commoditySlug: 'cabai-merah-keriting',
+            areaCode: 'kota-depok',
+            marketTier: 'market_retail',
+            observedDate: todayWib,
+            priceIdr: 58400,
+            prevPriceIdr: 60000,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://www.bi.go.id/hargapangan',
+          },
+          // Out-of-band price must be quarantined and excluded from history
+          {
+            sourceCode: 'info_pangan_jakarta',
+            commoditySlug: 'cabai-merah-keriting',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: todayWib,
+            priceIdr: 999999,
+            prevPriceIdr: null,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://infopangan.jakarta.go.id/api2/v1/public/master-data/commodities',
+          },
+        ],
+      },
+    })
+
+    // Validation failures -> 400 no-store
+    const badDays = await readonlyApp.request(
+      'http://rumaq.test/api/v1/market-benchmarks/cabai-merah-keriting?days=14'
+    )
+    expect(badDays.status).toBe(400)
+    expect(badDays.headers.get('cache-control')).toBe('no-store')
+
+    const badArea = await readonlyApp.request(
+      'http://rumaq.test/api/v1/market-benchmarks/cabai-merah-keriting?area=bandung'
+    )
+    expect(badArea.status).toBe(400)
+
+    const badSlug = await readonlyApp.request(
+      'http://rumaq.test/api/v1/market-benchmarks/BAD_SLUG!'
+    )
+    expect(badSlug.status).toBe(400)
+
+    // Unknown valid slug -> 404 not_found
+    const missingSlug = await readonlyApp.request(
+      'http://rumaq.test/api/v1/market-benchmarks/komoditas-tidak-ada'
+    )
+    expect(missingSlug.status).toBe(404)
+    expect(missingSlug.headers.get('cache-control')).toBe('no-store')
+
+    // 7d window excludes dayMinus10, shows dayMinus2 DKI fallback + todayWib native Depok
+    const res7 = await readonlyApp.request(
+      `http://rumaq.test/api/v1/market-benchmarks/cabai-merah-keriting?area=kota-depok&days=7&asOf=${todayWib}`
+    )
+    expect(res7.status).toBe(200)
+    const etag = res7.headers.get('etag')
+    expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+    expect(res7.headers.get('cache-control') ?? '').toMatch(/^public, max-age=\d+, s-maxage=\d+/)
+
+    const body7 = (await res7.json()) as {
+      days: number
+      area: string
+      commodity: { slug: string }
+      history: Array<{
+        observedDate: string
+        retailPriceIdr: number | null
+        wholesalePriceIdr: number | null
+        isFallbackArea: boolean
+      }>
+    }
+    expect(body7.days).toBe(7)
+    expect(body7.area).toBe('kota-depok')
+    expect(body7.commodity.slug).toBe('cabai-merah-keriting')
+    expect(JSON.stringify(body7)).not.toContain('sourceRawMinIdr')
+    expect(JSON.stringify(body7)).not.toContain('sourceRawMaxIdr')
+    expect(JSON.stringify(body7)).not.toContain('999999')
+    expect(body7.history).toEqual([
+      {
+        observedDate: dayMinus2,
+        retailPriceIdr: 60000,
+        wholesalePriceIdr: null,
+        isFallbackArea: true,
+      },
+      {
+        observedDate: todayWib,
+        retailPriceIdr: 58400,
+        wholesalePriceIdr: null,
+        isFallbackArea: false,
+      },
+    ])
+
+    // 30d window includes dayMinus10 in ascending order
+    const res30 = await readonlyApp.request(
+      `http://rumaq.test/api/v1/market-benchmarks/cabai-merah-keriting?area=kota-depok&days=30&asOf=${todayWib}`
+    )
+    expect(res30.status).toBe(200)
+    const body30 = (await res30.json()) as {
+      days: number
+      history: Array<{ observedDate: string }>
+    }
+    expect(body30.days).toBe(30)
+    expect(body30.history.map((p) => p.observedDate)).toEqual([dayMinus10, dayMinus2, todayWib])
+
+    // ETag 304 conditional request
+    const notModified = await readonlyApp.request(
+      `http://rumaq.test/api/v1/market-benchmarks/cabai-merah-keriting?area=kota-depok&days=7&asOf=${todayWib}`,
+      { headers: { 'if-none-match': etag! } }
+    )
+    expect(notModified.status).toBe(304)
+  })
 })

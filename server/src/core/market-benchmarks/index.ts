@@ -2,6 +2,7 @@
 export {
   ingestMarketBenchmarks,
   getPublicMarketBenchmarks,
+  getPublicMarketBenchmarkBySlug,
   refreshDeterministicCommodityLinksTx,
   resolveProductMarketBenchmarksTx,
   type IngestMarketBenchmarksInput,
@@ -20,6 +21,7 @@ export {
   evaluateIngestBatchGates,
   isStrictCalendarDate,
   resolveAreaBenchmarks,
+  resolveCommodityBenchmarkDetail,
   resolveProductBenchmarksFromRows,
   shiftIsoDate,
 } from './gates'
@@ -37,6 +39,7 @@ export type {
   JabodetabekAreaCode,
   MarketBenchmarkAreaCode,
   MarketBenchmarkFreshness,
+  MarketBenchmarkHistoryDays,
   MarketBenchmarkQuarantineReason,
   MarketBenchmarkReadEnvelope,
   MarketBenchmarkSanityStatus,
@@ -45,6 +48,8 @@ export type {
   MatchableProductRow,
   ProductCommodityLinkRow,
   PublicMarketBenchmarkCommodity,
+  PublicMarketBenchmarkDetailResponse,
+  PublicMarketBenchmarkHistoryPoint,
   PublicMarketBenchmarkRegulation,
   PublicMarketBenchmarkRetail,
   PublicMarketBenchmarksResponse,

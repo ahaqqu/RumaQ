@@ -28,6 +28,8 @@ const STATIC_PAGE_TITLE_KEY_BY_PATH: Readonly<Record<string, string>> = {
   '/': 'pageTitles.home',
   '/promos': 'pageTitles.promos',
   '/campaigns': 'pageTitles.campaigns',
+  '/pasar': 'pageTitles.pasar',
+  '/pasar/info': 'pageTitles.pasarInfo',
   '/watchlist': 'pageTitles.watchlist',
   '/shopping': 'pageTitles.shopping',
   '/profile': 'pageTitles.profile',
@@ -39,14 +41,17 @@ const STATIC_PAGE_TITLE_KEY_BY_PATH: Readonly<Record<string, string>> = {
   '/admin/review': 'pageTitles.admin',
 }
 
-const DETAIL_ROUTE_PATTERN = /^\/(?:products|campaigns)\/[^/]+$/
+const DETAIL_ROUTE_PATTERN = /^\/(?:products|campaigns|pasar)\/[^/]+$/
 
 export function resolveStaticPageTitleKey(pathname: string): string | null {
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '') || '/'
+  if (Object.hasOwn(STATIC_PAGE_TITLE_KEY_BY_PATH, normalized)) {
+    return STATIC_PAGE_TITLE_KEY_BY_PATH[normalized]!
+  }
   if (DETAIL_ROUTE_PATTERN.test(normalized)) {
     return null
   }
-  return STATIC_PAGE_TITLE_KEY_BY_PATH[normalized] ?? 'pageTitles.notFound'
+  return 'pageTitles.notFound'
 }
 
 /**

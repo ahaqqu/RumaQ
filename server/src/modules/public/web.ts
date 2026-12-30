@@ -7,9 +7,38 @@ import { sha256Hex } from '../../platform/crypto'
 import { allocateCspNonce, parseOrigin } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './static-assets'
+import {
+  CAMPAIGN_DETAIL_HEAD,
+  CAMPAIGN_NOT_FOUND_HEAD,
+  PASAR_DETAIL_HEAD,
+  PASAR_NOT_FOUND_HEAD,
+  PRODUCT_DETAIL_HEAD,
+  PRODUCT_NOT_FOUND_HEAD,
+  UNKNOWN_ROUTE_HEAD,
+  detailHeadWithName,
+  parseCampaignDetailSearch,
+  parseHomeSearch,
+  parsePasarDetailSearch,
+  parsePasarSearch,
+  parsePublicQueryParams,
+  resolvePublicHead,
+  uuidSchema,
+  type LocalizedPublicSsrHead,
+  type PublicSsrHead,
+  type PublicSsrHeadCopy,
+} from './web-search'
 import { buildDehydratedQueryState, buildNotFoundQueryError } from './web-ssr-state'
 import { createCsrShellResponder, isReservedNonWebPath, parseLocaleQuery } from './web-shell'
 import { PUBLIC_TITLES, formatPublicDetailTitle, resolveCsrShellTitle } from './web-titles'
+import { commoditySlugSchema } from '../../contract'
+import {
+  getPublicMarketBenchmarkBySlug,
+  getPublicMarketBenchmarks,
+  type JabodetabekAreaCode,
+  type MarketBenchmarkHistoryDays,
+  type PublicMarketBenchmarkDetailResponse,
+  type PublicMarketBenchmarksResponse,
+} from '../../core/market-benchmarks'
 import {
   getPublicCampaignById,
   getPublicHome,
@@ -26,103 +55,11 @@ import {
   type PublicReadEnvelope,
 } from '../../core/publication'
 
-export interface PublicSsrHead {
-  title: string
-  description: string
-  canonicalPath: string
-}
-
-export interface PublicSsrHeadCopy {
-  title: string
-  description: string
-}
-
-export interface LocalizedPublicSsrHead {
-  id: PublicSsrHeadCopy
-  en: PublicSsrHeadCopy
-}
-
-function resolvePublicHead(
-  canonicalPath: string,
-  head: LocalizedPublicSsrHead,
-  locale: 'id' | 'en'
-): PublicSsrHead {
-  const copy = head[locale]
-  return { title: copy.title, description: copy.description, canonicalPath }
-}
-
-// Generic head for unmatched web paths (#1122); the visible body copy lives
-// in the app's common.notFound* i18n keys.
-const UNKNOWN_ROUTE_HEAD: LocalizedPublicSsrHead = {
-  id: {
-    title: PUBLIC_TITLES.notFound.id,
-    description: 'Halaman tidak ditemukan.',
-  },
-  en: {
-    title: PUBLIC_TITLES.notFound.en,
-    description: 'Page not found.',
-  },
-}
-
-// Detail-page not-found heads (#1124): shared by malformed IDs (rejected
-// before any lookup) and valid-but-missing IDs (loader returned null), so a
-// 404 never exposes the raw UUID in its title and both paths localize alike.
-const CAMPAIGN_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
-  id: {
-    title: PUBLIC_TITLES.campaignNotFound.id,
-    description: 'Kampanye tidak ditemukan.',
-  },
-  en: {
-    title: PUBLIC_TITLES.campaignNotFound.en,
-    description: 'Campaign not found.',
-  },
-}
-
-const PRODUCT_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
-  id: {
-    title: PUBLIC_TITLES.productNotFound.id,
-    description: 'Produk tidak ditemukan.',
-  },
-  en: {
-    title: PUBLIC_TITLES.productNotFound.en,
-    description: 'Product not found.',
-  },
-}
-
-// Detail-page base heads (#1134): the title is replaced with the loaded
-// product/campaign name via `headFromData`, or the localized not-found copy on
-// 404 (#1124). The fallback title is used only if a loaded record has an empty
-// or UUID-like name, so no raw ID ever appears in the document title.
-const CAMPAIGN_DETAIL_HEAD: LocalizedPublicSsrHead = {
-  id: {
-    title: PUBLIC_TITLES.campaignFallback.id,
-    description: 'Detail kampanye promo terverifikasi.',
-  },
-  en: {
-    title: PUBLIC_TITLES.campaignFallback.en,
-    description: 'Verified promo campaign details.',
-  },
-}
-
-const PRODUCT_DETAIL_HEAD: LocalizedPublicSsrHead = {
-  id: {
-    title: PUBLIC_TITLES.productFallback.id,
-    description: 'Detail barang dan Promo terverifikasi.',
-  },
-  en: {
-    title: PUBLIC_TITLES.productFallback.en,
-    description: 'Verified promo details for this product.',
-  },
-}
-
-function detailHeadWithName(
-  base: LocalizedPublicSsrHead,
-  name: string | null | undefined
-): LocalizedPublicSsrHead {
-  return {
-    id: { ...base.id, title: formatPublicDetailTitle(name, base.id.title) },
-    en: { ...base.en, title: formatPublicDetailTitle(name, base.en.title) },
-  }
+export {
+  resolvePublicHead,
+  type LocalizedPublicSsrHead,
+  type PublicSsrHead,
+  type PublicSsrHeadCopy,
 }
 
 export interface PublicSsrInput {
@@ -205,8 +142,6 @@ export async function preloadWebRenderer(webDistDir: string): Promise<void> {
   await loadWebRenderer(webDistDir)
 }
 
-const uuidSchema = v.pipe(v.string(), v.uuid())
-
 export function computePublicTtlSeconds(
   nextTransitionAt: string,
   nowMs: number = Date.now()
@@ -282,140 +217,6 @@ export function matchesIfNoneMatch(headerValue: string | undefined, etag: string
   return headerValue.split(',').some((candidate) => stripWeakPrefix(candidate) === target)
 }
 
-/**
- * Normalises an optional `regionId` query value like the client's
- * `asOptionalUuid` (#1098): whitespace is trimmed, empty reads as absent, and
- * non-UUID values are ignored so an invalid filter behaves like no filter
- * instead of returning a plain-text 400 (#1117).
- */
-function parseOptionalRegionId(raw: string | undefined): string | undefined {
-  if (raw === undefined) {
-    return undefined
-  }
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) {
-    return undefined
-  }
-  const parsed = v.safeParse(uuidSchema, trimmed)
-  return parsed.success ? parsed.output : undefined
-}
-
-// TanStack Router's default search parser uses qss decoding followed by
-// JSON.parse on JSON-looking values. Mirror it before applying the same
-// validators as the client routes so duplicate keys, quoted strings, leading
-// whitespace and numeric/float forms normalize identically on both sides
-// (#1116). Keep this in sync with @tanstack/router-core searchParams/qss.
-const TANSTACK_JSON_START = /^(?:\s|["[{\d-]|fa|nu|tr)/
-
-function tanstackQueryValue(value: string): unknown {
-  if (!value) return ''
-  if (value === 'false') return false
-  if (value === 'true') return true
-  return +value * 0 === 0 && +value + '' === value ? +value : value
-}
-
-function parseRouteSearch(c: Context): Record<string, unknown> {
-  const searchStr = new URL(c.req.url).search.replace(/^\?/, '')
-  const searchParams = new URLSearchParams(searchStr)
-  const query: Record<string, unknown> = Object.create(null) as Record<string, unknown>
-  for (const [key, value] of searchParams.entries()) {
-    const decoded = tanstackQueryValue(value)
-    const existing = query[key]
-    if (existing == null) {
-      query[key] = decoded
-    } else if (Array.isArray(existing)) {
-      existing.push(decoded)
-    } else {
-      query[key] = [existing, decoded]
-    }
-  }
-  for (const key in query) {
-    const value = query[key]
-    if (typeof value === 'string' && TANSTACK_JSON_START.test(value)) {
-      try {
-        query[key] = JSON.parse(value)
-      } catch {
-        // Malformed JSON-looking values stay strings, as on the client.
-      }
-    }
-  }
-  return query
-}
-
-// Mirrors web/src/routes/index.tsx `validateHomeSearch` so the server render
-// uses the same `?date=` the client router will validate after hydration
-// (#1116 QA: #418 on `/?date=...` when the SSR URL dropped the date).
-function parseHomeSearch(c: Context): { date?: string } {
-  const search = parseRouteSearch(c)
-  const read = (value: unknown): string | undefined => {
-    if (typeof value !== 'string') return undefined
-    const text = value.trim()
-    return text.length > 0 && isStrictIsoDate(text) ? text : undefined
-  }
-  const date = read(search.date) ?? read(search.to) ?? read(search.from)
-  return date === undefined ? {} : { date }
-}
-
-function parseSsrEvidenceBbox(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined
-  const parts = raw.split(',').map((segment) => Number(segment.trim()))
-  if (parts.length !== 4) return undefined
-  const [x1, y1, x2, y2] = parts as [number, number, number, number]
-  if (
-    !Number.isFinite(x1) ||
-    !Number.isFinite(y1) ||
-    !Number.isFinite(x2) ||
-    !Number.isFinite(y2)
-  ) {
-    return undefined
-  }
-  if (x1 < 0 || y1 < 0 || x2 > 1 || y2 > 1 || x2 <= x1 || y2 <= y1) return undefined
-  return parts.join(',')
-}
-
-// Mirrors web/src/routes/campaigns.$campaignId.tsx `validateCampaignDetailSearch`
-// so /campaigns/:id?view=brochure&page=2 server HTML matches the client router
-// search and hydrates without a #418 mismatch (#1116). `view=all` (Semua) is a
-// client-valid tab too and must survive the SSR mirror (#1245).
-function parseCampaignDetailSearch(c: Context): Record<string, string> {
-  const search = parseRouteSearch(c)
-  const params: Record<string, string> = {}
-  const view =
-    search.view === 'brochure' || search.view === 'all' || search.view === 'items'
-      ? search.view
-      : undefined
-  if (view !== undefined) {
-    params.view = view
-  }
-  const rawPage = search.page
-  const parsedPage =
-    typeof rawPage === 'number'
-      ? rawPage
-      : typeof rawPage === 'string' && /^\d+$/.test(rawPage)
-        ? Number(rawPage)
-        : undefined
-  if (parsedPage !== undefined && Number.isInteger(parsedPage) && parsedPage >= 1) {
-    params.page = String(parsedPage)
-  }
-  const bbox = parseSsrEvidenceBbox(search.bbox)
-  if (bbox !== undefined) {
-    params.bbox = bbox
-  }
-  return params
-}
-
-function parsePublicQueryParams(c: Context): {
-  locale: 'id' | 'en'
-  regionId?: string
-} {
-  const locale = parseLocaleQuery(c)
-  const regionId = parseOptionalRegionId(c.req.query('regionId'))
-  if (regionId === undefined) {
-    return { locale }
-  }
-  return { locale, regionId }
-}
-
 function prerenderedHtmlPath(
   clientDir: string,
   route: '/privacy' | '/credits' | '/promos',
@@ -448,6 +249,18 @@ export interface WebSsrLoaders {
     regionId?: string
     now?: Date
   }) => Promise<PublicReadEnvelope<PublicProductDetailResponse> | null>
+  getMarketBenchmarks?: (opts: {
+    area?: JabodetabekAreaCode
+    asOf?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicMarketBenchmarksResponse>>
+  getMarketBenchmarkBySlug?: (opts: {
+    slug: string
+    area?: JabodetabekAreaCode
+    days?: MarketBenchmarkHistoryDays
+    asOf?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicMarketBenchmarkDetailResponse> | null>
 }
 
 export interface WebRoutesOptions {
@@ -515,6 +328,30 @@ export function webRoutes({
         regionId: opts.regionId,
         now: opts.now,
         publicEvidenceBaseUrl,
+      }))
+  const loadMarketBenchmarks =
+    loaders?.getMarketBenchmarks ??
+    ((opts: { area?: JabodetabekAreaCode; asOf?: string; now?: Date }) =>
+      getPublicMarketBenchmarks(sql, {
+        area: opts.area,
+        asOf: opts.asOf,
+        now: opts.now,
+      }))
+  const loadMarketBenchmarkBySlug =
+    loaders?.getMarketBenchmarkBySlug ??
+    ((opts: {
+      slug: string
+      area?: JabodetabekAreaCode
+      days?: MarketBenchmarkHistoryDays
+      asOf?: string
+      now?: Date
+    }) =>
+      getPublicMarketBenchmarkBySlug(sql, {
+        slug: opts.slug,
+        area: opts.area,
+        days: opts.days,
+        asOf: opts.asOf,
+        now: opts.now,
       }))
 
   // Static content-hashed assets (/assets/*)
@@ -728,10 +565,15 @@ export function webRoutes({
       // Defaults to `head` for routes that never signal a missing resource.
       notFoundHead?: LocalizedPublicSsrHead
       routeSearch?: (c: Context) => { asOf?: string; renderParams?: Record<string, string> }
-      queryKey: (regionId: string | null, asOf: string | null) => readonly unknown[]
+      queryKey: (
+        regionId: string | null,
+        asOf: string | null,
+        renderParams?: Record<string, string>
+      ) => readonly unknown[]
       load: (params: {
         regionId?: string
         asOf?: string
+        renderParams?: Record<string, string>
         now: Date
       }) => Promise<PublicReadEnvelope<T> | null>
     }
@@ -739,7 +581,7 @@ export function webRoutes({
     const params = parsePublicQueryParams(c)
     const routeSearch = opts.routeSearch?.(c)
     const asOf = routeSearch?.asOf
-    const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null)
+    const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null, routeSearch?.renderParams)
     const renderSearchParams = new URLSearchParams()
     if (params.regionId !== undefined) {
       renderSearchParams.set('regionId', params.regionId)
@@ -766,6 +608,7 @@ export function webRoutes({
           // (`isStrictIsoDate`); keep the defensive guard so future route
           // wiring cannot pass a non-calendar string to PostgreSQL `::date`.
           asOf: asOf !== undefined && isStrictIsoDate(asOf) ? asOf : undefined,
+          renderParams: routeSearch?.renderParams,
           now: currentNow,
         }),
         loadMeta({ now: currentNow }),
@@ -894,6 +737,157 @@ export function webRoutes({
       load: (opts) => loadCampaigns(opts),
     })
   )
+
+  app.get('/pasar', (c) =>
+    handlePublicSsr(c, {
+      canonicalPath: '/pasar',
+      head: {
+        id: {
+          title: PUBLIC_TITLES.pasar.id,
+          description:
+            'Patokan harga pasar tradisional resmi Jabodetabek (PIHPS Bank Indonesia & Info Pangan Jakarta).',
+        },
+        en: {
+          title: PUBLIC_TITLES.pasar.en,
+          description:
+            'Official Jabodetabek traditional market price benchmarks (PIHPS Bank Indonesia & Info Pangan Jakarta).',
+        },
+      },
+      routeSearch: (ctx) => {
+        const { area } = parsePasarSearch(ctx)
+        return area === undefined ? {} : { renderParams: { area } }
+      },
+      queryKey: (_regionId, _asOf, renderParams) => [
+        'public',
+        'market-benchmarks',
+        {
+          area: (renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          asOf: null,
+        },
+      ],
+      load: (opts) =>
+        loadMarketBenchmarks({
+          area: (opts.renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          now: opts.now,
+        }),
+    })
+  )
+
+  app.get('/pasar/info', async (c) => {
+    const locale = parseLocaleQuery(c)
+    const head = resolvePublicHead(
+      '/pasar/info',
+      {
+        id: {
+          title: PUBLIC_TITLES.pasarInfo.id,
+          description:
+            'Penjelasan patokan harga pasar tradisional, arti status, Acuan DKI, dan sumber resmi Jabodetabek.',
+        },
+        en: {
+          title: PUBLIC_TITLES.pasarInfo.en,
+          description:
+            'Guide to traditional market price benchmarks, status meanings, DKI reference, and official Jabodetabek sources.',
+        },
+      },
+      locale
+    )
+    try {
+      const renderer = await loadWebRenderer(rootDir)
+      const renderUrl = locale === 'en' ? '/pasar/info?lang=en' : '/pasar/info'
+      const etag = computeSsrEtag({
+        manifestHash: renderer.manifestHash,
+        ssrBundleHash: renderer.ssrBundleHash,
+        publicOrigin: normalizedPublicOrigin ?? '',
+        canonicalPath: '/pasar/info',
+        locale,
+        head,
+        renderSearch: locale === 'en' ? 'lang=en' : '',
+        dataEtag: 'static',
+        metaEtag: 'static',
+      })
+      const cacheHeaders = {
+        'cache-control': 'public, max-age=300, s-maxage=300',
+        etag,
+        vary: 'Accept-Encoding',
+      }
+      if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) {
+        return new Response(null, { status: 304, headers: cacheHeaders })
+      }
+      return await renderSsrResponse(
+        c,
+        renderer,
+        {
+          url: renderUrl,
+          locale,
+          dehydratedState: null,
+          head,
+          manifest: renderer.manifest,
+          publicOrigin: normalizedPublicOrigin,
+        },
+        200,
+        cacheHeaders
+      )
+    } catch (error) {
+      log.error('public SSR /pasar/info render failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
+    }
+  })
+
+  app.get('/pasar/:slug', async (c) => {
+    const slug = c.req.param('slug')
+    const slugParsed = v.safeParse(commoditySlugSchema, slug)
+    if (!slugParsed.success) {
+      const locale = parseLocaleQuery(c)
+      return renderInvalidIdNotFound(
+        c,
+        resolvePublicHead('/pasar', PASAR_NOT_FOUND_HEAD, locale),
+        locale
+      )
+    }
+    return handlePublicSsr<PublicMarketBenchmarkDetailResponse>(c, {
+      canonicalPath: `/pasar/${slug}`,
+      head: PASAR_DETAIL_HEAD,
+      headFromData: (data) => ({
+        id: {
+          ...PASAR_DETAIL_HEAD.id,
+          title: formatPublicDetailTitle(data.commodity.displayNameId, PASAR_DETAIL_HEAD.id.title),
+        },
+        en: {
+          ...PASAR_DETAIL_HEAD.en,
+          title: formatPublicDetailTitle(data.commodity.displayNameEn, PASAR_DETAIL_HEAD.en.title),
+        },
+      }),
+      notFoundHead: PASAR_NOT_FOUND_HEAD,
+      routeSearch: (ctx) => {
+        const { area, days } = parsePasarDetailSearch(ctx)
+        const renderParams: Record<string, string> = {}
+        if (area !== undefined) renderParams.area = area
+        if (days !== undefined) renderParams.days = String(days)
+        return Object.keys(renderParams).length > 0 ? { renderParams } : {}
+      },
+      queryKey: (_regionId, _asOf, renderParams) => [
+        'public',
+        'market-benchmark-detail',
+        slug,
+        {
+          area: (renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          days: renderParams?.days ? Number(renderParams.days) : 30,
+          asOf: null,
+        },
+      ],
+      load: (opts) =>
+        loadMarketBenchmarkBySlug({
+          slug,
+          area: (opts.renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          days: opts.renderParams?.days
+            ? (Number(opts.renderParams.days) as MarketBenchmarkHistoryDays)
+            : 30,
+          now: opts.now,
+        }),
+    })
+  })
 
   app.get('/campaigns/:id', async (c) => {
     const id = c.req.param('id')

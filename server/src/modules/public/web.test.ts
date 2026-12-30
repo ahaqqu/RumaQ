@@ -11,6 +11,10 @@ import { noopLogger } from '../../platform/log'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import type { StoragePort } from '../../platform/storage/port'
 import type {
+  PublicMarketBenchmarkDetailResponse,
+  PublicMarketBenchmarksResponse,
+} from '../../core/market-benchmarks'
+import type {
   PublicCampaignDetailResponse,
   PublicCampaignSummary,
   PublicCampaignsResponse,
@@ -428,6 +432,112 @@ function createStubLoaders(opts: {
       return {
         data,
         etag: `W/"prod-${regionId ?? 'all'}"`,
+        nextTransitionAt: opts.nextTransitionAt,
+      }
+    },
+    getMarketBenchmarks: async ({ area }) => {
+      const resolvedArea = area ?? 'dki-jakarta'
+      const data: PublicMarketBenchmarksResponse = {
+        area: resolvedArea,
+        asOfDate: '2026-12-01',
+        latestObservedDate: '2026-12-01',
+        freshness: 'fresh',
+        nextTransitionAt: opts.nextTransitionAt,
+        commodities: [
+          {
+            id: '01930000-0000-7000-8000-000000002021',
+            slug: 'cabai-merah-keriting',
+            displayNameId: 'Cabai Merah Keriting',
+            displayNameEn: 'Curly Red Chili',
+            categoryGroup: 'bumbu_sayur',
+            baseUnit: 'kg',
+            sortOrder: 10,
+            retail: {
+              priceIdr: 58420,
+              prevPriceIdr: 62000,
+              observedDate: '2026-12-01',
+              sourceCode: 'pihps_bi',
+              median7dIdr: 60000,
+              delta7dPct: -5.8,
+              isFallbackArea: false,
+              observedAreaCode: resolvedArea,
+            },
+            wholesale: {
+              priceIdr: 47500,
+              observedDate: '2026-12-01',
+              retailSpreadPct: 23.0,
+              delta7dPct: -4.0,
+            },
+            regulation: {
+              hetIdr: null,
+              hapMinIdr: 37000,
+              hapMaxIdr: 55000,
+              regulationRef: 'Perbadan No. 11/2023',
+            },
+          },
+        ],
+      }
+      return {
+        data,
+        etag: `W/"mb-${resolvedArea}"`,
+        nextTransitionAt: opts.nextTransitionAt,
+      }
+    },
+    getMarketBenchmarkBySlug: async ({ slug, area, days }) => {
+      if (slug !== 'cabai-merah-keriting') return null
+      const resolvedArea = area ?? 'dki-jakarta'
+      const resolvedDays = days ?? 30
+      const data: PublicMarketBenchmarkDetailResponse = {
+        area: resolvedArea,
+        asOfDate: '2026-12-01',
+        latestObservedDate: '2026-12-01',
+        freshness: 'fresh',
+        nextTransitionAt: opts.nextTransitionAt,
+        days: resolvedDays,
+        commodity: {
+          id: '01930000-0000-7000-8000-000000002021',
+          slug: 'cabai-merah-keriting',
+          displayNameId: 'Cabai Merah Keriting',
+          displayNameEn: 'Curly Red Chili',
+          categoryGroup: 'bumbu_sayur',
+          baseUnit: 'kg',
+          sortOrder: 10,
+          retail: {
+            priceIdr: 58420,
+            prevPriceIdr: 62000,
+            observedDate: '2026-12-01',
+            sourceCode: 'pihps_bi',
+            median7dIdr: 60000,
+            delta7dPct: -5.8,
+            isFallbackArea: false,
+            observedAreaCode: resolvedArea,
+          },
+          wholesale: {
+            priceIdr: 47500,
+            observedDate: '2026-12-01',
+            retailSpreadPct: 23.0,
+            delta7dPct: -4.0,
+          },
+          regulation: null,
+        },
+        history: [
+          {
+            observedDate: '2026-11-30',
+            retailPriceIdr: 60000,
+            wholesalePriceIdr: 48500,
+            isFallbackArea: false,
+          },
+          {
+            observedDate: '2026-12-01',
+            retailPriceIdr: 58420,
+            wholesalePriceIdr: 47500,
+            isFallbackArea: false,
+          },
+        ],
+      }
+      return {
+        data,
+        etag: `W/"mb-detail-${slug}-${resolvedArea}-${resolvedDays}"`,
         nextTransitionAt: opts.nextTransitionAt,
       }
     },
@@ -3061,6 +3171,81 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(ssrEnHtml).toContain(
       '<meta property="og:url" content="https://rumaq.example/campaigns?lang=en" />'
     )
+  })
+
+  test('selective SSR serves /pasar, /pasar/info, and /pasar/:slug with ETags, CSP nonces, and localized 404s (#1276)', async () => {
+    const ssrApp = webRoutes({
+      sql: dummySql,
+      webDistDir: tempDist,
+      publicOrigin: 'https://rumaq.example/',
+      loaders: createStubLoaders({ nextTransitionAt: '2099-12-01T17:00:00.000Z' }),
+    })
+
+    // /pasar?area=kota-depok
+    const pasarRes = await ssrApp.request('http://rumaq.test/pasar?area=kota-depok')
+    expect(pasarRes.status).toBe(200)
+    const pasarEtag = pasarRes.headers.get('etag')
+    expect(pasarEtag).toBeTruthy()
+    expect(pasarRes.headers.get('cache-control')).toMatch(/^public, max-age=\d+, s-maxage=\d+$/)
+    const pasarHtml = await pasarRes.text()
+    expect(pasarHtml).toContain('<title>Harga Pasar Jabodetabek — RumaQ</title>')
+    const pasarState = readStubSsrState(pasarHtml)
+    expect(
+      pasarState.queries.some(
+        (q) =>
+          q.queryKey[0] === 'public' &&
+          q.queryKey[1] === 'market-benchmarks' &&
+          (q.queryKey[2] as { area?: string })?.area === 'kota-depok'
+      )
+    ).toBe(true)
+
+    const pasarNotMod = await ssrApp.request('http://rumaq.test/pasar?area=kota-depok', {
+      headers: { 'if-none-match': pasarEtag! },
+    })
+    expect(pasarNotMod.status).toBe(304)
+
+    // /pasar/info (static SSR + ETag 304)
+    const infoRes = await ssrApp.request('http://rumaq.test/pasar/info?lang=en')
+    expect(infoRes.status).toBe(200)
+    const infoEtag = infoRes.headers.get('etag')
+    expect(infoEtag).toBeTruthy()
+    const infoHtml = await infoRes.text()
+    expect(infoHtml).toContain('<html lang="en">')
+    expect(infoHtml).toContain('<title>About Market Price Data — RumaQ</title>')
+
+    const infoNotMod = await ssrApp.request('http://rumaq.test/pasar/info?lang=en', {
+      headers: { 'if-none-match': infoEtag! },
+    })
+    expect(infoNotMod.status).toBe(304)
+
+    // /pasar/:slug 200 with commodity name in <title>
+    const detailRes = await ssrApp.request(
+      'http://rumaq.test/pasar/cabai-merah-keriting?area=kota-depok&days=7'
+    )
+    expect(detailRes.status).toBe(200)
+    const detailHtml = await detailRes.text()
+    expect(detailHtml).toContain('<title>Cabai Merah Keriting — RumaQ</title>')
+    const detailState = readStubSsrState(detailHtml)
+    expect(
+      detailState.queries.some(
+        (q) =>
+          q.queryKey[0] === 'public' &&
+          q.queryKey[1] === 'market-benchmark-detail' &&
+          q.queryKey[2] === 'cabai-merah-keriting' &&
+          (q.queryKey[3] as { area?: string; days?: number })?.days === 7
+      )
+    ).toBe(true)
+
+    // /pasar/:slug 404 for unknown & malformed slugs (no-store)
+    const missingRes = await ssrApp.request('http://rumaq.test/pasar/komoditas-tidak-ada')
+    expect(missingRes.status).toBe(404)
+    expect(missingRes.headers.get('cache-control')).toBe('no-store')
+    expect(await missingRes.text()).toContain('<title>Komoditas Tidak Ditemukan — RumaQ</title>')
+
+    const badSlugRes = await ssrApp.request('http://rumaq.test/pasar/BAD_SLUG!?lang=en')
+    expect(badSlugRes.status).toBe(404)
+    expect(badSlugRes.headers.get('cache-control')).toBe('no-store')
+    expect(await badSlugRes.text()).toContain('<title>Commodity Not Found — RumaQ</title>')
   })
 })
 
