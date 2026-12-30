@@ -197,6 +197,17 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByRole('button', { name: 'Tandai selesai Ikan Shisamo' })).toBeInTheDocument()
   })
 
+  it('disables native dragging on the product link so a mouse swipe opens the delete tray (#1313)', async () => {
+    await renderRow(offerItem())
+
+    const link = screen.getByRole('link', { name: 'Ikan Shisamo' })
+    // Native anchor dragging cancels the pointer stream before useSwipeReveal
+    // can open the delete tray; the link stays clickable and keeps its name.
+    expect(link).toHaveAttribute('draggable', 'false')
+    expect(link).toHaveAttribute('href', '/products/prod-sania-1')
+    expect(screen.getByRole('button', { name: 'Hapus Ikan Shisamo' })).toBeInTheDocument()
+  })
+
   it('places Promo berakhir on its own line below the last-seen price', async () => {
     await renderRow(
       offerItem({

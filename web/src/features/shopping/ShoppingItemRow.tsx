@@ -327,6 +327,7 @@ export function ShoppingItemRow({
               <Link
                 to="/products/$productId"
                 params={{ productId: item.productId }}
+                draggable={false}
                 className={cn(
                   'relative inline text-left hover:text-berry-deep after:absolute after:-inset-x-1 after:-inset-y-[13px] after:content-[""]',
                   item.checked && 'line-through text-ink-2'

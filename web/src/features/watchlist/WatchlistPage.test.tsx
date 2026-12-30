@@ -1278,6 +1278,65 @@ describe('WatchlistPage', () => {
     expect(offerCall?.searchParams.get('limit')).toBe('3')
   })
 
+  it('disables native dragging on inner watch links so a mouse swipe opens the delete tray (#1313)', async () => {
+    addGuestProductWatch({
+      productId: OFFER_SANIA.product.id,
+      displaySnapshot: {
+        brand: OFFER_SANIA.product.brand,
+        name: OFFER_SANIA.product.name,
+        sizeLabel: OFFER_SANIA.product.sizeLabel,
+      },
+    })
+    addGuestKeywordWatch('minyak goreng')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/meta') {
+        return jsonResponse(metaPayload())
+      }
+      if (url.pathname === '/api/v1/offers') {
+        return jsonResponse({
+          items: [OFFER_SANIA],
+          pageInfo: { hasMore: false, nextCursor: null, limit: 3 },
+          meta: {
+            asOf: '2026-12-01',
+            nextTransitionAt: '2026-12-01T17:00:00.000Z',
+            totalVerifiedInScope: 1,
+            lastCheckedAt: '2026-12-01T02:15:00.000Z',
+            enabledPublicStoreCount: 1,
+          },
+        })
+      }
+      throw new Error(`Unexpected fetch call: ${url}`)
+    })
+
+    await renderWatchlist()
+
+    const productSection = (
+      await screen.findByRole('heading', { name: 'Produk dipantau' })
+    ).closest('section') as HTMLElement
+    const keywordSection = (
+      await screen.findByRole('heading', { name: 'Kata kunci dipantau' })
+    ).closest('section') as HTMLElement
+
+    // Native anchor dragging cancels the pointer stream before useSwipeReveal
+    // can open the delete tray; every inner link stays clickable and named.
+    const productTitleLink = await within(productSection).findByRole('link', {
+      name: /Sania Minyak Goreng Pouch/,
+    })
+    expect(productTitleLink).toHaveAttribute('draggable', 'false')
+    expect(productTitleLink).toHaveAttribute('href', `/products/${OFFER_SANIA.product.id}`)
+
+    const keywordMatchLink = await within(keywordSection).findByRole('link', { name: '1 promo' })
+    expect(keywordMatchLink).toHaveAttribute('draggable', 'false')
+    expect(keywordMatchLink.getAttribute('href')).toContain('/promos')
+
+    const previewLink = await within(keywordSection).findByRole('link', {
+      name: /Sania Minyak Goreng Pouch/,
+    })
+    expect(previewLink).toHaveAttribute('draggable', 'false')
+    expect(previewLink).toHaveAttribute('href', `/products/${OFFER_SANIA.product.id}`)
+  })
+
   it('renders large guest keyword counts verbatim (#1125)', async () => {
     addGuestKeywordWatch('minyak goreng kemasan pouch 2 liter')
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
