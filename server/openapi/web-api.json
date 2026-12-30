@@ -364,6 +364,27 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1926,6 +1947,27 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2947,6 +2989,27 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many searches; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -3352,6 +3415,27 @@
                           "message"
                         ]
                       }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -4212,6 +4296,27 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -4760,6 +4865,27 @@
                   "properties": {
                     "error": {
                       "const": "not_found"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -5440,6 +5566,27 @@
                   "properties": {
                     "error": {
                       "const": "not_found"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; retry after the Retry-After delay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "const": "too_many_requests"
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   },
                   "required": [

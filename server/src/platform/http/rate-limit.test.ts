@@ -165,6 +165,28 @@ describe('FixedWindowLimiter', () => {
     expect(limiter.size).toBe(1)
   })
 
+  it('bounds memory at 20,000 keys: the 20,001st is refused and a sweep reclaims the table', () => {
+    const limiter = new FixedWindowLimiter({ limit: 5, windowMs: 60_000, maxKeys: 20_000 })
+    for (let i = 0; i < 20_000; i += 1) {
+      expect(limiter.hit(`203.0.113.${i}`, 1_000).allowed).toBe(true)
+    }
+    expect(limiter.size).toBe(20_000)
+
+    expect(limiter.hit('203.0.114.1', 1_000)).toEqual({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 59,
+    })
+    expect(limiter.size).toBe(20_000)
+    // Existing keys keep being counted while the table is full.
+    expect(limiter.hit('203.0.113.0', 1_000).allowed).toBe(true)
+
+    expect(limiter.sweep(61_000)).toBe(20_000)
+    expect(limiter.size).toBe(0)
+    expect(limiter.hit('203.0.114.1', 61_000).allowed).toBe(true)
+    expect(limiter.size).toBe(1)
+  })
+
   it('dispose clears the table', () => {
     const limiter = makeLimiter({ limit: 3 })
     limiter.hit('a', 0)

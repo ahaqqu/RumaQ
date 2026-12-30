@@ -1,7 +1,17 @@
 import { Hono } from 'hono'
 import { internalRoutes } from '../../modules/internal'
-import { publicRoutes, type AndroidAssetLinksConfig } from '../../modules/public'
+import {
+  createPublicRateLimits,
+  createSearchTermRecorder,
+  publicRoutes,
+  type AndroidAssetLinksConfig,
+  type PublicRateLimits,
+  type PublicRateLimitsOptions,
+  type SearchTermRecorder,
+  type SearchTermRecorderOptions,
+} from '../../modules/public'
 import { hasWebDist, webRoutes, type WebSsrLoaders } from '../../modules/public/web'
+import { createReportPreFilter } from '../../modules/public/report-rate-limit'
 import { accountRoutes } from '../../modules/account'
 import { adminRoutes } from '../../modules/admin'
 import type { ProviderPort } from '../../platform/auth'
@@ -14,6 +24,16 @@ import type { HouseholdModuleRegistry } from '../../core/households'
 import { legacySessionHintBridge } from './session-hint'
 
 export type { AndroidAssetLinksConfig }
+
+// buildWebApiApp creates and owns the public limiter and the search-term
+// recorder; the process entrypoint disposes both before closing the database,
+// and tests can reach them through the returned app.
+export type WebApiApp = Hono & {
+  readonly rateLimits: PublicRateLimits
+  readonly searchTerms: SearchTermRecorder
+}
+
+export type WebApiSearchTermOptions = Omit<SearchTermRecorderOptions, 'sql' | 'log'>
 
 export interface WebApiInternal {
   readonly tokenHash: string
@@ -36,6 +56,8 @@ export function buildWebApiApp({
   webLoaders,
   householdModuleRegistry,
   androidAssetLinks,
+  rateLimits: rateLimitsOptions,
+  searchTerms: searchTermsOptions,
 }: {
   log: Logger
   ready: () => Promise<ReadinessReport>
@@ -56,15 +78,36 @@ export function buildWebApiApp({
   webLoaders?: WebSsrLoaders
   householdModuleRegistry?: HouseholdModuleRegistry
   androidAssetLinks?: AndroidAssetLinksConfig
-}): Hono {
+  // Public read/search/page limiter options (tests may inject a clock or
+  // `{ mode: 'off' }`; production defaults to on with no clock override).
+  rateLimits?: PublicRateLimitsOptions
+  // Search-term recorder options (tests inject a clock/flush interval).
+  searchTerms?: WebApiSearchTermOptions
+}): WebApiApp {
   const normalizedPublicOrigin = parseOrigin(publicOrigin)
   const normalizedEvidenceOrigin = parseOrigin(publicEvidenceBaseUrl)
   const normalizedOidcOrigin = parseOrigin(oidcOrigin)
+  const rateLimitLog = rateLimitsOptions?.log ?? log
+  const rateLimits = createPublicRateLimits({
+    ...rateLimitsOptions,
+    log: rateLimitLog,
+  })
+  const searchTerms = createSearchTermRecorder({
+    sql,
+    log,
+    ...searchTermsOptions,
+  })
   const app = createBaseApp({
     log,
     evidenceOrigin: normalizedEvidenceOrigin,
     oidcOrigin: normalizedOidcOrigin,
   })
+  // W5 §3.3: public limits sit in front of every route (and before the
+  // Origin guard) so invalid-query floods are counted too; probes, assets,
+  // account, admin API and internal paths are skipped by the policy. They are
+  // mounted here, never inside publicRoutes()/webRoutes() — the SSR CSP
+  // test harness composes those directly and must stay unlimited.
+  app.use(rateLimits.middleware)
   const effectiveStorage = storage ?? internal?.storage
   // R7 (Decided reading 11): the internal API mounts when its bearer hash
   // is present in the web-api env; absent → not mounted → the app's 404.
@@ -94,7 +137,25 @@ export function buildWebApiApp({
       allowBearerAdmin: adminAgentTokenHash !== undefined,
     })
   )
-  app.route('/', publicRoutes({ ready, sql, publicEvidenceBaseUrl, log, androidAssetLinks }))
+  // PR-2's report pre-filter shares the report limiter instance owned by
+  // createPublicRateLimits, so a report POST is counted exactly once.
+  const reportPreFilter = createReportPreFilter({
+    limiter: rateLimits.reportLimiter,
+    log: rateLimitLog,
+    now: rateLimitsOptions?.now,
+  })
+  app.route(
+    '/',
+    publicRoutes({
+      ready,
+      sql,
+      publicEvidenceBaseUrl,
+      log,
+      androidAssetLinks,
+      reportPreFilter,
+      searchTerms,
+    })
+  )
   app.route(
     '/',
     accountRoutes({
@@ -123,7 +184,12 @@ export function buildWebApiApp({
       })
     )
   }
-  return app
+  // Non-enumerable so route/spec introspection sees only the Hono surface.
+  Object.defineProperties(app, {
+    rateLimits: { value: rateLimits, enumerable: false },
+    searchTerms: { value: searchTerms, enumerable: false },
+  })
+  return app as WebApiApp
 }
 
 export function buildInternalApp({

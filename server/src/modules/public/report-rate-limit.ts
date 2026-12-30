@@ -9,6 +9,7 @@ import {
   type ServeBindings,
 } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
+import { PUBLIC_REPORT_RATE_LIMIT } from './rate-policy'
 
 // W5 §1.3/§2.6 — the report pre-filter sheds a same-key flood before a
 // connection and the per-reporter advisory lock are taken. The database
@@ -16,11 +17,7 @@ import { noopLogger, type Logger } from '../../platform/log'
 // is 10 per 10 seconds and keyed by the trusted client key. Exposed as a
 // factory with an injectable limiter so the PR-3 global limiter can share
 // one instance instead of stacking a second limit on the same request.
-export const REPORT_RATE_LIMIT_POLICY: FixedWindowPolicy = {
-  limit: 10,
-  windowMs: 10_000,
-  maxKeys: 20_000,
-}
+export const REPORT_RATE_LIMIT_POLICY: FixedWindowPolicy = PUBLIC_REPORT_RATE_LIMIT
 
 const UNKNOWN_KEY_LOG_INTERVAL_MS = 60_000
 

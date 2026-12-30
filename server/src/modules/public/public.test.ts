@@ -48,9 +48,10 @@ import { createLogger } from '../../platform/log'
 import type { R2StorageConfig, StoragePort } from '../../platform/storage/port'
 import { createR2Client, createR2Storage } from '../../platform/storage/r2'
 import {
+  isRecordablePublicSearchTerm,
   normalizePublicSearchTerm,
   purgePublicSearchTerms,
-  recordPublicSearchTerm,
+  recordPublicSearchTerms,
 } from '../../core/publication'
 import { SESSION_COOKIE } from '../account/helpers'
 import { computePublicCacheControl, etagMatches } from './cache'
@@ -71,7 +72,16 @@ const readyOk = async () => ({
   },
 })
 
-function makeApp(db: ReturnType<typeof pgDb>, publicEvidenceBaseUrl?: string) {
+type BuildWebApiAppOptions = Parameters<typeof buildWebApiApp>[0]
+
+function makeApp(
+  db: ReturnType<typeof pgDb>,
+  publicEvidenceBaseUrl?: string,
+  options: {
+    rateLimits?: BuildWebApiAppOptions['rateLimits']
+    searchTerms?: BuildWebApiAppOptions['searchTerms']
+  } = {}
+) {
   return buildWebApiApp({
     log: createLogger({ level: 'error', service: 'public-api-test' }),
     ready: readyOk,
@@ -79,6 +89,7 @@ function makeApp(db: ReturnType<typeof pgDb>, publicEvidenceBaseUrl?: string) {
     provider: stubProvider,
     redirectUri: 'https://rumaq.test/account/callback',
     publicEvidenceBaseUrl,
+    ...options,
   })
 }
 
@@ -1834,21 +1845,6 @@ describePg('public search-term recording (#1011)', () => {
     })
   }
 
-  async function waitFor<T>(
-    read: () => Promise<T | null | undefined>,
-    timeoutMs = 3000
-  ): Promise<T> {
-    const deadline = Date.now() + timeoutMs
-    for (;;) {
-      const value = await read()
-      if (value !== null && value !== undefined) return value
-      if (Date.now() > deadline) {
-        throw new Error('timed out waiting for public search-term row')
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-  }
-
   test('a search with q records the normalised term and result count, and repeats aggregate into one row', async () => {
     const db = pgDb()
     const app = makeApp(db)
@@ -1869,24 +1865,27 @@ describePg('public search-term recording (#1011)', () => {
     expect(first.status).toBe(200)
     const firstBody = (await first.json()) as { meta: { totalVerifiedInScope: number } }
     expect(firstBody.meta.totalVerifiedInScope).toBe(1)
+    // The recorder buffers in memory: nothing is written on the request path.
+    expect(await readTermRows('sampo')).toHaveLength(0)
+    await app.searchTerms.flush()
 
-    const created = await waitFor(async () => {
-      const rows = await readTermRows('sampo')
-      return rows[0] !== undefined && rows[0].searches === 1 ? rows[0] : null
-    })
-    expect(created.term).toBe('sampo')
-    expect(created.last_result_count).toBe(1)
-    expect(created.zero_result_searches).toBe(0)
+    const created = (await readTermRows('sampo'))[0]
+    expect(created).toBeDefined()
+    expect(created!.term).toBe('sampo')
+    expect(created!.searches).toBe(1)
+    expect(created!.last_result_count).toBe(1)
+    expect(created!.zero_result_searches).toBe(0)
 
     const second = await app.request('http://rumaq.test/api/v1/offers?q=sampo&asOf=2026-12-03')
     expect(second.status).toBe(200)
-    const updated = await waitFor(async () => {
-      const rows = await readTermRows('sampo')
-      return rows[0] !== undefined && rows[0].searches === 2 ? rows[0] : null
-    })
-    expect(updated.last_result_count).toBe(1)
-    expect(updated.zero_result_searches).toBe(0)
+    await app.searchTerms.flush()
+    const updated = (await readTermRows('sampo'))[0]
+    expect(updated).toBeDefined()
+    expect(updated!.searches).toBe(2)
+    expect(updated!.last_result_count).toBe(1)
+    expect(updated!.zero_result_searches).toBe(0)
     expect(await readTermRows('sampo')).toHaveLength(1)
+    await app.searchTerms.dispose()
   })
 
   test('a zero-result search raises zero_result_searches', async () => {
@@ -1894,12 +1893,13 @@ describePg('public search-term recording (#1011)', () => {
     const app = makeApp(db)
     const res = await app.request('http://rumaq.test/api/v1/offers?q=zzzznotfound&asOf=2026-12-03')
     expect(res.status).toBe(200)
-    const row = await waitFor(async () => {
-      const rows = await readTermRows('zzzznotfound')
-      return rows[0] !== undefined && rows[0].searches === 1 ? rows[0] : null
-    })
-    expect(row.zero_result_searches).toBe(1)
-    expect(row.last_result_count).toBe(0)
+    await app.searchTerms.flush()
+    const row = (await readTermRows('zzzznotfound'))[0]
+    expect(row).toBeDefined()
+    expect(row!.searches).toBe(1)
+    expect(row!.zero_result_searches).toBe(1)
+    expect(row!.last_result_count).toBe(0)
+    await app.searchTerms.dispose()
   })
 
   test('normalisation is NFKC, lowercase, whitespace-collapsed, trimmed and cut at 80 characters', () => {
@@ -1911,6 +1911,7 @@ describePg('public search-term recording (#1011)', () => {
 
   test('each exclusion guard records nothing and the allowed boundaries record', async () => {
     const db = pgDb()
+    const day = '2026-12-03'
     const guarded = [
       '',
       '   \t  ',
@@ -1920,12 +1921,22 @@ describePg('public search-term recording (#1011)', () => {
       'kode1234567890',
     ]
     for (const q of guarded) {
-      expect(await recordPublicSearchTerm(db.app, { q, resultCount: 0 })).toBe(false)
+      const term = normalizePublicSearchTerm(q)
+      expect(isRecordablePublicSearchTerm(term)).toBe(false)
+      expect(
+        await recordPublicSearchTerms(db.app, [
+          { term, day, searches: 1, zeroResultSearches: 1, lastResultCount: 0 },
+        ])
+      ).toBe(0)
     }
     expect(await readTermRows()).toHaveLength(0)
 
-    expect(await recordPublicSearchTerm(db.app, { q: 'satu dua tiga', resultCount: 0 })).toBe(true)
-    expect(await recordPublicSearchTerm(db.app, { q: 'kode123456789', resultCount: 0 })).toBe(true)
+    expect(
+      await recordPublicSearchTerms(db.app, [
+        { term: 'satu dua tiga', day, searches: 1, zeroResultSearches: 1, lastResultCount: 0 },
+        { term: 'kode123456789', day, searches: 1, zeroResultSearches: 1, lastResultCount: 0 },
+      ])
+    ).toBe(2)
     const rows = await readTermRows()
     expect(rows.map((row) => row.term).sort()).toEqual(['kode123456789', 'satu dua tiga'])
   })
@@ -1954,7 +1965,7 @@ describePg('public search-term recording (#1011)', () => {
     expect(pk.map((row) => (row as { name: string }).name)).toEqual(['term', 'day'])
   })
 
-  test('recording runs on an ETag 304 hit too', async () => {
+  test('an ETag 304 hit never records', async () => {
     const db = pgDb()
     const app = makeApp(db)
     const url = 'http://rumaq.test/api/v1/offers?q=etagsearch&asOf=2026-12-03'
@@ -1962,23 +1973,86 @@ describePg('public search-term recording (#1011)', () => {
     expect(first.status).toBe(200)
     const etag = first.headers.get('etag')
     expect(etag).toBeTruthy()
-    await waitFor(async () => {
-      const rows = await readTermRows('etagsearch')
-      return rows[0] !== undefined && rows[0].searches === 1 ? rows[0] : null
-    })
+    await app.searchTerms.flush()
+    const created = (await readTermRows('etagsearch'))[0]
+    expect(created).toBeDefined()
+    expect(created!.searches).toBe(1)
+    expect(created!.zero_result_searches).toBe(1)
+
     const second = await app.request(url, {
       headers: { 'if-none-match': etag as string },
     })
     expect(second.status).toBe(304)
-    const updated = await waitFor(async () => {
-      const rows = await readTermRows('etagsearch')
-      return rows[0] !== undefined && rows[0].searches === 2 ? rows[0] : null
-    })
-    expect(updated.zero_result_searches).toBe(2)
-    expect(updated.last_result_count).toBe(0)
+    await app.searchTerms.flush()
+    const rows = await readTermRows('etagsearch')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.searches).toBe(1)
+    expect(rows[0]!.zero_result_searches).toBe(1)
+    await app.searchTerms.dispose()
   })
 
-  test('a recorder that throws leaves the response identical and logs a warning', async () => {
+  test('HEAD never records', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const res = await app.request('http://rumaq.test/api/v1/offers?q=headsearch&asOf=2026-12-03', {
+      method: 'HEAD',
+    })
+    expect([200, 304]).toContain(res.status)
+    await app.searchTerms.flush()
+    expect(await readTermRows('headsearch')).toHaveLength(0)
+    await app.searchTerms.dispose()
+  })
+
+  test('invalid cursor 400 and invalid query 400 leave no row', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const invalidCursor = await app.request(
+      'http://rumaq.test/api/v1/offers?q=cursorsearch&cursor=not-a-valid-cursor&asOf=2026-12-03'
+    )
+    expect(invalidCursor.status).toBe(400)
+    expect(await invalidCursor.json()).toEqual({ error: 'invalid_cursor' })
+    const invalidQuery = await app.request(
+      'http://rumaq.test/api/v1/offers?q=querysearch&limit=not-a-number&asOf=2026-12-03'
+    )
+    expect(invalidQuery.status).toBe(400)
+    await app.searchTerms.flush()
+    expect(await readTermRows()).toHaveLength(0)
+    await app.searchTerms.dispose()
+  })
+
+  test('50 searches for one term flush to one row with searches = 50', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const src = await makeSource(db)
+    const prod = await makeProduct(db, { name: 'Sampo Botol', brand: 'RumaQ' })
+    await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: prod.productId,
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+      validDuring: { lower: '2026-12-01', upper: '2026-12-15' },
+      offerSeed: 302,
+    })
+
+    let resultCount = 0
+    for (let i = 0; i < 50; i += 1) {
+      const res = await app.request('http://rumaq.test/api/v1/offers?q=sampo&asOf=2026-12-03')
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as { meta: { totalVerifiedInScope: number } }
+      resultCount = body.meta.totalVerifiedInScope
+    }
+    expect(resultCount).toBeGreaterThanOrEqual(1)
+    expect(await readTermRows('sampo')).toHaveLength(0)
+    await app.searchTerms.flush()
+    const rows = await readTermRows('sampo')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.searches).toBe(50)
+    expect(rows[0]!.zero_result_searches).toBe(0)
+    expect(rows[0]!.last_result_count).toBe(resultCount)
+    await app.searchTerms.dispose()
+  })
+
+  test('a failed flush leaves the response identical, logs one warning per minute, and drops the batch', async () => {
     const db = pgDb()
     const logLines: string[] = []
     const failingLog = createLogger({
@@ -1986,6 +2060,7 @@ describePg('public search-term recording (#1011)', () => {
       service: 'public-search-term-test',
       write: (line) => logLines.push(line),
     })
+    let clock = Date.parse('2026-12-03T05:00:00.000Z')
     const workingApp = makeApp(db)
     const failingApp = buildWebApiApp({
       log: failingLog,
@@ -1993,6 +2068,7 @@ describePg('public search-term recording (#1011)', () => {
       sql: db.app,
       provider: stubProvider,
       redirectUri: 'https://rumaq.test/account/callback',
+      searchTerms: { now: () => clock },
     })
     const url = 'http://rumaq.test/api/v1/offers?q=rahasia&asOf=2026-12-03'
 
@@ -2001,8 +2077,14 @@ describePg('public search-term recording (#1011)', () => {
     const baselineBody: unknown = await baseline.json()
     const baselineEtag = baseline.headers.get('etag')
     const baselineCache = baseline.headers.get('cache-control')
+    await workingApp.searchTerms.dispose()
+    expect(await readTermRows('rahasia')).toHaveLength(1)
 
     await db.migrator`revoke insert, update on app.public_search_term_daily from rumaq_app`
+    const warnings = (): Record<string, unknown>[] =>
+      logLines
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((line) => line.msg === 'public search term recording failed')
     try {
       const failing = await failingApp.request(url)
       expect(failing.status).toBe(baseline.status)
@@ -2010,14 +2092,181 @@ describePg('public search-term recording (#1011)', () => {
       expect(failing.headers.get('etag')).toBe(baselineEtag)
       expect(failing.headers.get('cache-control')).toBe(baselineCache)
 
-      const line = await waitFor(async () => (logLines.length > 0 ? logLines[0] : null))
-      const parsed = JSON.parse(line) as { level: string; msg: string }
-      expect(parsed.level).toBe('warn')
-      expect(parsed.msg).toBe('public search term recording failed')
+      await failingApp.searchTerms.flush()
+      expect(warnings()).toHaveLength(1)
+      expect(warnings()[0]).toMatchObject({ level: 'warn' })
       expect(logLines.join('\n')).not.toContain('rahasia')
+
+      // A second failing flush in the same minute logs nothing new and the
+      // failed batches are dropped (no retry into unbounded memory).
+      clock += 30_000
+      const second = await failingApp.request(
+        'http://rumaq.test/api/v1/offers?q=rahasia dua&asOf=2026-12-03'
+      )
+      expect(second.status).toBe(200)
+      await failingApp.searchTerms.flush()
+      expect(warnings()).toHaveLength(1)
+
+      // Buffer is empty: after restoring grants a flush writes no batch.
+      await db.migrator`
+        grant select, insert, update, delete on app.public_search_term_daily to rumaq_app`
+      const before = await readTermRows()
+      await failingApp.searchTerms.flush()
+      expect(await readTermRows()).toEqual(before)
+      expect(await readTermRows('rahasia dua')).toHaveLength(0)
     } finally {
       await db.migrator`
         grant select, insert, update, delete on app.public_search_term_daily to rumaq_app`
+      await failingApp.searchTerms.dispose()
+    }
+  })
+
+  test('the 61st q search in a window is 429 with Retry-After/no-store and the handler never runs', async () => {
+    const db = pgDb()
+    const clock = 1_000_000
+    const app = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'public-api-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+      rateLimits: { mode: 'on', now: () => clock },
+      searchTerms: { now: () => clock },
+    })
+    try {
+      // Invalid-query floods still consume the search budget (middleware runs
+      // before validation), so these 60 searches all answer 400 and count.
+      for (let i = 0; i < 60; i += 1) {
+        const res = await app.request(
+          'http://rumaq.test/api/v1/offers?q=limitprobe&limit=not-a-number&asOf=2026-12-03'
+        )
+        expect(res.status).toBe(400)
+      }
+      const limited = await app.request(
+        'http://rumaq.test/api/v1/offers?q=limitedsearch&asOf=2026-12-03'
+      )
+      expect(limited.status).toBe(429)
+      expect(limited.headers.get('cache-control')).toBe('no-store')
+      const retryAfter = Number(limited.headers.get('retry-after'))
+      expect(Number.isInteger(retryAfter)).toBe(true)
+      expect(retryAfter).toBeGreaterThanOrEqual(1)
+      expect(retryAfter).toBeLessThanOrEqual(60)
+      expect(await limited.json()).toMatchObject({ error: 'too_many_requests' })
+
+      await app.searchTerms.flush()
+      expect(await readTermRows()).toHaveLength(0)
+    } finally {
+      await app.searchTerms.dispose()
+    }
+  })
+
+  test('the 301st plain read in a window is 429', async () => {
+    const db = pgDb()
+    const clock = 1_000_000
+    const app = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'public-api-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+      rateLimits: { mode: 'on', now: () => clock },
+    })
+    try {
+      for (let i = 0; i < 300; i += 1) {
+        const res = await app.request('http://rumaq.test/api/v1/meta?asOf=not-a-date')
+        expect(res.status).toBe(400)
+      }
+      const limited = await app.request('http://rumaq.test/api/v1/meta?asOf=not-a-date')
+      expect(limited.status).toBe(429)
+      expect(limited.headers.get('cache-control')).toBe('no-store')
+      const retryAfter = Number(limited.headers.get('retry-after'))
+      expect(Number.isInteger(retryAfter)).toBe(true)
+      expect(retryAfter).toBeGreaterThanOrEqual(1)
+      expect(retryAfter).toBeLessThanOrEqual(60)
+    } finally {
+      await app.searchTerms.dispose()
+    }
+  })
+
+  test('different x-real-ip keys are independent', async () => {
+    const db = pgDb()
+    const clock = 1_000_000
+    const app = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'public-api-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+      rateLimits: { mode: 'on', now: () => clock },
+    })
+    try {
+      const headersA = { 'x-forwarded-proto': 'https', 'x-real-ip': '198.51.100.10' }
+      const headersB = { 'x-forwarded-proto': 'https', 'x-real-ip': '198.51.100.11' }
+      for (let i = 0; i < 60; i += 1) {
+        const res = await app.request(
+          'http://rumaq.test/api/v1/offers?q=ipkey&limit=not-a-number',
+          { headers: headersA }
+        )
+        expect(res.status).toBe(400)
+      }
+      const limitedA = await app.request(
+        'http://rumaq.test/api/v1/offers?q=ipkey&limit=not-a-number',
+        { headers: headersA }
+      )
+      expect(limitedA.status).toBe(429)
+      const allowedB = await app.request(
+        'http://rumaq.test/api/v1/offers?q=ipkey&limit=not-a-number',
+        { headers: headersB }
+      )
+      expect(allowedB.status).toBe(400)
+    } finally {
+      await app.searchTerms.dispose()
+    }
+  })
+
+  test('a proxied request without x-real-ip shares the unknown bucket and is limited', async () => {
+    const db = pgDb()
+    const clock = 1_000_000
+    const app = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'public-api-test' }),
+      ready: readyOk,
+      sql: db.app,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+      rateLimits: { mode: 'on', now: () => clock },
+    })
+    try {
+      for (let i = 0; i < 60; i += 1) {
+        const res = await app.request(
+          'http://rumaq.test/api/v1/offers?q=unknownkey&limit=not-a-number',
+          {
+            headers: {
+              'x-forwarded-proto': 'https',
+              'x-forwarded-for': `203.0.113.${(i % 250) + 1}`,
+              'cf-connecting-ip': `198.51.100.${(i % 250) + 1}`,
+            },
+          },
+          { peerIp: '127.0.0.1' }
+        )
+        expect(res.status).toBe(400)
+      }
+      const limited = await app.request(
+        'http://rumaq.test/api/v1/offers?q=unknownkey&limit=not-a-number',
+        {
+          headers: {
+            'x-forwarded-proto': 'https',
+            'x-forwarded-for': '203.0.113.200',
+            'cf-connecting-ip': '198.51.100.200',
+          },
+        },
+        { peerIp: '127.0.0.1' }
+      )
+      expect(limited.status).toBe(429)
+      expect(limited.headers.get('cache-control')).toBe('no-store')
+      await app.searchTerms.flush()
+      expect(await readTermRows()).toHaveLength(0)
+    } finally {
+      await app.searchTerms.dispose()
     }
   })
 
