@@ -38,11 +38,11 @@ function renderPrompt(
   )
 }
 
-function seedCooledOffFirstDismissal(): void {
+function seedPastFirstDismissal(): void {
   seedVisits(1)
   window.localStorage.setItem(
     PWA_INSTALL_DISMISSED_STORAGE_KEY,
-    JSON.stringify({ count: 1, at: Date.now() - PWA_INSTALL_COOLOFF_MS - 1000 })
+    JSON.stringify({ count: 1, at: Date.now() - PWA_INSTALL_COOLOFF_MS * 10 })
   )
 }
 
@@ -108,14 +108,26 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
 
     const card = screen.getByTestId('pwa-install-prompt-home')
     expect(card).toBeVisible()
+    expect(card).toHaveClass('a1-panel', 'rounded-2xl', 'p-3')
     expect(screen.getByRole('region', { name: 'Pasang RumaQ di Layar Utama' })).toBe(card)
-    expect(screen.getByRole('heading', { name: 'Pasang RumaQ di Layar Utama' })).toBeVisible()
+    // Compact one-row form: the old heading and icon tile are gone; the title
+    // copy survives only as the region's accessible name.
+    expect(
+      screen.queryByRole('heading', { name: 'Pasang RumaQ di Layar Utama' })
+    ).not.toBeInTheDocument()
+    expect(card.querySelector('.lucide-smartphone')).toBeNull()
     expect(
       screen.getByText('Buka lebih cepat dan tetap bisa lihat promo tersimpan saat sinyal hilang.')
-    ).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Nanti saja' })).toBeVisible()
+    ).toHaveClass('text-[13px]')
+    const dismiss = screen.getByRole('button', { name: 'Nanti saja' })
+    expect(dismiss).toBeVisible()
+    expect(dismiss).toHaveClass('relative', 'h-6', 'w-6')
+    expect(dismiss).not.toHaveClass('h-11', 'w-11')
+    expect(dismiss.className).toContain('after:-inset-2.5')
     const cta = screen.getByRole('button', { name: 'Pasang' })
     expect(cta).toBeVisible()
+    expect(cta).toHaveClass('a1-secondary-cta', 'text-a1-cream')
+    expect(cta.querySelector('.lucide-download')).not.toBeNull()
 
     await act(async () => {
       fireEvent.click(cta)
@@ -144,7 +156,9 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('pwa-install-prompt-profile')).not.toBeInTheDocument()
     })
-    expect(screen.getByRole('status')).toHaveTextContent('Saran pemasangan disembunyikan.')
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Saran pemasangan disembunyikan.')
+    expect(status).toHaveAttribute('data-testid', 'pwa-install-dismissed-status-profile')
     const stored = parsePwaInstallDismissal(
       window.localStorage.getItem(PWA_INSTALL_DISMISSED_STORAGE_KEY)
     )
@@ -220,7 +234,7 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('dismisses with the 44px ×, writes the cool-off, and stays hidden on remount', () => {
+  it('dismisses with the compact 24px ×, records the permanent dismissal, and stays hidden on remount', () => {
     env.setup({ ua: CHROME_UA })
     seedVisits(1)
     initPwaInstallPrompt()
@@ -230,11 +244,19 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
 
     const { unmount } = renderPrompt({ surface: 'home' })
     const dismiss = screen.getByRole('button', { name: 'Nanti saja' })
-    expect(dismiss).toHaveClass('h-11', 'w-11')
+    // 24px visual with the standard 44px hit box provided by the `after` pseudo.
+    expect(dismiss).toHaveClass('relative', 'h-6', 'w-6')
+    expect(dismiss).not.toHaveClass('h-11', 'w-11')
+    expect(dismiss.className).toContain('after:absolute')
+    expect(dismiss.className).toContain('after:-inset-2.5')
+    expect(dismiss.className).toContain("after:content-['']")
     fireEvent.click(dismiss)
 
     expect(screen.queryByTestId('pwa-install-prompt-home')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Saran pemasangan disembunyikan.')
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('Saran pemasangan disembunyikan.')
+    expect(status).toHaveAttribute('data-testid', 'pwa-install-dismissed-status-home')
+    expect(status).toHaveClass('sr-only')
     const stored = parsePwaInstallDismissal(
       window.localStorage.getItem(PWA_INSTALL_DISMISSED_STORAGE_KEY)
     )
@@ -249,23 +271,17 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
     expect(screen.queryByTestId('pwa-install-prompt-home')).not.toBeInTheDocument()
   })
 
-  it('makes the second dismissal permanent after the 30-day cool-off expires', () => {
+  it('stays permanently hidden once dismissed, even long after the old cool-off window', () => {
     env.setup({ ua: CHROME_UA })
-    seedCooledOffFirstDismissal()
+    seedPastFirstDismissal()
     initPwaInstallPrompt()
     act(() => {
       window.dispatchEvent(createBeforeInstallPromptEvent())
     })
 
     renderPrompt({ surface: 'home' })
-    expect(screen.getByTestId('pwa-install-prompt-home')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: 'Nanti saja' }))
     expect(screen.queryByTestId('pwa-install-prompt-home')).not.toBeInTheDocument()
-
-    const stored = parsePwaInstallDismissal(
-      window.localStorage.getItem(PWA_INSTALL_DISMISSED_STORAGE_KEY)
-    )
-    expect(stored?.count).toBe(2)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('opens the 2-step iOS instructions sheet from the card CTA', () => {
@@ -285,7 +301,10 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
     expect(screen.getByText('Di Safari, ketuk tombol Bagikan.')).toBeVisible()
     expect(screen.getByText('Pilih “Tambahkan ke Layar Utama”, lalu ketuk “Tambah”.')).toBeVisible()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mengerti' }))
+    const doneButton = screen.getByRole('button', { name: 'Mengerti' })
+    expect(doneButton).toHaveClass('border-line-control', 'bg-surface', 'text-ink')
+    expect(doneButton).not.toHaveClass('a1-gold-cta')
+    fireEvent.click(doneButton)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByTestId('pwa-install-prompt-profile')).toBeVisible()
   })
@@ -296,17 +315,24 @@ describe('InstallPrompt card + iOS sheet (#1142)', () => {
     initPwaInstallPrompt()
 
     renderPrompt({ surface: 'home', locale: 'en' })
-    expect(screen.getByRole('heading', { name: 'Add RumaQ to your Home Screen' })).toBeVisible()
+    const card = screen.getByRole('region', { name: 'Add RumaQ to your Home Screen' })
+    expect(card).toBeVisible()
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
     expect(
       screen.getByText('Open faster and keep viewing saved promos when the signal drops.')
     ).toBeVisible()
     expect(screen.getByRole('button', { name: 'Not now' })).toBeVisible()
+    const installButton = screen.getByRole('button', { name: 'Install' })
+    expect(installButton).toHaveClass('a1-secondary-cta', 'text-a1-cream')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    fireEvent.click(installButton)
     expect(screen.getByRole('dialog', { name: 'How to add on iPhone' })).toBeVisible()
     expect(screen.getByText('In Safari, tap the Share button.')).toBeVisible()
     expect(screen.getByText('Choose “Add to Home Screen”, then tap “Add”.')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Got it' })).toBeVisible()
+    const doneButton = screen.getByRole('button', { name: 'Got it' })
+    expect(doneButton).toBeVisible()
+    expect(doneButton).toHaveClass('border-line-control', 'bg-surface', 'text-ink')
+    expect(doneButton).not.toHaveClass('a1-gold-cta')
   })
 
   it('hides when Clear local device data resets the visit counter while mounted', () => {

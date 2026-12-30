@@ -81,10 +81,13 @@ function WatchStatusLine({ state }: { state: WatchContentState }) {
 export function ProductWatchRow({
   content,
   locale,
+  enabledPublicStoreCount = 1,
   onDelete,
 }: {
   content: ProductWatchContent
   locale: AppLocale
+  /** Same ≥2-store rule as OfferTile: the store chip hides in single-store scopes. */
+  enabledPublicStoreCount?: number
   onDelete: () => void
 }) {
   const { t } = useTranslation()
@@ -92,6 +95,7 @@ export function ProductWatchRow({
   const isMember = useIsMember()
   const best = resolveBestOffer(content.offers, isMember)
   const storeCount = new Set(content.offers.map((entry) => entry.storeSourceId)).size
+  const showStore = enabledPublicStoreCount >= 2
 
   const titleNode = content.productId ? (
     <Link
@@ -126,8 +130,7 @@ export function ProductWatchRow({
               title={titleNode}
               descriptor={content.subtitle}
               locale={locale}
-              showStore
-              showQuantityLimit
+              showStore={showStore}
               cheapestLabel={
                 storeCount > 1 ? t('watchlist.cheapestFromStores', { count: storeCount }) : null
               }
@@ -170,10 +173,13 @@ export function ProductWatchRow({
 export function KeywordWatchRow({
   content,
   locale,
+  enabledPublicStoreCount = 1,
   onDelete,
 }: {
   content: KeywordWatchContent
   locale: AppLocale
+  /** Same ≥2-store rule as OfferTile: the store chip hides in single-store scopes. */
+  enabledPublicStoreCount?: number
   onDelete: () => void
 }) {
   const { t } = useTranslation()
@@ -223,7 +229,12 @@ export function KeywordWatchRow({
             <div className="border-t border-a1-gold-line-soft">
               <div className="divide-y divide-a1-gold-line-soft/70">
                 {content.offers.slice(0, 3).map((offer) => (
-                  <WatchOfferRow key={offer.offerId} offer={offer} locale={locale} />
+                  <WatchOfferRow
+                    key={offer.offerId}
+                    offer={offer}
+                    locale={locale}
+                    enabledPublicStoreCount={enabledPublicStoreCount}
+                  />
                 ))}
               </div>
             </div>
@@ -249,7 +260,15 @@ export function KeywordWatchRow({
 }
 
 /** Matched-offer preview inside a keyword watch row, using Home/Belanja card tokens. */
-function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLocale }) {
+function WatchOfferRow({
+  offer,
+  locale,
+  enabledPublicStoreCount,
+}: {
+  offer: PublicOfferDto
+  locale: AppLocale
+  enabledPublicStoreCount: number
+}) {
   const title = formatProductTitle(offer.product)
   const descriptor = formatProductDescriptor({
     sizeLabel: offer.product.sizeLabel,
@@ -267,8 +286,7 @@ function WatchOfferRow({ offer, locale }: { offer: PublicOfferDto; locale: AppLo
         title={<span className={cn('break-words', WATCH_TITLE_CLASS)}>{title}</span>}
         descriptor={descriptor}
         locale={locale}
-        showStore
-        showQuantityLimit
+        showStore={enabledPublicStoreCount >= 2}
       />
     </Link>
   )

@@ -10,6 +10,28 @@ import { createAppRouter } from '../../router'
 import { ShoppingItemRow, type ShoppingItemRowProps } from './ShoppingItemRow'
 import { toSummaryInput, type ShoppingItemView } from './shopping-view'
 
+const INFO_CHIP_CLASSES = [
+  'inline-flex',
+  'items-center',
+  'rounded-md',
+  'border',
+  'border-a1-gold-line-mid',
+  'bg-gold-soft',
+  'px-1.5',
+  'py-0.5',
+  'text-xs',
+  'font-bold',
+  'text-gold-ink',
+] as const
+const WARNING_TEXT_CLASSES = [
+  'inline-flex',
+  'items-center',
+  'gap-0.5',
+  'text-xs',
+  'font-semibold',
+  'text-warn-ink',
+] as const
+
 function customItem(overrides: Partial<ShoppingItemView> = {}): ShoppingItemView {
   return {
     id: 'custom-lpg',
@@ -117,7 +139,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(quantityText).toHaveAttribute('aria-hidden', 'true')
 
     expect(screen.getByRole('button', { name: 'Gas LPG 3kg' })).toBeInTheDocument()
-    expect(screen.queryByText('Harga belum tersedia')).not.toBeInTheDocument()
+    expect(screen.queryByText('Harga tidak tersedia')).not.toBeInTheDocument()
     expect(screen.getByText('di warung')).toBeInTheDocument()
 
     const decrease = screen.getByRole('button', { name: 'Kurangi jumlah Gas LPG 3kg' })
@@ -226,7 +248,8 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(priceRow).not.toContainElement(memberChip)
     expect(memberLine).toHaveClass('mt-1', 'flex')
     expect(memberLine.parentElement).toBe(priceRow.parentElement)
-    expect(memberChip).toHaveClass('bg-berry-soft', 'text-berry-deep')
+    expect(memberChip).toHaveClass(...INFO_CHIP_CLASSES)
+    expect(memberChip).not.toHaveClass('bg-berry-soft')
   })
 
   it('places the Sedaap multi-buy chip on a new line below the price, like Khusus member', async () => {
@@ -252,13 +275,17 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(priceRow).toContainElement(price)
     expect(priceRow).not.toContainElement(multiBuyChip)
     expect(priceRow).not.toContainElement(memberChip)
-    expect(multiBuyChip).toHaveClass('rounded-full', 'bg-surface-2', 'text-ink-2')
+    expect(multiBuyChip).toHaveClass(...INFO_CHIP_CLASSES)
     expect(chipLine).toHaveClass('mt-1', 'flex', 'flex-wrap')
     expect(chipLine).toContainElement(memberChip)
     expect(chipLine.parentElement).toBe(priceRow.parentElement)
+    // Info chips follow the card contract: Khusus member leads Beli N.
+    expect(
+      memberChip.compareDocumentPosition(multiBuyChip) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
   })
 
-  it('keeps multi-buy warning labels on the meta line below the price too', async () => {
+  it('keeps the quantity-limit overflow warning on the meta line below the price too', async () => {
     const item = offerItem({
       name: 'Sedaap Mi Instant',
       shelfAmount: '8500',
@@ -271,7 +298,9 @@ describe('ShoppingItemRow (#1137)', () => {
 
     const price = document.querySelector('.text-berry-deep') as HTMLElement
     const priceRow = price.parentElement as HTMLElement
-    const warning = screen.getByText('Promo maksimal 2 pcs')
+    const warning = screen.getByText('Jumlah melebihi maksimal')
+    expect(warning.parentElement).toHaveClass(...WARNING_TEXT_CLASSES)
+    expect(screen.queryByText('Maksimal 2 barang')).not.toBeInTheDocument()
     expect(priceRow).toContainElement(price)
     expect(priceRow).toHaveClass('mt-0.5', 'flex', 'flex-wrap')
     expect(priceRow).not.toContainElement(warning)
@@ -317,13 +346,13 @@ describe('ShoppingItemRow (#1137)', () => {
     const shortfall = await renderRow(bundleBase, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(bundleBase)]).lines[0],
     })
-    expect(screen.getByText('Promo untuk beli 2')).toBeInTheDocument()
+    expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.',
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
     shortfall.unmount()
 
@@ -331,13 +360,13 @@ describe('ShoppingItemRow (#1137)', () => {
     const remainder = await renderRow(remainderItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(remainderItem)]).lines[0],
     })
-    expect(screen.getByText('Promo untuk beli 2')).toBeInTheDocument()
+    expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp\s*30\.000/).length).toBeGreaterThanOrEqual(1)
     remainder.unmount()
 
@@ -351,13 +380,14 @@ describe('ShoppingItemRow (#1137)', () => {
     const limit = await renderRow(limitItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(limitItem)]).lines[0],
     })
-    expect(screen.getByText('Promo maksimal 2 pcs')).toBeInTheDocument()
+    expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Anda beli 3 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Maksimal 2 barang')).not.toBeInTheDocument()
     limit.unmount()
 
     const bothItem = offerItem({
@@ -369,34 +399,35 @@ describe('ShoppingItemRow (#1137)', () => {
     const both = await renderRow(bothItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(bothItem)]).lines[0],
     })
-    expect(screen.getByText('Promo maksimal 4 pcs')).toBeInTheDocument()
+    expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang memenuhi aturan promo. Harga 1 pcs yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
-    expect(screen.getByText('Promo untuk beli 3')).toBeInTheDocument()
+    expect(screen.getByText('Jumlah tidak sesuai beli 3')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Anda beli 5 pcs untuk promo beli 3 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
+    expect(screen.queryByText('Maksimal 4 barang')).not.toBeInTheDocument()
     both.unmount()
 
     const english = await renderRow(bundleBase, 'en', {
       lineResult: computeShoppingSummary([toSummaryInput(bundleBase)]).lines[0],
     })
-    expect(screen.getByText('Promo for buying 2')).toBeInTheDocument()
+    expect(screen.getByText("Quantity doesn't match Buy 2")).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: "You're buying 1 pcs for the buy-2 promo. The estimated total does not include these 1 pcs because the price outside the bundle or the bundle total is unknown.",
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Quantity exceeds the max/)).not.toBeInTheDocument()
     english.unmount()
   })
 
-  it('shows one unreachable-bundle warning for Beli 5 / Maks. 4 instead of overflow and shortfall (#1126)', async () => {
+  it('shows one unreachable-bundle warning for Beli 5 / Maks 4 instead of overflow and shortfall (#1126)', async () => {
     const unreachableItem = offerItem({
       name: 'Indomie Mi Instan Goreng Special 5×85 g',
       shelfAmount: '30000',
@@ -408,14 +439,15 @@ describe('ShoppingItemRow (#1137)', () => {
     const unreachable = await renderRow(unreachableItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(unreachableItem)]).lines[0],
     })
-    expect(screen.getByText('Beli 5 · melebihi Maks. 4 pcs')).toBeInTheDocument()
+    expect(screen.getByText('Promo tidak bisa didapat')).toBeInTheDocument()
+    expect(screen.getByText('Maksimal 4 barang')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Promo maksimal/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
     expect(screen.queryByText(/melebihi batas promo/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
     unreachable.unmount()
@@ -423,14 +455,15 @@ describe('ShoppingItemRow (#1137)', () => {
     const english = await renderRow(unreachableItem, 'en', {
       lineResult: computeShoppingSummary([toSummaryInput(unreachableItem)]).lines[0],
     })
-    expect(screen.getByText('Buy 5 · exceeds max 4 pcs')).toBeInTheDocument()
+    expect(screen.getByText('Promo unavailable')).toBeInTheDocument()
+    expect(screen.getByText('Max 4 items')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
         name: "The Buy 5 promo can't be reached because the limit is 4 pcs per transaction. The price of these 5 pcs is unknown and not included in the total.",
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/Promo max/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Promo for buying/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Quantity exceeds the max/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Quantity doesn't match Buy/)).not.toBeInTheDocument()
     english.unmount()
 
     const reachableItem = offerItem({
@@ -444,13 +477,14 @@ describe('ShoppingItemRow (#1137)', () => {
     await renderRow(reachableItem, 'id', {
       lineResult: computeShoppingSummary([toSummaryInput(reachableItem)]).lines[0],
     })
-    expect(screen.getByText('Promo maksimal 4 pcs')).toBeInTheDocument()
-    expect(screen.queryByText(/Promo untuk beli/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/melebihi Maks/)).not.toBeInTheDocument()
+    expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
+    expect(screen.queryByText('Maksimal 4 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Promo tidak bisa didapat/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp\s*73\.980/).length).toBeGreaterThanOrEqual(1)
   })
 
-  it('renders excluded member-only rows with a muted price and not-included note (#1133)', async () => {
+  it('renders excluded member-only rows with a muted price and a Non-member warning (#1133)', async () => {
     const item = offerItem({
       name: 'Kraft Keju Cheddar Olahan 165 g',
       sizeLabel: '165 g',
@@ -466,10 +500,15 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(price.parentElement).toHaveClass('text-ink-2')
     expect(price.parentElement).not.toHaveClass('text-berry-deep')
     const chip = screen.getByText('Khusus member')
-    expect(chip).toHaveClass('bg-berry-soft', 'text-berry-deep')
-    const note = screen.getByText('Belum termasuk dalam total')
-    expect(note).toHaveClass('text-xs', 'font-medium', 'text-ink-2')
+    expect(chip).toHaveClass(...INFO_CHIP_CLASSES)
+    const note = screen.getByText('Bukan member')
+    expect(note).toHaveClass(...WARNING_TEXT_CLASSES)
     expect(chip.parentElement).toContainElement(note)
+    expect(
+      screen.getByRole('button', {
+        name: 'Harga khusus member tidak termasuk dalam perkiraan total karena kamu bukan member.',
+      })
+    ).toBeInTheDocument()
     first.unmount()
 
     const itemTwo = { ...item, quantity: 2 }
@@ -481,8 +520,13 @@ describe('ShoppingItemRow (#1137)', () => {
     two.unmount()
 
     const english = await renderRow(item, 'en', { lineResult })
-    expect(screen.getByText('Not included in the total')).toBeInTheDocument()
+    expect(screen.getByText('Non-member')).toBeInTheDocument()
     expect(screen.getByText('Member only')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: "The members-only price is excluded from the estimated total because you're not a member.",
+      })
+    ).toBeInTheDocument()
     english.unmount()
   })
 })

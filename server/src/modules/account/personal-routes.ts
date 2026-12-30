@@ -261,7 +261,7 @@ export function registerPersonalRoutes(
     '/account/lists',
     describeRoute({
       description:
-        'Returns all personal shopping lists and items hydrated with live offer truth status (current/expired/withdrawn/hidden; non-current offers return empty currentPrices) and product status.',
+        'Returns all personal shopping lists and items hydrated with live offer truth status (current/expired/withdrawn/hidden; non-current offers return empty currentPrices but keep the last accepted offer as a display snapshot so rows keep their product name, size and store) and product status.',
       responses: {
         200: {
           description: 'Personal shopping lists with hydrated items.',

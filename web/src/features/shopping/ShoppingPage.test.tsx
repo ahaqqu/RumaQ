@@ -204,7 +204,8 @@ describe('ShoppingPage & WhatsAppExport', () => {
   it('enforces quantity-cap overflow, multi-buy bundle math, and member-only notice', async () => {
     const { unmount } = await renderShopping('/shopping?fixture=quantity-cap')
     expect(screen.getAllByText('Rp 69.800').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText('Promo maksimal 2 pcs').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Jumlah melebihi maksimal').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('Maksimal 2 barang')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('button', {
         name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
@@ -234,11 +235,16 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping?fixture=member')
     const row = screen.getByText('Kraft Keju Cheddar Olahan 165 g').closest('li') as HTMLElement
     expect(within(row).getByText('Khusus member')).toBeInTheDocument()
-    expect(within(row).getByText('Belum termasuk dalam total')).toBeInTheDocument()
+    expect(within(row).getByText('Bukan member')).toBeInTheDocument()
+    expect(
+      within(row).getByRole('button', {
+        name: 'Harga khusus member tidak termasuk dalam perkiraan total karena kamu bukan member.',
+      })
+    ).toBeInTheDocument()
     const price = within(row).getByText('29.900')
     expect(price.parentElement).toHaveClass('text-ink-2')
     expect(price.parentElement).not.toHaveClass('text-berry-deep')
-    expect(screen.getAllByText('Harga belum tersedia').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Harga tidak tersedia').length).toBeGreaterThanOrEqual(1)
 
     expandSummary()
     expect(
@@ -273,7 +279,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     act(() => {
       setMemberPreference(true)
     })
-    expect(screen.queryByText('Belum termasuk dalam total')).not.toBeInTheDocument()
+    expect(screen.queryByText('Bukan member')).not.toBeInTheDocument()
     expect(screen.getByText('Termasuk 1 barang harga member')).toBeInTheDocument()
     expect(screen.getAllByText('Rp 59.800').length).toBeGreaterThanOrEqual(1)
   })
@@ -311,11 +317,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
     ).toBeInTheDocument()
   })
 
-  it('renders Harga belum tersedia (never Rp0) when all items are expired or unpriced', async () => {
+  it('renders Harga tidak tersedia (never Rp0) when all items are expired or unpriced', async () => {
     await renderShopping('/shopping?fixture=expired')
 
     expect(screen.getByText('Promo berakhir')).toBeInTheDocument()
-    expect(screen.getAllByText('Harga belum tersedia').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Harga tidak tersedia').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
   })
 
@@ -692,10 +698,13 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const bundleMeta = within(bundle).getByTestId('catalog-option-meta')
     expect(within(bundleMeta).getByText('Member')).toBeInTheDocument()
     expect(within(bundle).queryByText('Khusus member')).not.toBeInTheDocument()
+    expect(within(bundleMeta).getByText('Maks 4')).toBeInTheDocument()
+    expect(within(bundle).queryByTestId('offer-per-unit')).not.toBeInTheDocument()
     const bundleText = bundleMeta.textContent ?? ''
-    // Member tag follows the store chip and leads the additive condition chips.
+    // Member tag follows the store chip and leads the condition chips: Beli N then Maks N.
     expect(bundleText.indexOf('Member')).toBeLessThan(bundleText.indexOf('Beli 2'))
-    expect(bundleText.indexOf('Beli 2')).toBeLessThan(bundleText.indexOf('/pcs'))
+    expect(bundleText.indexOf('Beli 2')).toBeLessThan(bundleText.indexOf('Maks 4'))
+    expect(bundleText).not.toContain('/pcs')
   })
 
   it('keeps the Khusus member chip and shelf price for non-members in the add picker (#1285)', async () => {
@@ -721,11 +730,15 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(within(dual).getByTestId('catalog-option-price')).toHaveTextContent('21.900')
 
     const bundleMeta = within(bundle).getByTestId('catalog-option-meta')
-    expect(within(bundleMeta).getByText('Beli 2')).toBeInTheDocument()
     expect(within(bundleMeta).getByText('Khusus member')).toBeInTheDocument()
+    expect(within(bundleMeta).getByText('Beli 2')).toBeInTheDocument()
+    expect(within(bundleMeta).getByText('Maks 4')).toBeInTheDocument()
     expect(within(bundle).queryByText('Member')).not.toBeInTheDocument()
+    expect(within(bundle).queryByTestId('offer-per-unit')).not.toBeInTheDocument()
     const bundleText = bundleMeta.textContent ?? ''
-    expect(bundleText.indexOf('Beli 2')).toBeLessThan(bundleText.indexOf('Khusus member'))
+    // Fixed order: Khusus member → Beli N → Maks N.
+    expect(bundleText.indexOf('Khusus member')).toBeLessThan(bundleText.indexOf('Beli 2'))
+    expect(bundleText.indexOf('Beli 2')).toBeLessThan(bundleText.indexOf('Maks 4'))
   })
 
   it('adds a catalog offer to the currently selected account list for signed-in shoppers', async () => {
@@ -840,10 +853,10 @@ describe('ShoppingPage & WhatsAppExport', () => {
       name: /Mi Instan Goreng Special/,
     })
     expect(within(bundleOption).getByText('Beli 2')).toBeInTheDocument()
-    const bundlePerUnit = within(bundleOption).getByTestId('offer-per-unit')
-    expect(bundlePerUnit).toHaveTextContent('Rp 15.000')
-    expect(within(bundlePerUnit).getByText('/pcs')).toHaveAttribute('aria-hidden', 'true')
-    expect(within(bundleOption).getByTestId('catalog-option-meta')).toHaveClass('flex-wrap')
+    expect(within(bundleOption).queryByTestId('offer-per-unit')).not.toBeInTheDocument()
+    const bundleOptionMeta = within(bundleOption).getByTestId('catalog-option-meta')
+    expect(bundleOptionMeta).not.toHaveTextContent('/pcs')
+    expect(bundleOptionMeta).toHaveClass('flex-wrap')
     const productRow = within(option).getByTestId('catalog-option-product')
     expect(productRow).toHaveClass('line-clamp-2')
     expect(productRow).toContainElement(within(option).getByText(/2 L/))

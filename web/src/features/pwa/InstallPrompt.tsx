@@ -1,6 +1,6 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, Plus, Share, Smartphone, X } from 'lucide-react'
+import { Download, Plus, Share, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import { useHydrated } from '../../lib/use-hydrated'
@@ -17,18 +17,18 @@ export interface InstallPromptProps {
 }
 
 /**
- * Dismissible add-to-home-screen hint (#1142).
+ * Dismissible add-to-home-screen hint (#1142), compact one-row form (owner
+ * refinement 2026-12-30: no header and no icon — it is only a hint).
  *
  * Visible only from the 2nd visit and never in standalone/TWA mode. Chromium
  * uses the stored `beforeinstallprompt` event behind a "Pasang" CTA; iOS Safari
- * opens a 2-step instructions sheet. The first dismissal starts a 30-day
- * cool-off, the second is permanent (device-local).
+ * opens a 2-step instructions sheet. Closing is permanent on the first
+ * dismissal (device-local), so uninterested shoppers are never re-asked.
  */
 export function InstallPrompt({ surface }: InstallPromptProps) {
   const { t } = useTranslation()
   const isMounted = useHydrated()
   const { state, install, dismiss } = useInstallPrompt()
-  const titleId = useId()
   const [iosSheetOpen, setIosSheetOpen] = useState(false)
   const [hiddenNotice, setHiddenNotice] = useState(false)
 
@@ -69,48 +69,36 @@ export function InstallPrompt({ surface }: InstallPromptProps) {
       {showCard ? (
         <section
           role="region"
-          aria-labelledby={titleId}
+          aria-label={t('pwa.install.title')}
           data-testid={`pwa-install-prompt-${surface}`}
-          className="a1-panel rounded-2xl p-4 text-ink"
+          className="a1-panel rounded-2xl p-3 text-ink"
         >
-          <div className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-soft text-gold-ink"
-            >
-              <Smartphone className="h-5 w-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2
-                id={titleId}
-                className="font-display text-[19px] font-bold leading-snug tracking-[-0.2px] text-ink"
+          <div className="flex items-center gap-2.5">
+            <p className="min-w-0 flex-1 text-[13px] font-medium leading-snug text-ink-2">
+              {t('pwa.install.body')}
+            </p>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                data-testid={`pwa-install-cta-${surface}`}
+                onClick={handleInstall}
+                className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-a1-cream"
               >
-                {t('pwa.install.title')}
-              </h2>
-              <p className="mt-1 text-[13.5px] font-medium leading-relaxed text-ink-2">
-                {t('pwa.install.body')}
-              </p>
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t('pwa.install.cta')}
+              </button>
+              {/* Compact close: 24px visual with the standard 44px hit box
+                  through the `after` pseudo (owner refinement 2026-12-30). */}
+              <button
+                type="button"
+                aria-label={t('pwa.install.dismiss')}
+                data-testid={`pwa-install-dismiss-${surface}`}
+                onClick={handleDismiss}
+                className="relative inline-flex h-6 w-6 items-center justify-center rounded-lg text-ink-2 transition-colors after:absolute after:-inset-2.5 after:content-[''] hover:text-ink"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              aria-label={t('pwa.install.dismiss')}
-              data-testid={`pwa-install-dismiss-${surface}`}
-              onClick={handleDismiss}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line-control bg-surface text-ink-2 transition-colors hover:bg-surface-2"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              data-testid={`pwa-install-cta-${surface}`}
-              onClick={handleInstall}
-              className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
-            >
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t('pwa.install.cta')}</span>
-            </button>
           </div>
         </section>
       ) : null}
@@ -163,11 +151,13 @@ export function InstallPrompt({ surface }: InstallPromptProps) {
                   </li>
                 </ol>
                 <div className="flex justify-end">
+                  {/* Owner refinement 2026-12-30: "Selesai" only closes the
+                      sheet — neutral outline, not the gold confirm. */}
                   <button
                     type="button"
                     data-testid="pwa-install-ios-done"
                     onClick={() => setIosSheetOpen(false)}
-                    className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
                   >
                     {t('pwa.install.ios.done')}
                   </button>

@@ -234,20 +234,13 @@ describe('SignInEntryCard, return_to sanitization & snapshot sanitization', () =
     const a1ContinueLink = screen.getByRole('link', { name: /Lanjut tanpa login/i })
     expect(a1ContinueLink).toHaveClass('a1-secondary-cta', 'text-a1-cream', 'min-h-[44px]')
 
-    // The merged Profile guest card opts out of the continue link and keeps
-    // the guest summary + sign-in block in one section (owner refinement 2026-12-27).
+    // The merged Profile guest card opts out of the continue link (owner
+    // refinement 2026-12-27; compact form 2026-12-30 removed the guest summary
+    // section, so the sign-in heading is the only h2).
     cleanup()
-    await renderAuthTree(
-      <SignInEntryCard
-        tone="a1"
-        showContinueGuest={false}
-        guestModeSummary={{ title: 'Mode Tamu (Lokal)', body: 'Tersimpan di perangkat.' }}
-      />,
-      '/profile'
-    )
-    expect(screen.getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })).toBeInTheDocument()
+    await renderAuthTree(<SignInEntryCard tone="a1" showContinueGuest={false} />, '/profile')
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Login untuk sinkronisasi' })
+      screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Lanjut tanpa login/i })).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Login' })).toHaveLength(1)

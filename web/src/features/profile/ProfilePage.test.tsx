@@ -153,10 +153,13 @@ describe('ProfilePage', () => {
       screen.getByText('Kelola preferensi wilayah, bahasa, dan data belanjamu.')
     ).toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
   })
 
-  it('renders Guest Mode, sign-in link, zero household module toggles, help popup, and clears local data with counts', async () => {
+  it('renders the compact sign-in card, zero household module toggles, help popup, and clears local data with counts', async () => {
     addGuestKeywordWatch('Sania')
     addGuestCustomShoppingItem({ customLabel: 'Garam' })
     seedDevicePreferences()
@@ -172,16 +175,37 @@ describe('ProfilePage', () => {
 
     await renderProfile()
 
-    // Guest summary and sign-in share one porcelain panel. The copy never
-    // names the technical sign-in provider (owner refinement 2026-12-27).
-    const guestHeading = screen.getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })
-    const guestCard = guestHeading.closest('section') as HTMLElement
-    expect(guestCard).toHaveClass('a1-panel')
+    // Compact sign-in card (owner refinement 2026-12-30): the guest-mode
+    // summary, its HardDrive icon, the body copy, and the subtitle were
+    // removed. The copy never names the technical sign-in provider.
+    const signInHeading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Login untuk sinkronisasi',
+    })
+    const signInCard = signInHeading.closest('section') as HTMLElement
+    expect(signInCard).toHaveClass('a1-panel')
+    expect(signInCard).toHaveAttribute('aria-labelledby', signInHeading.id)
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Favorit dan Daftar Belanjamu tersimpan/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sinkronkan Favorit, Daftar Belanja/i)).not.toBeInTheDocument()
+    expect(signInCard.querySelector('.lucide-hard-drive')).toBeNull()
+    const benefitItems = within(signInCard).getAllByRole('listitem')
+    expect(benefitItems).toHaveLength(2)
+    for (const item of benefitItems) {
+      expect(item.querySelector('.lucide-check')).toHaveClass('text-emerald')
+    }
     expect(
-      within(guestCard).getByRole('heading', { level: 3, name: 'Login untuk sinkronisasi' })
+      within(signInCard).getByText(
+        'Simpan Favorit dan Daftar Belanja agar tidak hilang saat ganti perangkat.'
+      )
     ).toBeInTheDocument()
-    expect(within(guestCard).queryByText(/AutQ/)).not.toBeInTheDocument()
-    expect(within(guestCard).queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
+    expect(
+      within(signInCard).getByText('Pilihan wilayah dan bahasa otomatis mengikuti akunmu.')
+    ).toBeInTheDocument()
+    const signInCta = within(signInCard).getByRole('link', { name: 'Login' })
+    expect(signInCta).toHaveClass('a1-gold-cta', 'text-a1-espresso')
+    expect(within(signInCard).queryByText(/AutQ/)).not.toBeInTheDocument()
+    expect(within(signInCard).queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
 
     // Inline preference hints are gone; the question-mark trigger opens the
     // explanation in an accessible dialog.
@@ -191,8 +215,11 @@ describe('ProfilePage', () => {
     expect(screen.queryByText('Berlaku di perangkat ini.')).not.toBeInTheDocument()
     const memberHelp = screen.getByRole('button', { name: 'Informasi tipe harga' })
     expect(memberHelp).toHaveAttribute('type', 'button')
-    expect(memberHelp).toHaveClass('h-11', 'w-11', 'focus-visible:outline-berry')
-    expect(memberHelp.querySelector('.lucide-circle-help')).toHaveClass('h-4', 'w-4')
+    expect(memberHelp).toHaveClass('relative', 'h-6', 'w-6', 'focus-visible:outline-berry')
+    expect(memberHelp).not.toHaveClass('h-11', 'w-11')
+    expect(memberHelp.className).toContain('after:absolute')
+    expect(memberHelp.className).toContain('after:-inset-2.5')
+    expect(memberHelp.querySelector('.lucide-circle-help')).toHaveClass('h-3.5', 'w-3.5')
     fireEvent.click(memberHelp)
     const memberDialog = screen.getByRole('dialog', { name: 'Tipe harga' })
     expect(
@@ -217,8 +244,8 @@ describe('ProfilePage', () => {
     expect(screen.queryByText(/Pantry/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Buka Tinjauan Admin/i)).not.toBeInTheDocument()
 
-    // The shared-device clear trigger sits directly on the dark canvas like
-    // Belanja's "Hapus semua", not alone inside a porcelain panel.
+    // The shared-device clear trigger now sits on its own row inside the
+    // Privasi & Atribusi panel (owner refinement 2026-12-30), not on the canvas.
     const clearLocalButton = screen.getByRole('button', {
       name: /Hapus data lokal perangkat ini/i,
     })
@@ -228,7 +255,15 @@ describe('ProfilePage', () => {
       'bg-berry-soft',
       'text-berry-deep'
     )
-    expect(clearLocalButton.closest('.a1-panel')).toBeNull()
+    const transparencySection = screen
+      .getByRole('heading', { level: 2, name: 'Privasi & Atribusi' })
+      .closest('section') as HTMLElement
+    expect(clearLocalButton.closest('.a1-panel')).toBe(transparencySection)
+    const privacyLink = within(transparencySection).getByRole('link', { name: 'Privasi' })
+    expect(clearLocalButton.parentElement).not.toBe(privacyLink.parentElement)
+    expect(
+      within(transparencySection).queryByRole('button', { name: /Ekspor data akun/i })
+    ).not.toBeInTheDocument()
     expect(clearLocalButton.querySelector('.lucide-trash-2')).not.toBeNull()
 
     // Seeded device preferences start non-default so clearing is observable in the UI.
@@ -272,12 +307,15 @@ describe('ProfilePage', () => {
 
     await renderProfile()
 
-    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
     const requested = fetchSpy.mock.calls.map(([input]) => String(input))
     expect(requested.some((url) => url.includes('/account/me'))).toBe(false)
   })
 
-  it('shows one merged guest card with a single sign-in link and no continue-without-login detour', async () => {
+  it('shows one sign-in card with a single login link and no continue-without-login detour', async () => {
     const meta = getCatalogFixture('one').meta
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
@@ -289,13 +327,14 @@ describe('ProfilePage', () => {
 
     const { router } = await renderProfile()
 
-    // One merged region: guest summary plus the sign-in block, with the
-    // primary sign-in CTA as the only link and no "Lanjut tanpa login" detour.
+    // One sign-in region: the heading labels it, the primary sign-in CTA is
+    // the only link, and there is no "Lanjut tanpa login" detour.
     const signInRegion = screen.getByRole('region', { name: /Login untuk sinkronisasi/i })
     expect(signInRegion).toHaveClass('a1-panel')
     expect(
-      within(signInRegion).getByRole('heading', { level: 2, name: 'Mode Tamu (Lokal)' })
+      within(signInRegion).getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
     ).toBeInTheDocument()
+    expect(within(signInRegion).queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
     expect(within(signInRegion).getAllByRole('link')).toHaveLength(1)
     expect(within(signInRegion).getByRole('link', { name: 'Login' })).toHaveAttribute(
       'href',
@@ -370,7 +409,10 @@ describe('ProfilePage', () => {
     )
 
     try {
-      expect(await screen.findByText('Guest Mode (Local)')).toBeInTheDocument()
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Log in to sync' })
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Guest Mode (Local)')).not.toBeInTheDocument()
       await waitFor(() => {
         expect(router.state.status).toBe('idle')
         expect(document.documentElement.lang).toBe('en')
@@ -380,7 +422,9 @@ describe('ProfilePage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }))
 
       await waitFor(() => {
-        expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+        expect(
+          screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+        ).toBeInTheDocument()
         expect(document.documentElement.lang).toBe('id')
         expect(new URLSearchParams(window.location.search).get('lang')).toBeNull()
         expect(router.state.status).toBe('idle')
@@ -452,7 +496,10 @@ describe('ProfilePage', () => {
     expect(compactButton).toHaveClass('min-h-[44px]', 'border-line-control', 'bg-surface')
     expect(screen.queryByText('Berlaku di perangkat ini.')).not.toBeInTheDocument()
     const cardModeHelp = screen.getByRole('button', { name: 'Informasi tampilan kartu' })
-    expect(cardModeHelp).toHaveClass('h-11', 'w-11')
+    expect(cardModeHelp).toHaveClass('relative', 'h-6', 'w-6')
+    expect(cardModeHelp).not.toHaveClass('h-11', 'w-11')
+    expect(cardModeHelp.className).toContain('after:-inset-2.5')
+    expect(cardModeHelp.querySelector('.lucide-circle-help')).toHaveClass('h-3.5', 'w-3.5')
     fireEvent.click(cardModeHelp)
     const cardModeDialog = screen.getByRole('dialog', { name: 'Tampilan kartu' })
     expect(within(cardModeDialog).getByText('Berlaku di perangkat ini.')).toHaveClass('text-sm')
@@ -544,7 +591,8 @@ describe('ProfilePage', () => {
     ).toBeInTheDocument()
     fireEvent.click(within(memberDialog).getAllByRole('button', { name: 'Close' })[0])
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText('Guest Mode (Local)')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Log in to sync' })).toBeInTheDocument()
+    expect(screen.queryByText('Guest Mode (Local)')).not.toBeInTheDocument()
     const signInRegion = screen.getByRole('region', { name: /Log in to sync/i })
     expect(within(signInRegion).getAllByRole('link')).toHaveLength(1)
     expect(
@@ -605,11 +653,24 @@ describe('ProfilePage', () => {
       expect(screen.getByText('admin@rumaq.test')).toBeInTheDocument()
     })
 
-    // Admin link visible for admin role
-    expect(screen.getByRole('link', { name: /Buka Tinjauan Admin/i })).toHaveAttribute(
-      'href',
-      '/admin/review'
-    )
+    // Signed-in identity card uses the plain "Akun" title (no synced pill), and
+    // the Admin section exists only for admins.
+    expect(screen.getByRole('heading', { level: 2, name: 'Akun' })).toBeInTheDocument()
+    expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
+    const adminSection = screen
+      .getByRole('heading', { level: 2, name: 'Admin' })
+      .closest('section') as HTMLElement
+    const adminLink = within(adminSection).getByRole('link', { name: /Buka Tinjauan Admin/i })
+    expect(adminLink).toHaveAttribute('href', '/admin/review')
+    expect(adminLink).toHaveClass('a1-secondary-cta', 'text-a1-cream')
+
+    // Account export moved into the Privasi & Atribusi section.
+    const transparencySection = screen
+      .getByRole('heading', { level: 2, name: 'Privasi & Atribusi' })
+      .closest('section') as HTMLElement
+    expect(
+      within(transparencySection).getByRole('button', { name: 'Ekspor data akun' })
+    ).toBeVisible()
 
     // Pending local data banner & import event trigger
     fireEvent.click(screen.getByRole('button', { name: /Impor data perangkat ini/i }))
@@ -618,7 +679,7 @@ describe('ProfilePage', () => {
     // Logout wears the shared dark secondary control (espresso + gold hairline
     // + cream), not the white outline (owner refinement 2026-12-27), and the
     // signed-in card never names the technical sign-in provider.
-    expect(screen.getByText('Tersinkron di akun')).toBeInTheDocument()
+    expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
     expect(screen.queryByText(/AutQ/)).not.toBeInTheDocument()
     const logoutButton = screen.getByRole('button', { name: /Logout/i })
     expect(logoutButton).toHaveClass('a1-secondary-cta', 'text-a1-cream', 'min-h-[44px]')
@@ -630,8 +691,11 @@ describe('ProfilePage', () => {
       expect(clearSpy).toHaveBeenCalled()
     })
     await waitFor(() => {
-      expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+      ).toBeInTheDocument()
     })
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
     expect(readGuestStore().watchlistItems).toHaveLength(1)
     expectDevicePreferencesPreserved()
 
@@ -673,13 +737,22 @@ describe('ProfilePage', () => {
     // completed flow lands back here. A cancelled chooser never reaches RumaQ's
     // callback (it handles code returns alone), so the session is simply left
     // untouched; the cancel landing itself belongs to the provider.
+    expect(screen.getByRole('heading', { level: 2, name: 'Akun' })).toBeInTheDocument()
     const switchLink = screen.getByRole('link', { name: 'Ganti akun' })
     expect(switchLink).toHaveAttribute(
       'href',
       '/account/signin?return_to=%2Fprofile&prompt=select_account'
     )
-    // Gold A1 primary control, matching the shared primary CTA.
-    expect(switchLink).toHaveClass('a1-gold-cta', 'min-h-[44px]', 'text-a1-espresso')
+    // Rare action: neutral outline matching the Ekspor data button, not the
+    // gold primary CTA (owner refinement 2026-12-30).
+    expect(switchLink).toHaveClass(
+      'min-h-[44px]',
+      'border',
+      'border-line-control',
+      'bg-surface',
+      'text-ink'
+    )
+    expect(switchLink).not.toHaveClass('a1-gold-cta')
     // It is a plain navigation link: no logout request is fired on the page,
     // so the current session is never dropped before the provider hop.
     expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/account/logout'))).toBe(
@@ -947,7 +1020,7 @@ describe('ProfilePage', () => {
     expectDevicePreferencesPreserved()
   })
 
-  it('returns the merged guest card after sign-out without a continue-without-login detour', async () => {
+  it('returns the sign-in card after sign-out without a continue-without-login detour', async () => {
     setSignedInHint()
     let loggedOut = false
 
@@ -989,11 +1062,14 @@ describe('ProfilePage', () => {
     await waitFor(() => {
       expect(hasSignedInHint()).toBe(false)
     })
-    // Logout keeps the guest profile mounted, so the merged card must come back in this session.
+    // Logout keeps the guest profile mounted, so the sign-in card must come back in this session.
     expect(
       await screen.findByRole('region', { name: /Login untuk sinkronisasi/i })
     ).toBeInTheDocument()
-    expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
     expect(screen.queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Login' })).toHaveLength(1)
   })
@@ -1115,8 +1191,11 @@ describe('ProfilePage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
     await waitFor(() => {
       expect(hasSignedInHint()).toBe(false)
-      expect(screen.getByText('Mode Tamu (Lokal)')).toBeInTheDocument()
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+      ).toBeInTheDocument()
     })
+    expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
     expect(readGuestStore().watchlistItems).toHaveLength(1)
     expectDevicePreferencesPreserved()
@@ -1229,7 +1308,16 @@ describe('ProfilePage', () => {
       'true'
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Hapus data lokal perangkat ini/i }))
+    const pendingClearButton = screen.getByRole('button', {
+      name: /Hapus data lokal perangkat ini/i,
+    })
+    expect(pendingClearButton).toHaveClass(
+      'min-h-[44px]',
+      'border-berry/20',
+      'bg-berry-soft',
+      'text-berry-deep'
+    )
+    fireEvent.click(pendingClearButton)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
 
@@ -1247,7 +1335,8 @@ describe('ProfilePage', () => {
     // Signed-in session and account settings stay intact.
     expect(hasSignedInHint()).toBe(true)
     expect(screen.getByText('pending@rumaq.test')).toBeInTheDocument()
-    expect(screen.getByText('Tersinkron di akun')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Akun' })).toBeInTheDocument()
+    expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
     expect(screen.queryByText('Ada data lokal di perangkat ini')).not.toBeInTheDocument()
     expect(patchCalls).toHaveLength(0)
   })

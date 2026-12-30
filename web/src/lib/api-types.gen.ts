@@ -335,7 +335,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns all personal shopping lists and items hydrated with live offer truth status (current/expired/withdrawn/hidden; non-current offers return empty currentPrices) and product status. */
+        /** @description Returns all personal shopping lists and items hydrated with live offer truth status (current/expired/withdrawn/hidden; non-current offers return empty currentPrices but keep the last accepted offer as a display snapshot so rows keep their product name, size and store) and product status. */
         get: operations["getAccountLists"];
         put?: never;
         /** @description Creates a non-default personal shopping list (max 20 lists per user). */

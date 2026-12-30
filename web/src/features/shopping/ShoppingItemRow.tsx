@@ -4,6 +4,7 @@ import { Check, Edit3, Minus, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { InfoHint } from '../../components/InfoHint'
 import { PriceDisplay } from '../../components/PriceDisplay'
+import { FACT_CHIP_CLASS } from '../../components/fact-chip'
 import { SwipeDeleteAction } from '../../components/SwipeDeleteAction'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
@@ -29,6 +30,14 @@ export interface ShoppingItemRowProps {
 // + 2px border). The row measures the real stepper so longer custom units stay
 // fully covered when the delete action is revealed.
 const DEFAULT_SWIPE_REVEAL_WIDTH = 90
+
+// Exactly two styles on the shared line below the price (owner refinement
+// 2026-12-30): the quiet gold `info` chip — the same card fact chip — for
+// conditions (`Beli N · total`, `Khusus member`, `Bukan member`), and plain
+// warn-ink `warning` text for promo-rule and status warnings (`Promo
+// berakhir`, `Promo maksimal beli N barang`, shortfall, unreachable bundle).
+const INFO_CHIP_CLASS = FACT_CHIP_CLASS
+const WARNING_TEXT_CLASS = 'inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink'
 
 export function ShoppingItemRow({
   item,
@@ -86,7 +95,7 @@ export function ShoppingItemRow({
   // children in lockstep: the line renders exactly when a chip exists.
   const multiBuyChip =
     item.status === 'current' && multiBuy && item.multiBuyQuantity ? (
-      <span className="rounded-full border border-a1-gold-line-soft bg-surface-2 px-2 py-0.5 font-bold text-ink-2">
+      <span className={INFO_CHIP_CLASS}>
         {t('truth.multiBuy', {
           qty: item.multiBuyQuantity,
           total: `Rp ${formatIdr(multiBuy.bundleTotalIdr, locale)}`,
@@ -95,22 +104,20 @@ export function ShoppingItemRow({
     ) : null
   const memberChip =
     item.status === 'current' && item.memberRequired ? (
-      <span className="rounded-full bg-berry-soft px-2 py-0.5 text-xs font-bold text-berry-deep">
-        {t('truth.memberOnly')}
-      </span>
+      <span className={INFO_CHIP_CLASS}>{t('truth.memberOnly')}</span>
     ) : null
   const statusLabel = !isNonCurrent ? null : item.status === 'expired' ? (
-    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+    <span className={WARNING_TEXT_CLASS}>
       <span>{t('states.expired.shoppingBadge')}</span>
       <InfoHint detail={t('shopping.hintExpired')} />
     </span>
   ) : item.status === 'withdrawn' ? (
-    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-danger">
+    <span className={WARNING_TEXT_CLASS}>
       <span>{t('states.withdrawn.shoppingBadge')}</span>
       <InfoHint detail={t('shopping.hintWithdrawn')} />
     </span>
   ) : (
-    <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+    <span className={WARNING_TEXT_CLASS}>
       <span>{t('states.stale.badge')}</span>
       <InfoHint detail={t('shopping.hintStale')} />
     </span>
@@ -123,11 +130,11 @@ export function ShoppingItemRow({
     !unreachableBundle &&
     lineResult.limitOverflowQuantity > 0 &&
     item.quantityLimit ? (
-      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+      <span className={WARNING_TEXT_CLASS}>
         <span>
           {t('truth.quantityOverflowShort', {
             limit: item.quantityLimit,
-            unit: item.unitLabel ?? 'pcs',
+            unit: item.unitLabel ?? 'barang',
           })}
         </span>
         <InfoHint
@@ -137,7 +144,7 @@ export function ShoppingItemRow({
                   quantity: item.quantity,
                   limit: item.quantityLimit,
                   over: lineResult.limitOverflowQuantity,
-                  unit: item.unitLabel ?? 'pcs',
+                  unit: item.unitLabel ?? 'barang',
                 })
               : lineResult.pricedQuantity > 0
                 ? t('truth.quantityOverflowPartial', {
@@ -145,16 +152,29 @@ export function ShoppingItemRow({
                     limit: item.quantityLimit,
                     pricedQuantity: lineResult.pricedQuantity,
                     over: lineResult.limitOverflowQuantity,
-                    unit: item.unitLabel ?? 'pcs',
+                    unit: item.unitLabel ?? 'barang',
                   })
                 : t('truth.quantityOverflowUnpriced', {
                     quantity: item.quantity,
                     limit: item.quantityLimit,
                     over: lineResult.limitOverflowQuantity,
-                    unit: item.unitLabel ?? 'pcs',
+                    unit: item.unitLabel ?? 'barang',
                   })
           }
         />
+      </span>
+    ) : null
+  // Proactive per-transaction cap as an info chip while the quantity is still
+  // within it; once the shopper exceeds the limit the overflow warning above
+  // states the same cap, so both never render together (owner refinement
+  // 2026-12-30).
+  const maxBuyChip =
+    item.status === 'current' &&
+    item.quantityLimit !== null &&
+    item.quantityLimit >= 1 &&
+    !overflowWarning ? (
+      <span className={INFO_CHIP_CLASS}>
+        {t('truth.maxBuyChip', { limit: item.quantityLimit })}
       </span>
     ) : null
   const shortfallWarning =
@@ -163,11 +183,11 @@ export function ShoppingItemRow({
     !unreachableBundle &&
     lineResult.multiBuyUnpricedQuantity > 0 &&
     item.multiBuyQuantity ? (
-      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+      <span className={WARNING_TEXT_CLASS}>
         <span>
           {t('truth.multiBuyShortfallShort', {
             over: lineResult.multiBuyUnpricedQuantity,
-            unit: item.unitLabel ?? 'pcs',
+            unit: item.unitLabel ?? 'barang',
             qty: item.multiBuyQuantity,
           })}
         </span>
@@ -179,13 +199,13 @@ export function ShoppingItemRow({
                   qty: item.multiBuyQuantity,
                   pricedQuantity: lineResult.pricedQuantity,
                   over: lineResult.multiBuyUnpricedQuantity,
-                  unit: item.unitLabel ?? 'pcs',
+                  unit: item.unitLabel ?? 'barang',
                 })
               : t('truth.multiBuyShortfallDetailNone', {
                   quantity: item.quantity,
                   qty: item.multiBuyQuantity,
                   over: lineResult.multiBuyUnpricedQuantity,
-                  unit: item.unitLabel ?? 'pcs',
+                  unit: item.unitLabel ?? 'barang',
                 })
           }
         />
@@ -193,12 +213,12 @@ export function ShoppingItemRow({
     ) : null
   const unreachableBundleWarning =
     unreachableBundle && item.multiBuyQuantity && item.quantityLimit ? (
-      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-warn-ink">
+      <span className={WARNING_TEXT_CLASS}>
         <span>
           {t('truth.unreachableBundleShort', {
             qty: item.multiBuyQuantity,
             limit: item.quantityLimit,
-            unit: item.unitLabel ?? 'pcs',
+            unit: item.unitLabel ?? 'barang',
           })}
         </span>
         <InfoHint
@@ -206,7 +226,7 @@ export function ShoppingItemRow({
             qty: item.multiBuyQuantity,
             limit: item.quantityLimit,
             quantity: item.quantity,
-            unit: item.unitLabel ?? 'pcs',
+            unit: item.unitLabel ?? 'barang',
           })}
         />
       </span>
@@ -311,18 +331,23 @@ export function ShoppingItemRow({
                 />
               </div>
               {isNonCurrent ||
-              multiBuyChip ||
               memberChip ||
+              multiBuyChip ||
+              maxBuyChip ||
               isExcludedMemberOnly ||
               overflowWarning ||
               shortfallWarning ||
               unreachableBundleWarning ? (
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
-                  {multiBuyChip}
+                  {/* Info chips follow the product-card contract: Member →
+                      Beli N → Maks N; warnings follow after them. */}
                   {memberChip}
+                  {multiBuyChip}
+                  {maxBuyChip}
                   {isExcludedMemberOnly ? (
-                    <span className="text-xs font-medium text-ink-2">
+                    <span className={WARNING_TEXT_CLASS}>
                       {t('shopping.memberNotIncluded')}
+                      <InfoHint detail={t('shopping.memberNotIncludedHint')} />
                     </span>
                   ) : null}
                   {statusLabel}

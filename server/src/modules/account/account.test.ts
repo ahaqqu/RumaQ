@@ -562,9 +562,13 @@ describePg('Option B /account/* HTTP API, return_to, and live truth hydration', 
       { basis: 'shelf', amount: '18500' },
     ])
     expect(byOfferId.get(expiredOffer.offerId)?.offerStatus).toBe('expired')
-    expect(byOfferId.get(expiredOffer.offerId)?.offer).toBeNull()
+    // Non-current offers keep the last accepted version as a display snapshot
+    // so saved rows keep their product name, size and store; currentPrices
+    // stays empty so no stale price can leak.
+    expect(byOfferId.get(expiredOffer.offerId)?.offer).not.toBeNull()
     expect(byOfferId.get(expiredOffer.offerId)?.currentPrices).toEqual([])
     expect(byOfferId.get(withdrawnOffer.offerId)?.offerStatus).toBe('withdrawn')
+    expect(byOfferId.get(withdrawnOffer.offerId)?.offer).not.toBeNull()
     expect(byOfferId.get(withdrawnOffer.offerId)?.currentPrices).toEqual([])
     expect(byOfferId.get(hiddenOffer.offerId)?.offerStatus).toBe('hidden')
     expect(byOfferId.get(hiddenOffer.offerId)?.currentPrices).toEqual([])

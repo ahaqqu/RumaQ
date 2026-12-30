@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import {
   ArrowLeftRight,
-  CheckCircle2,
   CircleHelp,
   Download,
   ExternalLink,
@@ -275,31 +274,32 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
       {isSignedIn && me ? (
         <>
-          {/* Signed-in identity card */}
+          {/* Signed-in identity card (owner refinement 2026-12-30: the
+              emerald "synced" pill became a plain "Akun" title to match the
+              other panel headings). */}
           <section className="a1-panel rounded-2xl p-5 text-ink">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-soft px-3 py-1 text-xs font-bold text-emerald-ink">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('profile.syncedCardTitle')}</span>
-                </span>
-                <p className="pt-1 font-display text-lg font-bold text-ink">
-                  {me.email ?? me.user_id}
-                </p>
+                <h2 className="font-display text-lg font-bold text-ink">
+                  {t('profile.accountCardTitle')}
+                </h2>
+                <p className="text-sm font-semibold text-ink-2">{me.email ?? me.user_id}</p>
               </div>
 
               <div className="flex flex-wrap gap-2.5">
-                {/* Switch account (#1218): the gold A1 primary control opens the
-                    sign-in flow with prompt=select_account so the provider shows
-                    its account picker. It is a plain navigation link, so no
-                    logout runs first and the current RumaQ session stays as it
-                    is until the callback replaces it. return_to=/profile is the
+                {/* Switch account (#1218): opens the sign-in flow with
+                    prompt=select_account so the provider shows its account
+                    picker. It is a plain navigation link, so no logout runs
+                    first and the current RumaQ session stays as it is until
+                    the callback replaces it. return_to=/profile is the
                     completed-flow landing only: a cancelled Google chooser
                     never reaches RumaQ's callback (it handles code returns
-                    alone), so where a cancel lands is the provider's call. */}
+                    alone), so where a cancel lands is the provider's call.
+                    Owner refinement 2026-12-30: rare action — neutral outline
+                    like the Ekspor data button instead of the gold CTA. */}
                 <a
                   href={buildAutqSignInUrl('/profile', { prompt: 'select_account' })}
-                  className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink transition-colors hover:bg-surface-2"
                 >
                   <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.switchAccount')}</span>
@@ -356,7 +356,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 <button
                   type="button"
                   onClick={() => setClearLocalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-berry-deep hover:border-berry/40 hover:bg-berry-soft"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.clearLocalCta')}</span>
@@ -376,14 +376,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           {/* Guest install hint sits between the header/offline banner and the
               guest card (#1142). */}
           <InstallPrompt surface="profile" />
-          <SignInEntryCard
-            tone="a1"
-            showContinueGuest={false}
-            guestModeSummary={{
-              title: t('profile.guestCardTitle'),
-              body: t('profile.guestCardBody'),
-            }}
-          />
+          <SignInEntryCard tone="a1" showContinueGuest={false} />
         </>
       )}
 
@@ -457,15 +450,19 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           </div>
 
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1">
+            <div className="flex items-center gap-1">
               <span className="text-xs font-bold text-ink-2">{t('profile.memberLabel')}</span>
+              {/* Compact help control (owner refinement 2026-12-30): 24px
+                  visual inside the standard 44px hit box via the `after`
+                  pseudo, so the label row no longer inflates to 44px and the
+                  gap to the segmented buttons matches the Bahasa row. */}
               <button
                 type="button"
                 aria-label={t('profile.memberHelpAria')}
                 onClick={() => setHelpDialog('member')}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+                className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors after:absolute after:-inset-2.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
               >
-                <CircleHelp className="h-4 w-4" aria-hidden="true" />
+                <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
             <div role="group" aria-label={t('profile.memberLabel')} className="flex gap-2">
@@ -499,15 +496,17 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           </div>
 
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1">
+            <div className="flex items-center gap-1">
               <span className="text-xs font-bold text-ink-2">{t('profile.cardModeLabel')}</span>
+              {/* Compact help control — same 24px/44px hit-box pattern as the
+                  Tipe harga row (owner refinement 2026-12-30). */}
               <button
                 type="button"
                 aria-label={t('profile.cardModeHelpAria')}
                 onClick={() => setHelpDialog('cardMode')}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+                className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors after:absolute after:-inset-2.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
               >
-                <CircleHelp className="h-4 w-4" aria-hidden="true" />
+                <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
             <div role="group" aria-label={t('profile.cardModeLabel')} className="flex gap-2">
@@ -545,10 +544,50 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       {/* Optional Household Modules (signed-in only) */}
       {isSignedIn ? <HouseholdModulesCard /> : null}
 
-      {/* Account export & Admin entry */}
-      {isSignedIn ? (
+      {/* Admin entry (owner refinement 2026-12-30: titled section, and the
+          account export moved to the Privasi section). */}
+      {isSignedIn && isAdmin ? (
         <section className="a1-panel space-y-3 rounded-2xl p-5 text-ink">
+          <h2 className="font-display text-lg font-bold text-ink">
+            {t('profile.adminSectionTitle')}
+          </h2>
           <div className="flex flex-wrap gap-3">
+            <Link
+              to="/admin/review"
+              className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <span>{t('profile.adminEntryCta')}</span>
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Transparency & Credits. Account export (signed-in) and guest
+          local-data hygiene sit on their own rows below the Privasi/Kredit
+          buttons (owner refinement 2026-12-30). */}
+      <section className="a1-panel space-y-3 rounded-2xl p-5 text-ink">
+        <h2 className="font-display text-lg font-bold text-ink">
+          {t('profile.transparencyTitle')}
+        </h2>
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to="/privacy"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+            >
+              <span>{t('nav.privacy')}</span>
+              <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/credits"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+            >
+              <span>{t('nav.credits')}</span>
+              <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+            </Link>
+          </div>
+          {isSignedIn ? (
             <button
               type="button"
               disabled={exportPending}
@@ -560,56 +599,21 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               <Download className="h-4 w-4" aria-hidden="true" />
               <span>{t('profile.exportAccountCta')}</span>
             </button>
-
-            {isAdmin ? (
-              <Link
-                to="/admin/review"
-                className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
-              >
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>{t('profile.adminEntryCta')}</span>
-              </Link>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Transparency & Credits */}
-      <section className="a1-panel space-y-3 rounded-2xl p-5 text-ink">
-        <h2 className="font-display text-lg font-bold text-ink">
-          {t('profile.transparencyTitle')}
-        </h2>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/privacy"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
-          >
-            <span>{t('nav.privacy')}</span>
-            <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-          </Link>
-          <Link
-            to="/credits"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
-          >
-            <span>{t('nav.credits')}</span>
-            <ExternalLink className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-          </Link>
+          ) : null}
+          {/* Guest local-data hygiene sits under the export row. Clears only
+              this device's localStorage — server data is never touched. */}
+          {!isSignedIn ? (
+            <button
+              type="button"
+              onClick={() => setClearLocalOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>{t('profile.clearLocalCta')}</span>
+            </button>
+          ) : null}
         </div>
       </section>
-
-      {/* Shared-device local data hygiene (Guest mode): the soft-berry trigger
-          sits directly on the dark canvas like Belanja's "Hapus semua"
-          (owner refinement 2026-12-27), not alone in a porcelain panel. */}
-      {!isSignedIn ? (
-        <button
-          type="button"
-          onClick={() => setClearLocalOpen(true)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-        >
-          <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t('profile.clearLocalCta')}</span>
-        </button>
-      ) : null}
 
       {/* Setting explanation popup (owner refinement 2026-12-27): replaces the
           inline helper paragraphs with tappable question-mark labels. */}

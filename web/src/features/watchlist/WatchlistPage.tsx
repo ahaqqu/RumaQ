@@ -24,7 +24,7 @@ import {
   useGuestStore,
   type GuestWatchItem,
 } from '../../lib/guest-store'
-import { publicOffersQueryOptions } from '../../lib/public-queries'
+import { publicMetaQueryOptions, publicOffersQueryOptions } from '../../lib/public-queries'
 import {
   formatProductDescriptor,
   formatProductTitle,
@@ -66,6 +66,12 @@ export function WatchlistPage() {
   const meQuery = useQuery(accountMeQueryOptions())
   const me = meQuery.data ?? null
   const isSignedIn = me !== null
+
+  // Store-chip parity with the offer cards: Favorit rows hide the supermarket
+  // chip in single-store scopes, exactly like OfferTile (owner decision
+  // 2026-12-30). The meta query is shared/cached with the other pages.
+  const publicMetaQuery = useQuery(publicMetaQueryOptions())
+  const enabledPublicStoreCount = publicMetaQuery.data?.enabledPublicStoreCount ?? 1
 
   const accountWatchlistsQuery = useQuery({
     ...accountWatchlistsQueryOptions({ regionId }),
@@ -519,6 +525,7 @@ export function WatchlistPage() {
                               deleteLabel: `${t('common.delete')} ${fullTitle}`,
                             }}
                             locale={locale}
+                            enabledPublicStoreCount={enabledPublicStoreCount}
                             onDelete={() => {
                               void handleDeleteAccountItem(item)
                             }}
@@ -556,6 +563,7 @@ export function WatchlistPage() {
                               deleteLabel: `${t('common.delete')} ${fullTitle}`,
                             }}
                             locale={locale}
+                            enabledPublicStoreCount={enabledPublicStoreCount}
                             onDelete={() => handleDeleteGuestItem(item)}
                           />
                         )
@@ -599,6 +607,7 @@ export function WatchlistPage() {
                               deleteLabel: `${t('common.delete')} ${kw}`,
                             }}
                             locale={locale}
+                            enabledPublicStoreCount={enabledPublicStoreCount}
                             onDelete={() => {
                               void handleDeleteAccountItem(item)
                             }}
@@ -629,6 +638,7 @@ export function WatchlistPage() {
                               deleteLabel: `${t('common.delete')} ${kw}`,
                             }}
                             locale={locale}
+                            enabledPublicStoreCount={enabledPublicStoreCount}
                             onDelete={() => handleDeleteGuestItem(item)}
                           />
                         )

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   PWA_INSTALL_COOLOFF_MS,
   PWA_INSTALL_DISMISSED_STORAGE_KEY,
+  PWA_INSTALL_PERMANENT_DISMISS_COUNT,
   PWA_INSTALL_MIN_VISITS,
   PWA_VISITS_STORAGE_KEY,
   clearPwaInstallState,
@@ -181,20 +182,22 @@ describe('resolveInstallState state machine (#1142)', () => {
     })
   })
 
-  it('applies the 30-day cool-off after the first dismissal and hides permanently after the second', () => {
+  it('hides permanently after the first dismissal regardless of elapsed time', () => {
     const firstRecent = dismissals(1, NOW - PWA_INSTALL_COOLOFF_MS + 1)
     expect(resolveInstallState({ ...chromiumEligible, dismissal: firstRecent })).toEqual({
       state: 'hidden',
       reason: 'dismissed',
     })
 
+    // The old cool-off window no longer revives the hint: count 1 is permanent.
     const firstExpired = dismissals(1, NOW - PWA_INSTALL_COOLOFF_MS)
     expect(resolveInstallState({ ...chromiumEligible, dismissal: firstExpired })).toEqual({
-      state: 'chromium',
+      state: 'hidden',
+      reason: 'dismissed',
     })
 
-    const secondOld = dismissals(2, NOW - PWA_INSTALL_COOLOFF_MS * 10)
-    expect(resolveInstallState({ ...chromiumEligible, dismissal: secondOld })).toEqual({
+    const firstAncient = dismissals(1, NOW - PWA_INSTALL_COOLOFF_MS * 10)
+    expect(resolveInstallState({ ...chromiumEligible, dismissal: firstAncient })).toEqual({
       state: 'hidden',
       reason: 'dismissed',
     })
@@ -203,20 +206,24 @@ describe('resolveInstallState state machine (#1142)', () => {
         ua: SAFARI_IPHONE_UA,
         visits: 2,
         now: NOW,
-        dismissal: secondOld,
+        dismissal: firstAncient,
       })
     ).toEqual({ state: 'hidden', reason: 'dismissed' })
   })
 
-  it('treats a future dismissal timestamp as still cooling off', () => {
+  it('treats any dismissal record as permanent, including a future timestamp', () => {
     expect(isPwaInstallDismissed(dismissals(1, NOW + 60_000), NOW)).toBe(true)
+    expect(isPwaInstallDismissed(dismissals(1, NOW - PWA_INSTALL_COOLOFF_MS), NOW)).toBe(true)
+    expect(
+      resolveInstallState({ ...chromiumEligible, dismissal: dismissals(1, NOW + 60_000) })
+    ).toEqual({ state: 'hidden', reason: 'dismissed' })
     expect(isPwaInstallDismissed(null, NOW)).toBe(false)
     expect(isPwaInstallDismissed(dismissals(0, NOW), NOW)).toBe(false)
   })
 })
 
 describe('PWA install storage parsing + helpers (#1142)', () => {
-  it('parses visit counts and dismissal records defensively', () => {
+  it('parses visit counts and dismissal records defensively with the count capped at 1', () => {
     expect(parsePwaVisitCount('0')).toBe(0)
     expect(parsePwaVisitCount('3')).toBe(3)
     expect(parsePwaVisitCount('2.9')).toBe(2)
@@ -233,7 +240,7 @@ describe('PWA install storage parsing + helpers (#1142)', () => {
       parsePwaInstallDismissal(JSON.stringify({ count: 1, at: new Date(NOW).toISOString() }))
     ).toEqual({ count: 1, at: NOW })
     expect(parsePwaInstallDismissal(JSON.stringify({ count: 5, at: NOW }))).toEqual({
-      count: 2,
+      count: 1,
       at: NOW,
     })
     expect(parsePwaInstallDismissal(JSON.stringify({ count: 0, at: NOW }))).toBeNull()
@@ -259,15 +266,20 @@ describe('PWA install storage parsing + helpers (#1142)', () => {
     expect(getPwaInstallStorageSnapshot().visits).toBe(2)
   })
 
-  it('records the first dismissal as count 1 and the second as permanent count 2', () => {
+  it('records the first dismissal as permanent count 1 and caps repeat dismissals at 1', () => {
+    expect(PWA_INSTALL_PERMANENT_DISMISS_COUNT).toBe(1)
     const first = recordPwaInstallDismissal(NOW)
     expect(first).toEqual({ count: 1, at: NOW })
     expect(
       JSON.parse(window.localStorage.getItem(PWA_INSTALL_DISMISSED_STORAGE_KEY) ?? '')
     ).toEqual({ count: 1, at: NOW })
+    // Storage round-trips the permanent record unchanged.
+    expect(
+      parsePwaInstallDismissal(window.localStorage.getItem(PWA_INSTALL_DISMISSED_STORAGE_KEY))
+    ).toEqual({ count: 1, at: NOW })
     const second = recordPwaInstallDismissal(NOW + 1000)
-    expect(second).toEqual({ count: 2, at: NOW + 1000 })
-    expect(getPwaInstallStorageSnapshot().dismissal).toEqual({ count: 2, at: NOW + 1000 })
+    expect(second).toEqual({ count: 1, at: NOW + 1000 })
+    expect(getPwaInstallStorageSnapshot().dismissal).toEqual({ count: 1, at: NOW + 1000 })
   })
 
   it('clears both keys and resets in-memory fallbacks', () => {
@@ -293,8 +305,8 @@ describe('PWA install storage parsing + helpers (#1142)', () => {
     expect(getPwaInstallStorageSnapshot().visits).toBe(3)
     expect(window.localStorage.getItem(PWA_VISITS_STORAGE_KEY)).toBe('2')
 
-    expect(recordPwaInstallDismissal(NOW)).toEqual({ count: 2, at: NOW })
-    expect(getPwaInstallStorageSnapshot().dismissal).toEqual({ count: 2, at: NOW })
+    expect(recordPwaInstallDismissal(NOW)).toEqual({ count: 1, at: NOW })
+    expect(getPwaInstallStorageSnapshot().dismissal).toEqual({ count: 1, at: NOW })
 
     clearPwaInstallState()
     // removeItem still works, so the stale stored values are gone after clear.
