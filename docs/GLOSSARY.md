@@ -45,9 +45,11 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
 3. **Auth = Login / Logout.** Jangan memakai "Masuk" atau "Keluar" sebagai CTA
    autentikasi. "Masuk" hanya boleh bermakna fisik (mis. "masuk ke akun" → ganti
    dengan "login ke akun"). Satu keluarga kata per tindakan (2026-12-30 copy
-   audit): en memakai "Log out", id memakai "Logout" di seluruh keluarga keluar —
-   tombol, konfirmasi hapus data lokal, dan toast; "Sign out"/"Keluar" tidak
-   dipakai lagi.
+   audit): en memakai "Log out", id memakai "Logout" pada tombol dan toast;
+   "Sign out"/"Keluar" tidak dipakai lagi. Hapus data perangkat adalah CTA
+   terpisah di bagian bawah Privasi ("Hapus data perangkat ini") — logout
+   selalu menyimpan data perangkat agar bisa diimpor ke akun saat login
+   berikutnya.
 4. **Pencarian** memakai "produk": "Cari merek atau nama produk…" (bukan "barang",
    bukan "merk").
 5. **Hitungan** mengikuti konteks: `N produk` untuk katalog, `N barang` untuk

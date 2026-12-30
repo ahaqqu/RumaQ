@@ -97,14 +97,10 @@ describe('glossary guard', () => {
     expect(id.profile.signOut).toBe('Logout')
     expect(en.auth.signInCta).toBe('Log in')
     expect(en.profile.signOut).toBe('Log out')
-    // The whole sign-out family reuses the pinned verb (2026-12-30 copy audit):
-    // en "Log out", id "Logout" — never "Sign out"/"Keluar" on the same screen.
-    expect(en.profile.signOutClearLocal).toContain('Log out')
-    expect(en.profile.signOutClearLocalTitle).toContain('Log out')
-    expect(en.profile.signOutClearLocalConfirm.toLowerCase()).toContain('log out')
-    expect(id.profile.signOutClearLocal).toContain('Logout')
-    expect(id.profile.signOutClearLocalTitle).toContain('Logout')
-    expect(id.profile.signOutClearLocalConfirm.toLowerCase()).toContain('logout')
+    // One verb per sign-out family (2026-12-30 copy audit): en "Log out",
+    // id "Logout" — never "Sign out"/"Keluar". The destructive clear-data CTA
+    // is a separate action ("Hapus data perangkat ini") under the Privacy
+    // section; sign-out keeps device data so it can be imported later.
     expect(idStrings.filter(([, text]) => /\bkeluar\b/i.test(text))).toEqual([])
     expect(enStrings.filter(([, text]) => /sign out/i.test(text))).toEqual([])
   })

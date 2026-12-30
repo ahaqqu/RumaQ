@@ -49,7 +49,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
   const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
   const [clearLocalOpen, setClearLocalOpen] = useState(false)
-  const [signOutClearOpen, setSignOutClearOpen] = useState(false)
   const [helpDialog, setHelpDialog] = useState<'member' | 'cardMode' | null>(null)
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
@@ -99,29 +98,19 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   })
 
   const logoutMutation = useMutation({
-    mutationFn: async (opts: { clearGuestData: boolean }) => {
+    mutationFn: async () => {
       await performClientSignOut({
         queryClient,
         shell: { resetSessionState },
-        clearGuestData: opts.clearGuestData,
       })
-      return opts
     },
-    onSuccess: ({ clearGuestData }) => {
-      setSignOutClearOpen(false)
+    onSuccess: () => {
       setStatusMessage({
         kind: 'info',
-        text: clearGuestData
-          ? locale === 'en'
-            ? "Logged out and cleared this device's data."
-            : 'Berhasil logout dan menghapus data perangkat ini.'
-          : locale === 'en'
-            ? 'Logged out.'
-            : 'Berhasil logout.',
+        text: locale === 'en' ? 'Logged out.' : 'Berhasil logout.',
       })
     },
     onError: () => {
-      setSignOutClearOpen(false)
       setStatusMessage({
         kind: 'error',
         text:
@@ -333,7 +322,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                   type="button"
                   disabled={logoutMutation.isPending}
                   onClick={() => {
-                    logoutMutation.mutate({ clearGuestData: false })
+                    logoutMutation.mutate()
                   }}
                   className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
                 >
@@ -606,39 +595,17 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
           ) : null}
           {/* Destructive data removal is the last row of the Privacy section
               (owner refinement 2026-12-30): parked away from the daily
-              controls so it is never tapped by accident. Signed-in users keep
-              the clear-without-logout path (#1249) next to the combined
-              log-out-and-clear; guests get the device-only clear. */}
-          {!isSignedIn ? (
-            <button
-              type="button"
-              onClick={() => setClearLocalOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>{t('profile.clearLocalCta')}</span>
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setClearLocalOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t('profile.clearLocalCta')}</span>
-              </button>
-              <button
-                type="button"
-                disabled={logoutMutation.isPending}
-                onClick={() => setSignOutClearOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t('profile.signOutClearLocal')}</span>
-              </button>
-            </>
-          )}
+              controls so it is never tapped by accident, and it is the only
+              delete — sign-out keeps device data so it can still be imported
+              into the account on a later login. */}
+          <button
+            type="button"
+            onClick={() => setClearLocalOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>{t('profile.clearLocalCta')}</span>
+          </button>
         </div>
       </section>
 
@@ -670,40 +637,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
             className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
           >
             {t('common.close')}
-          </button>
-        </div>
-      </ModalDialog>
-
-      {/* Shared-device log out and clear device data confirmation modal */}
-      <ModalDialog
-        tone="a1"
-        open={signOutClearOpen}
-        onClose={() => setSignOutClearOpen(false)}
-        closeDisabled={logoutMutation.isPending}
-        title={t('profile.signOutClearLocalTitle')}
-        description={t('profile.clearLocalBody', {
-          watches: localWatchesText,
-          items: localItemsText,
-        })}
-      >
-        <div className="flex flex-wrap justify-end gap-2.5">
-          <button
-            type="button"
-            disabled={logoutMutation.isPending}
-            onClick={() => setSignOutClearOpen(false)}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            disabled={logoutMutation.isPending}
-            onClick={() => {
-              logoutMutation.mutate({ clearGuestData: true })
-            }}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {t('profile.signOutClearLocalConfirm')}
           </button>
         </div>
       </ModalDialog>

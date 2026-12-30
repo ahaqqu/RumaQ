@@ -1536,61 +1536,6 @@ describe('ProfilePage', () => {
     expect(screen.getAllByRole('link', { name: 'Login' })).toHaveLength(1)
   })
 
-  it('shared-device sign-out also clears local guest storage after confirmation (G3)', async () => {
-    addGuestKeywordWatch('susu')
-    addGuestCustomShoppingItem({ customLabel: 'Telur' })
-    seedDevicePreferences()
-    setSignedInHint()
-    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
-    let loggedOut = false
-
-    const meta = getCatalogFixture('one').meta
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return loggedOut
-          ? jsonResponse({ error: 'unauthorized' }, 401)
-          : jsonResponse({ user_id: 'u-2', email: 'device@rumaq.test', roles: ['user'] })
-      }
-      if (url.includes('/account/settings')) {
-        return jsonResponse({
-          locale: 'id',
-          retailerRegionId: null,
-          version: 1,
-          updatedAt: '2026-12-01T00:00:00.000Z',
-        })
-      }
-      if (url.includes('/account/household')) {
-        return emptyHouseholdResponse()
-      }
-      if (url.includes('/account/logout')) {
-        loggedOut = true
-        return new Response(null, { status: 204 })
-      }
-      if (url.includes('/api/v1/meta')) {
-        return jsonResponse(meta)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderProfile()
-    await waitFor(() => {
-      expect(screen.getByText('device@rumaq.test')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Logout dan hapus data perangkat ini' }))
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout dan hapus' }))
-
-    await waitFor(() => {
-      expect(loggedOut).toBe(true)
-      expect(hasSignedInHint()).toBe(false)
-      expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
-    })
-    expectDevicePreferencesCleared()
-    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
-  })
-
   it('completes local cleanup when POST /account/logout returns 401 (expired session) and preserves error on 500', async () => {
     addGuestKeywordWatch('beras')
     seedDevicePreferences()
@@ -1661,70 +1606,6 @@ describe('ProfilePage', () => {
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
     expect(readGuestStore().watchlistItems).toHaveLength(1)
     expectDevicePreferencesPreserved()
-  })
-
-  it('completes shared-device local wipe when POST /account/logout returns 401 and disables cancel while pending', async () => {
-    addGuestKeywordWatch('gula')
-    seedDevicePreferences()
-    setSignedInHint()
-    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
-    let releaseLogout!: () => void
-    const logoutGate = new Promise<void>((resolve) => {
-      releaseLogout = resolve
-    })
-    let sessionAlive = true
-
-    const meta = getCatalogFixture('one').meta
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return sessionAlive
-          ? jsonResponse({ user_id: 'u-exp2', email: 'exp2@rumaq.test', roles: ['user'] })
-          : jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      if (url.includes('/account/settings')) {
-        return jsonResponse({
-          locale: 'id',
-          retailerRegionId: null,
-          version: 1,
-          updatedAt: '2026-12-01T00:00:00.000Z',
-        })
-      }
-      if (url.includes('/account/household')) {
-        return emptyHouseholdResponse()
-      }
-      if (url.includes('/account/logout')) {
-        await logoutGate
-        sessionAlive = false
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      if (url.includes('/api/v1/meta')) {
-        return jsonResponse(meta)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderProfile()
-    await waitFor(() => {
-      expect(screen.getByText('exp2@rumaq.test')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Logout dan hapus data perangkat ini' }))
-    const cancelBtn = screen.getByRole('button', { name: /Batal/i })
-    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout dan hapus' }))
-
-    await waitFor(() => {
-      expect(cancelBtn).toBeDisabled()
-    })
-
-    releaseLogout()
-
-    await waitFor(() => {
-      expect(hasSignedInHint()).toBe(false)
-      expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
-    })
-    expectDevicePreferencesCleared()
-    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
   })
 
   it('clears device preferences from the signed-in pending-local clear while keeping the session and account settings (#1249)', async () => {
