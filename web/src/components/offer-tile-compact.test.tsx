@@ -18,7 +18,7 @@ import { CARD_MODE_STORAGE_KEY, setCardMode } from '../lib/card-mode'
 import { createWebQueryClient } from '../lib/public-queries'
 import { createAppRouter } from '../router'
 import { assertNoSub12pxText } from '../test-assertions'
-import { CompactOfferContent } from './CompactOfferParts'
+import { CompactOfferContent, storeChipLabel } from './CompactOfferParts'
 import { FACT_CHIP_CLASS } from './fact-chip'
 import { OfferTile } from './OfferTile'
 
@@ -498,7 +498,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     assertNoSub12pxText(container)
   })
 
-  it('renders Min. beli N for per-unit promos in compact rows', async () => {
+  it('renders Min beli N for per-unit promos in compact rows', async () => {
     const Wrapper = await createWrapper()
     const minBuy = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001068',
@@ -514,9 +514,102 @@ describe('OfferTile compact card mode (#1105)', () => {
         <OfferTile offer={minBuy} asOf="2026-12-01" cardMode="compact" />
       </Wrapper>
     )
-    expect(screen.getByText('Min. beli 2')).toBeInTheDocument()
+    expect(screen.getByText('Min beli 2')).toBeInTheDocument()
     expect(screen.queryByText('Beli 2')).not.toBeInTheDocument()
     expect(screen.queryByTestId('offer-per-unit')).not.toBeInTheDocument()
     assertNoSub12pxText(container)
+  })
+
+  it('renders store chips as the full retailer name, never a truncated or branch label', async () => {
+    const Wrapper = await createWrapper()
+    const verboseBranch = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001299',
+      productId: OFFER_SANIA.product.id,
+      storeName: 'Superindo (Jabodetabek-Palembang)',
+      retailerName: 'Superindo',
+      retailerSlug: 'superindo',
+    })
+    const { unmount } = render(
+      <Wrapper>
+        <OfferTile
+          offer={verboseBranch}
+          asOf="2026-12-01"
+          cardMode="compact"
+          enabledPublicStoreCount={2}
+        />
+      </Wrapper>
+    )
+    const chipLabel = screen.getByText('Superindo')
+    expect(chipLabel).toBeInTheDocument()
+    expect(chipLabel).toHaveClass('break-words')
+    expect(chipLabel).not.toHaveClass('truncate')
+    expect(screen.queryByText('Superindo…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Superindo (Jabodetabek-Palembang)')).not.toBeInTheDocument()
+    unmount()
+
+    // Branch text on storeName never reaches the chip when retailerName exists.
+    const branchOnlyStore = makeOffer({
+      offerId: '01930000-0000-7000-8000-000000001298',
+      productId: OFFER_SANIA.product.id,
+      storeName: 'Superindo Surabaya',
+      retailerName: 'Superindo',
+      retailerSlug: 'superindo',
+    })
+    const second = render(
+      <Wrapper>
+        <OfferTile
+          offer={branchOnlyStore}
+          asOf="2026-12-01"
+          cardMode="compact"
+          enabledPublicStoreCount={2}
+        />
+      </Wrapper>
+    )
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.queryByText('Superindo Surabaya')).not.toBeInTheDocument()
+    second.unmount()
+
+    // Missing retailerName falls back to a retailer-only label: slug prefix or
+    // explicit parenthetical/separator location suffixes stripped from storeName.
+    expect(storeChipLabel({ storeName: 'Superindo (Jabodetabek-Palembang)' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo - Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo – Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo — Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo · Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo, Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)' })).toBe(
+      'Hijrah Meatshop'
+    )
+    expect(storeChipLabel({ storeName: 'Hijrah Meatshop' })).toBe('Hijrah Meatshop')
+    expect(storeChipLabel({ storeName: 'Super Indo' })).toBe('Super Indo')
+    // A bare space-separated suffix cannot be told apart from a legitimate
+    // multi-word retailer name without a slug, so every word is kept.
+    expect(storeChipLabel({ storeName: 'Superindo Surabaya' })).toBe('Superindo Surabaya')
+    expect(storeChipLabel({ storeName: 'Indomaret' })).toBe('Indomaret')
+    // Slug present: match the storeName prefix (including multi-word slug) or humanize.
+    expect(storeChipLabel({ storeName: 'Superindo Surabaya', retailerSlug: 'superindo' })).toBe(
+      'Superindo'
+    )
+    expect(storeChipLabel({ storeName: 'Superindo, Jakarta', retailerSlug: 'superindo' })).toBe(
+      'Superindo'
+    )
+    expect(storeChipLabel({ storeName: 'Super Indo Surabaya', retailerSlug: 'super-indo' })).toBe(
+      'Super Indo'
+    )
+    expect(storeChipLabel({ storeName: 'Super Indo Surabaya', retailerSlug: 'superindo' })).toBe(
+      'Super Indo'
+    )
+    expect(storeChipLabel({ storeName: 'Any Branch', retailerSlug: 'super-indo' })).toBe(
+      'Super Indo'
+    )
+    expect(
+      storeChipLabel({
+        storeName: 'Superindo - Jakarta',
+        retailerName: null,
+        retailerSlug: 'superindo',
+      })
+    ).toBe('Superindo')
+    expect(storeChipLabel({ retailerName: '  Superindo  ', storeName: 'Lain' })).toBe('Superindo')
+    expect(storeChipLabel({})).toBe('')
   })
 })

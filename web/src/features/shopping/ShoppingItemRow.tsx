@@ -10,7 +10,12 @@ import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { isPwpOffer } from '../../lib/offer-conditions'
 import type { ShoppingSummaryLineResult } from '../../lib/shopping-summary'
-import { computeMultiBuyPricing, formatIdr } from '../../lib/truth-formatters'
+import {
+  computeMultiBuyPricing,
+  formatIdr,
+  formatUnitLabel,
+  formatUnitLabelOrFallback,
+} from '../../lib/truth-formatters'
 import { useSwipeReveal } from '../../lib/use-swipe-reveal'
 import type { ShoppingItemView } from './shopping-view'
 
@@ -71,6 +76,8 @@ export function ShoppingItemRow({
   }, [])
 
   const swipe = useSwipeReveal(swipeRevealWidth)
+  // Stored generic `pcs` labels stay canonical in data; Indonesian UI reads `barang`.
+  const unitLabel = formatUnitLabelOrFallback(item.unitLabel, locale)
 
   const isNonCurrent =
     item.kind !== 'custom' &&
@@ -140,7 +147,7 @@ export function ShoppingItemRow({
         <span>
           {t('truth.quantityOverflowShort', {
             limit: item.quantityLimit,
-            unit: item.unitLabel ?? 'barang',
+            unit: unitLabel,
           })}
         </span>
         <InfoHint
@@ -150,7 +157,7 @@ export function ShoppingItemRow({
                   quantity: item.quantity,
                   limit: item.quantityLimit,
                   over: lineResult.limitOverflowQuantity,
-                  unit: item.unitLabel ?? 'barang',
+                  unit: unitLabel,
                 })
               : lineResult.pricedQuantity > 0
                 ? t('truth.quantityOverflowPartial', {
@@ -158,20 +165,20 @@ export function ShoppingItemRow({
                     limit: item.quantityLimit,
                     pricedQuantity: lineResult.pricedQuantity,
                     over: lineResult.limitOverflowQuantity,
-                    unit: item.unitLabel ?? 'barang',
+                    unit: unitLabel,
                   })
                 : t('truth.quantityOverflowUnpriced', {
                     quantity: item.quantity,
                     limit: item.quantityLimit,
                     over: lineResult.limitOverflowQuantity,
-                    unit: item.unitLabel ?? 'barang',
+                    unit: unitLabel,
                   })
           }
         />
       </span>
     ) : null
   // PWP offers always show the shared `PWP` condition chip instead of
-  // `Maksimal N barang`, so the minimum-spend warning always has visible
+  // `Maks N barang`, so the minimum-spend warning always has visible
   // context (owner preview feedback 2026-12-30).
   const pwpChip =
     item.status === 'current' && pwpMinSpendIdr !== null ? (
@@ -222,7 +229,7 @@ export function ShoppingItemRow({
         <span>
           {t('truth.multiBuyShortfallShort', {
             over: lineResult.multiBuyUnpricedQuantity,
-            unit: item.unitLabel ?? 'barang',
+            unit: unitLabel,
             qty: item.multiBuyQuantity,
           })}
         </span>
@@ -234,13 +241,13 @@ export function ShoppingItemRow({
                   qty: item.multiBuyQuantity,
                   pricedQuantity: lineResult.pricedQuantity,
                   over: lineResult.multiBuyUnpricedQuantity,
-                  unit: item.unitLabel ?? 'barang',
+                  unit: unitLabel,
                 })
               : t('truth.multiBuyShortfallDetailNone', {
                   quantity: item.quantity,
                   qty: item.multiBuyQuantity,
                   over: lineResult.multiBuyUnpricedQuantity,
-                  unit: item.unitLabel ?? 'barang',
+                  unit: unitLabel,
                 })
           }
         />
@@ -253,7 +260,7 @@ export function ShoppingItemRow({
           {t('truth.unreachableBundleShort', {
             qty: item.multiBuyQuantity,
             limit: item.quantityLimit,
-            unit: item.unitLabel ?? 'barang',
+            unit: unitLabel,
           })}
         </span>
         <InfoHint
@@ -261,13 +268,13 @@ export function ShoppingItemRow({
             qty: item.multiBuyQuantity,
             limit: item.quantityLimit,
             quantity: item.quantity,
-            unit: item.unitLabel ?? 'barang',
+            unit: unitLabel,
           })}
         />
       </span>
     ) : null
 
-  const trimmedUnit = item.unitLabel?.trim() || null
+  const trimmedUnit = formatUnitLabel(item.unitLabel, locale)
   const quantityNumeric = `${item.quantity}`
   const quantityWithUnit = trimmedUnit ? `${quantityNumeric} ${trimmedUnit}` : quantityNumeric
   // Only custom rows echo the saved unit next to the stepper value (#1137),

@@ -10,7 +10,7 @@ import {
   type AdminRescuePublishBody,
   type AdminRescueSplitPublishBody,
 } from '../../lib/admin-queries'
-import { formatCanonicalSizeDisplay } from './SuggestedSkuSplitCard'
+import { formatCanonicalSizeLabel } from './SuggestedSkuSplitCard'
 
 export function humanizeReasonCode(code: string): string {
   return code.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())
@@ -228,7 +228,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
     const sizeUnit = parseSizeUnit(draft.sizeUnit)
     const packCount = packVal ?? 1
     const derivedSizeLabel =
-      draft.sizeLabel.trim() || formatCanonicalSizeDisplay(sizeVal, sizeUnit, packCount) || null
+      draft.sizeLabel.trim() || formatCanonicalSizeLabel(sizeVal, sizeUnit, packCount) || null
 
     const body: AdminRescuePublishBody = {
       product: {
@@ -456,7 +456,7 @@ export function RescueEditModal({ tile, onClose, onSuccess }: RescueEditModalPro
                   <option value="">—</option>
                   <option value="g">g</option>
                   <option value="ml">ml</option>
-                  <option value="pcs">pcs</option>
+                  <option value="pcs">{t('admin.identitySizeUnitPcs')}</option>
                 </select>
               </label>
 
@@ -733,7 +733,7 @@ function buildInitialSplitDrafts(tile: AdminHeldTileDto): RescueSplitLineDraft[]
       variant: sku.variant ?? '',
       sizeValue: sku.sizeValue !== null ? String(sku.sizeValue) : '',
       sizeUnit: sku.sizeUnit ?? '',
-      sizeLabel: formatCanonicalSizeDisplay(sku.sizeValue, sku.sizeUnit, sku.packCount) ?? '',
+      sizeLabel: formatCanonicalSizeLabel(sku.sizeValue, sku.sizeUnit, sku.packCount) ?? '',
       packCount: String(sku.packCount >= 1 ? sku.packCount : 1),
       packLabel: sku.packLabel ?? '',
       form: sku.form ?? '',
@@ -840,7 +840,7 @@ export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalP
         sizeValue: sizeVal,
         sizeUnit,
         sizeLabel:
-          row.sizeLabel.trim() || formatCanonicalSizeDisplay(sizeVal, sizeUnit, packCount) || null,
+          row.sizeLabel.trim() || formatCanonicalSizeLabel(sizeVal, sizeUnit, packCount) || null,
         packCount,
         packLabel: row.packLabel.trim() || null,
         form: row.form.trim() || null,
@@ -1038,7 +1038,7 @@ export function RescueSplitModal({ tile, onClose, onSuccess }: RescueSplitModalP
                         <option value="">—</option>
                         <option value="g">g</option>
                         <option value="ml">ml</option>
-                        <option value="pcs">pcs</option>
+                        <option value="pcs">{t('admin.identitySizeUnitPcs')}</option>
                       </select>
                     </label>
 

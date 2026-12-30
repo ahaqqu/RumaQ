@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
 import { cn } from '../../lib/cn'
+import { formatUnitLabel } from '../../lib/truth-formatters'
 import {
   MAX_PANTRY_NAME_LENGTH,
   MAX_PANTRY_NOTE_LENGTH,
@@ -58,7 +59,8 @@ function PantryItemForm({
   onClose,
   onSubmit,
 }: PantryItemFormProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale = i18n.language === 'en' ? 'en' : 'id'
   const nameId = useId()
   const quantityId = useId()
   const unitId = useId()
@@ -221,7 +223,9 @@ function PantryItemForm({
         </span>
         <div className="flex flex-wrap gap-1.5">
           {PANTRY_UNIT_PRESETS.map((preset) => {
-            const isActive = unitLabel.trim().toLowerCase() === preset.toLowerCase()
+            const displayPreset = formatUnitLabel(preset, locale) ?? preset
+            const displayUnit = formatUnitLabel(unitLabel, locale) ?? ''
+            const isActive = displayUnit.trim().toLowerCase() === displayPreset.toLowerCase()
             return (
               <button
                 key={preset}
@@ -236,7 +240,7 @@ function PantryItemForm({
                     : 'border-line-2 bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink'
                 )}
               >
-                {preset}
+                {displayPreset}
               </button>
             )
           })}

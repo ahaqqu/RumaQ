@@ -185,10 +185,11 @@ describe('ShoppingItemRow (#1137)', () => {
 
     // Non-custom rows still show the bare number; the data unit lives in the
     // accessible name only.
-    const quantityGroup = screen.getByRole('group', { name: 'Jumlah 2 pcs' })
+    const quantityGroup = screen.getByRole('group', { name: 'Jumlah 2 barang' })
     expect(within(quantityGroup).getByText('2')).toBeInTheDocument()
-    expect(within(quantityGroup).queryByText('2 pcs')).not.toBeInTheDocument()
-    expect(screen.queryByText(/2 pcs/)).not.toBeInTheDocument()
+    expect(within(quantityGroup).queryByText('2 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText(/2 barang/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/pcs/)).not.toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Kurangi jumlah Ikan Shisamo' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tambah jumlah Ikan Shisamo' })).toBeInTheDocument()
@@ -304,7 +305,7 @@ describe('ShoppingItemRow (#1137)', () => {
     const priceRow = price.parentElement as HTMLElement
     const warning = screen.getByText('Jumlah melebihi maksimal')
     expect(warning.parentElement).toHaveClass(...WARNING_TEXT_CLASSES)
-    expect(screen.queryByText('Maksimal 2 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     expect(priceRow).toContainElement(price)
     expect(priceRow).toHaveClass('mt-0.5', 'flex', 'flex-wrap')
     expect(priceRow).not.toContainElement(warning)
@@ -353,7 +354,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.',
+        name: 'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -367,7 +368,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -387,11 +388,11 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 3 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 3 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Maksimal 2 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     limit.unmount()
 
     const bothItem = offerItem({
@@ -406,16 +407,16 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang memenuhi aturan promo. Harga 1 pcs yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 3 barang yang memenuhi aturan promo. Harga 1 barang yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.getByText('Jumlah tidak sesuai beli 3')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 pcs untuk promo beli 3 pcs. Perkiraan total hanya memasukkan harga 3 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Anda beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
-    expect(screen.queryByText('Maksimal 4 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 4 barang')).not.toBeInTheDocument()
     both.unmount()
 
     const english = await renderRow(bundleBase, 'en', {
@@ -444,10 +445,10 @@ describe('ShoppingItemRow (#1137)', () => {
       lineResult: computeShoppingSummary([toSummaryInput(unreachableItem)]).lines[0],
     })
     expect(screen.getByText('Promo tidak bisa didapat')).toBeInTheDocument()
-    expect(screen.getByText('Maksimal 4 barang')).toBeInTheDocument()
+    expect(screen.getByText('Maks 4 barang')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.',
+        name: 'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 barang per transaksi. Harga 5 barang ini belum tersedia dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -482,7 +483,7 @@ describe('ShoppingItemRow (#1137)', () => {
       lineResult: computeShoppingSummary([toSummaryInput(reachableItem)]).lines[0],
     })
     expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
-    expect(screen.queryByText('Maksimal 4 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 4 barang')).not.toBeInTheDocument()
     expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Promo tidak bisa didapat/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Rp\s*73\.980/).length).toBeGreaterThanOrEqual(1)
@@ -534,7 +535,7 @@ describe('ShoppingItemRow (#1137)', () => {
     english.unmount()
   })
 
-  it('always shows the PWP chip instead of Maksimal N barang and warns below minimum spend', async () => {
+  it('always shows the PWP chip instead of Maks N barang and warns below minimum spend', async () => {
     const item = offerItem({
       name: 'Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
       shelfAmount: '94900',
@@ -547,8 +548,8 @@ describe('ShoppingItemRow (#1137)', () => {
     })
 
     expect(screen.getByText('PWP')).toHaveClass(...INFO_CHIP_CLASSES)
-    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
-    expect(screen.getByText('Min. belanja Rp 120.000 belum tercapai').parentElement).toHaveClass(
+    expect(screen.queryByText('Maks 14 barang')).not.toBeInTheDocument()
+    expect(screen.getByText('Min belanja Rp 120.000 belum tercapai').parentElement).toHaveClass(
       ...WARNING_TEXT_CLASSES
     )
     expect(
@@ -564,8 +565,8 @@ describe('ShoppingItemRow (#1137)', () => {
       lineResult: computeShoppingSummary([toSummaryInput(metItem)]).lines[0],
     })
     expect(screen.getByText('PWP')).toHaveClass(...INFO_CHIP_CLASSES)
-    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
-    expect(screen.queryByText('Min. belanja Rp 120.000 belum tercapai')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 14 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Min belanja Rp 120.000 belum tercapai')).not.toBeInTheDocument()
     expect(screen.getByText('189.800').parentElement).not.toHaveClass('text-ink-2')
   })
 })

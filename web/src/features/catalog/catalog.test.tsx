@@ -432,7 +432,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       1
     )
     // Quantity-limit detail left the tile (issue #1000); the product page owns it.
-    expect(screen.queryByText('Maks. 2 pcs/transaksi')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     capRender.unmount()
 
     const longRender = await renderCatalogRoute('/promos?fixture=long')
@@ -1027,7 +1027,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     const priceSection = await screen.findByTestId('product-price-section')
-    expect(within(priceSection).getByText('Maks. 2 pcs/transaksi')).toBeInTheDocument()
+    expect(within(priceSection).getByText('Maks 2 barang')).toBeInTheDocument()
     expect(within(priceSection).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Pilih toko' })).not.toBeInTheDocument()
     expect(screen.queryByText('Pilih toko')).not.toBeInTheDocument()
@@ -1069,7 +1069,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Store badge in the Home "Brosur Aktif" style, with "Termurah" as its own
     // emerald pill (owner refinement 2026-12-27).
     const cheapestBadgeLabel = within(priceSection).getAllByText('Indomaret')[1]
-    expect(cheapestBadgeLabel).toHaveClass('truncate')
+    expect(cheapestBadgeLabel).toHaveClass('min-w-0', 'break-words')
+    expect(cheapestBadgeLabel).not.toHaveClass('truncate')
     expect(cheapestBadgeLabel?.parentElement).toHaveClass(
       'rounded-full',
       'border-a1-gold-line-mid',
@@ -3339,7 +3340,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const badges = await screen.findAllByTestId('pwp-badge')
     expect(badges).toHaveLength(1)
     expect(badges[0]).toHaveTextContent('Tebus Murah (PWP)')
-    expect(badges[0]).toHaveTextContent('Min. belanja Rp 50.000')
+    expect(badges[0]).toHaveTextContent('Min belanja Rp 50.000')
 
     // Open report modal and verify 429 error feedback
     fireEvent.click(screen.getByTestId(`report-offer-button-${pwpWithMin.offerId}`))

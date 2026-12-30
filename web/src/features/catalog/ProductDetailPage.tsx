@@ -325,7 +325,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const isHeroEvidenceTile = heroImage.kind === 'evidence-tile'
   const isHeroIllustrative = heroImage.kind === 'illustrative'
   const productFullTitle = formatProductTitle(product)
-  const descriptor = formatProductDescriptor(product)
+  const descriptor = formatProductDescriptor(product, locale)
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)

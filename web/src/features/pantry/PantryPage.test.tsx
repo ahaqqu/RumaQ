@@ -22,6 +22,16 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function typeInto(input: HTMLElement, text: string) {
+  fireEvent.change(input, { target: { value: '' } })
+  let typed = ''
+  for (const char of text) {
+    typed += char
+    fireEvent.change(input, { target: { value: typed } })
+    expect(input).toHaveValue(typed)
+  }
+}
+
 function makeHouseholdOverview(pantryEnabled: boolean): HouseholdOverviewDto {
   return {
     household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
@@ -606,6 +616,114 @@ describe('PantryPage (M8.2 Web)', () => {
       expect(screen.getByText('Stok Dapur sedang nonaktif')).toBeInTheDocument()
     })
     expect(removeSpy).toHaveBeenCalledWith({ queryKey: ['account', 'pantry'] })
+  })
+
+  it('displays stored generic pcs as barang in Indonesian pantry UI while keeping the raw unit in the edit input', async () => {
+    setSignedInHint()
+    const item = makePantryItem({
+      id: 'p-unit',
+      name: 'Telur Ayam',
+      quantity: 1,
+      unitLabel: 'pcs',
+      storageLocation: 'fridge',
+      expiryStatus: 'safe',
+      daysUntilExpiry: 10,
+    })
+    const patchedBodies: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-1', email: 'keluarga@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/household/pantry/items/p-unit') && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        patchedBodies.push(body)
+        return jsonResponse({ item: { ...item, ...body, version: 2 } })
+      }
+      if (url.includes('/account/household/pantry/items') && method === 'GET') {
+        return jsonResponse(makePantryListResponse([item]))
+      }
+      if (url.includes('/account/household')) {
+        return jsonResponse(makeHouseholdOverview(true))
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse(DEFAULT_LISTS_RESPONSE)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderPantry('id')
+    const card = await screen.findByTestId('pantry-item-p-unit')
+    expect(within(card).getByText('barang')).toBeInTheDocument()
+    expect(screen.queryByText(/\bpcs\b/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah Telur Ayam' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText(/Satuan/i)).toHaveValue('pcs')
+    expect(within(dialog).getByRole('button', { name: 'barang' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan Perubahan' }))
+
+    await waitFor(() => {
+      expect(patchedBodies).toHaveLength(1)
+    })
+    expect(patchedBodies[0]).toMatchObject({ unitLabel: 'pcs' })
+  })
+
+  it('keeps typed pcs/barang verbatim in the pantry unit input without localising keystrokes', async () => {
+    setSignedInHint()
+    const item = makePantryItem({
+      id: 'p-unit-raw',
+      name: 'Garam Dapur',
+      quantity: 2,
+      unitLabel: 'kotak',
+      storageLocation: 'pantry',
+      expiryStatus: 'safe',
+      daysUntilExpiry: 10,
+    })
+    const patchedBodies: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-1', email: 'keluarga@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/household/pantry/items/p-unit-raw') && method === 'PATCH') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+        patchedBodies.push(body)
+        return jsonResponse({ item: { ...item, ...body, version: 2 } })
+      }
+      if (url.includes('/account/household/pantry/items') && method === 'GET') {
+        return jsonResponse(makePantryListResponse([item]))
+      }
+      if (url.includes('/account/household')) {
+        return jsonResponse(makeHouseholdOverview(true))
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse(DEFAULT_LISTS_RESPONSE)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    await renderPantry('id')
+    await screen.findByTestId('pantry-item-p-unit-raw')
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah Garam Dapur' }))
+    const dialog = await screen.findByRole('dialog')
+    const unitInput = within(dialog).getByLabelText(/Satuan/i)
+    expect(unitInput).toHaveValue('kotak')
+    typeInto(unitInput, 'pcs')
+    typeInto(unitInput, 'barang')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan Perubahan' }))
+
+    await waitFor(() => {
+      expect(patchedBodies).toHaveLength(1)
+    })
+    expect(patchedBodies[0]).toMatchObject({ unitLabel: 'barang' })
   })
 
   it('edits consumed items without sending quantity > 0 without status active ([A1])', async () => {

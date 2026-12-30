@@ -5,7 +5,7 @@ import { InfoHint } from '../../components/InfoHint'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import type { ShoppingSummaryResult } from '../../lib/shopping-summary'
-import { formatIdr } from '../../lib/truth-formatters'
+import { formatIdr, formatUnitLabelOrFallback } from '../../lib/truth-formatters'
 
 export interface ShoppingSummaryCardProps {
   totalItems: number
@@ -134,7 +134,7 @@ export function ShoppingSummaryCard({
             {warning.name}:{' '}
             {t('truth.quantityOverflowShort', {
               limit: warning.quantityLimit,
-              unit: warning.unitLabel ?? 'barang',
+              unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
             })}
           </span>
           <InfoHint
@@ -145,7 +145,7 @@ export function ShoppingSummaryCard({
                     quantity: warning.quantity,
                     limit: warning.quantityLimit,
                     over: warning.overflowQuantity,
-                    unit: warning.unitLabel ?? 'barang',
+                    unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
                   })
                 : warning.pricedQuantity > 0
                   ? t('truth.quantityOverflowPartial', {
@@ -153,13 +153,13 @@ export function ShoppingSummaryCard({
                       limit: warning.quantityLimit,
                       pricedQuantity: warning.pricedQuantity,
                       over: warning.overflowQuantity,
-                      unit: warning.unitLabel ?? 'barang',
+                      unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
                     })
                   : t('truth.quantityOverflowUnpriced', {
                       quantity: warning.quantity,
                       limit: warning.quantityLimit,
                       over: warning.overflowQuantity,
-                      unit: warning.unitLabel ?? 'barang',
+                      unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
                     })
             }
           />
@@ -175,7 +175,7 @@ export function ShoppingSummaryCard({
             {warning.name}:{' '}
             {t('truth.multiBuyShortfallShort', {
               over: warning.unpricedQuantity,
-              unit: warning.unitLabel ?? 'barang',
+              unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
               qty: warning.bundleQuantity,
             })}
           </span>
@@ -188,13 +188,13 @@ export function ShoppingSummaryCard({
                     qty: warning.bundleQuantity,
                     pricedQuantity: warning.pricedQuantity,
                     over: warning.unpricedQuantity,
-                    unit: warning.unitLabel ?? 'barang',
+                    unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
                   })
                 : t('truth.multiBuyShortfallDetailNone', {
                     quantity: warning.quantity,
                     qty: warning.bundleQuantity,
                     over: warning.unpricedQuantity,
-                    unit: warning.unitLabel ?? 'barang',
+                    unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
                   })
             }
           />
@@ -211,7 +211,7 @@ export function ShoppingSummaryCard({
             {t('truth.unreachableBundleShort', {
               qty: warning.bundleQuantity,
               limit: warning.quantityLimit,
-              unit: warning.unitLabel ?? 'barang',
+              unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
             })}
           </span>
           <InfoHint
@@ -220,7 +220,7 @@ export function ShoppingSummaryCard({
               qty: warning.bundleQuantity,
               limit: warning.quantityLimit,
               quantity: warning.quantity,
-              unit: warning.unitLabel ?? 'barang',
+              unit: formatUnitLabelOrFallback(warning.unitLabel, locale),
             })}
           />
         </p>

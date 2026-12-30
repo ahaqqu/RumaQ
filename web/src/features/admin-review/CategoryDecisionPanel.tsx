@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { AlertTriangle, ScanEye } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { AppLocale } from '../../i18n'
 import type { AdminCategoryDecisionBody, AdminTaskDetailDto } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
+import { formatSizeLabel } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel } from '../catalog/catalog-copy'
 import { ManualProductImageCard } from './ManualProductImageCard'
 
@@ -24,7 +26,8 @@ export function CategoryDecisionPanel({
   onSubmit,
   onOpenIdentityQueue,
 }: CategoryDecisionPanelProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const taskKey = `${detail.task.id}:${detail.task.version}`
   const productResolved = detail.product !== null
   const [mirroredKey, setMirroredKey] = useState(taskKey)
@@ -83,7 +86,7 @@ export function CategoryDecisionPanel({
             {detail.product.name}
           </p>
           <p className="mt-0.5 text-ink-2">
-            {detail.product.sizeLabel ?? '—'} ·{' '}
+            {formatSizeLabel(detail.product.sizeLabel, locale) || '—'} ·{' '}
             {detail.product.categorySlug
               ? formatCategorySlugLabel(detail.product.categorySlug)
               : t('common.uncategorized')}

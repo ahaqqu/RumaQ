@@ -2,7 +2,9 @@ import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link2, Package, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
+import { formatSizeLabel } from '../../lib/truth-formatters'
 import {
   pantryCatalogSearchQueryOptions,
   type PantryProductSummaryDto,
@@ -28,7 +30,8 @@ export function PantryCatalogPicker({
   onClear,
   disabled = false,
 }: PantryCatalogPickerProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const inputId = useId()
   const listboxId = useId()
 
@@ -131,7 +134,9 @@ export function PantryCatalogPicker({
             <p className="text-xs font-semibold">{t('pantry.catalogPicker.linkedPrefix')}</p>
             <p className="truncate text-sm font-bold text-ink">
               {label}
-              {selectedProduct.sizeLabel ? ` · ${selectedProduct.sizeLabel}` : ''}
+              {selectedProduct.sizeLabel
+                ? ` · ${formatSizeLabel(selectedProduct.sizeLabel, locale)}`
+                : ''}
             </p>
           </div>
           <button
@@ -198,7 +203,9 @@ export function PantryCatalogPicker({
         >
           {products.map((product, index) => {
             const displayName = buildProductDisplayName(product)
-            const descriptor = [product.variant, product.sizeLabel].filter(Boolean).join(' · ')
+            const descriptor = [product.variant, formatSizeLabel(product.sizeLabel, locale)]
+              .filter(Boolean)
+              .join(' · ')
             const isHighlighted = index === activeIndex
             return (
               <div

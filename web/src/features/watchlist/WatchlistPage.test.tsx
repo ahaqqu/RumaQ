@@ -990,7 +990,7 @@ describe('WatchlistPage', () => {
       const limit = within(section).getByText('Maks 4')
       const expiry = within(section).getByTestId('expiry-badge')
 
-      // Member price stays the headline; per-unit pricing is product-page only.
+      // Member price stays the headline; per-unit pricing is never shown on cards.
       expect(within(section).getByText('36.990')).toBeInTheDocument()
       expect(within(section).queryByTestId('offer-per-unit')).not.toBeInTheDocument()
       expect(within(section).queryByText(/18\.495/)).not.toBeInTheDocument()
@@ -1007,7 +1007,7 @@ describe('WatchlistPage', () => {
     }
   })
 
-  it('truncates long supermarket chips to 10 characters and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-28)', async () => {
+  it('shows the full retailer name in the store chip and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-30)', async () => {
     const bigOffer = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001212',
       productId: OFFER_SANIA.product.id,
@@ -1058,10 +1058,12 @@ describe('WatchlistPage', () => {
       'text-berry-deep'
     )
     expect(price.parentElement?.parentElement?.parentElement).toHaveClass('w-[88px]', 'shrink-0')
-    expect(screen.getByText('Superindo…')).toBeInTheDocument()
+    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.queryByText('Superindo…')).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo (Jabodetabek-Palembang)')).not.toBeInTheDocument()
-    const chip = screen.getByText('Superindo…').parentElement
+    const chip = screen.getByText('Superindo').parentElement
     expect(chip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
+    expect(chip?.textContent).toBe('Superindo')
   })
 
   it('renders English singular counts and hides availability when offers share one store (#1128)', async () => {

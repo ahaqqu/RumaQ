@@ -115,7 +115,7 @@ export const OFFER_SANIA = makeOffer({
   quantityLimit: 2,
 })
 
-/** PWP preview fixture: 94.900 promo price gated by 120.000 minimum spend (Maks. 14). */
+/** PWP preview fixture: 94.900 promo price gated by 120.000 minimum spend (Maks 14). */
 export const OFFER_PWP = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001020',
   productId: '01930000-0000-7000-8000-000000002020',

@@ -3,7 +3,9 @@ import { Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { getAdminFixture, type AdminQueueItem, type AdminQueueTab } from '../../fixtures'
+import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
+import { formatSizeLabel } from '../../lib/truth-formatters'
 import { BrochureEvidencePane } from './BrochureEvidencePane'
 import { PublicationSummaryPanel } from './PublicationSummaryPanel'
 
@@ -63,7 +65,8 @@ function getActionsForQueue(queue: AdminQueueTab): DispositionAction[] {
 }
 
 function AdminReviewWorkbench() {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const { activeFixture } = useAppShell()
 
   const tabRefs = useRef<Partial<Record<AdminQueueTab, HTMLButtonElement | null>>>({})
@@ -239,7 +242,7 @@ function AdminReviewWorkbench() {
                         <p className="font-bold text-ink">
                           {cand.brand ? `${cand.brand} · ` : ''}
                           {cand.name}
-                          {cand.sizeLabel ? ` (${cand.sizeLabel})` : ''}
+                          {cand.sizeLabel ? ` (${formatSizeLabel(cand.sizeLabel, locale)})` : ''}
                         </p>
                         <p className="mt-1 text-xs font-semibold text-warn-ink">
                           {cand.confidenceLabel}

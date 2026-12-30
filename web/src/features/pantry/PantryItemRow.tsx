@@ -15,6 +15,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 import type { PantryItemDto } from '../../lib/pantry-queries'
+import { formatUnitLabel } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, formatPantryQuantity } from './pantry-utils'
 
 export interface PantryExpiryBadgeProps {
@@ -226,8 +227,10 @@ export function PantryItemRow({
               </button>
               <span className="min-w-[44px] px-2 text-center text-sm font-extrabold tabular-nums text-ink">
                 {formatPantryQuantity(item.quantity, locale)}
-                {item.unitLabel ? (
-                  <span className="ml-1 text-xs font-semibold text-ink-2">{item.unitLabel}</span>
+                {formatUnitLabel(item.unitLabel, locale) ? (
+                  <span className="ml-1 text-xs font-semibold text-ink-2">
+                    {formatUnitLabel(item.unitLabel, locale)}
+                  </span>
                 ) : null}
               </span>
               <button

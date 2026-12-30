@@ -602,7 +602,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       unit: 'barang',
     })
 
-    // qty 1: fully unpriced, shortfall copy only; the Maksimal info chip shows
+    // qty 1: fully unpriced, shortfall copy only; the Maks info chip shows
     // while the quantity is inside the cap and Beli 2 · total leads the line.
     await expect(
       page.getByText(copy('id', 'truth.multiBuy', { qty: 2, total: 'Rp 30.000' }), { exact: true })
@@ -653,7 +653,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
 
     // qty 5: reachable Beli 2 / Maks 4 -> overflow only, 4 priced, no shortfall,
-    // and the Maksimal info chip yields to the overflow warning.
+    // and the Maks info chip yields to the overflow warning.
     await increase.click()
     await increase.click()
     await expect(page.getByText('Rp 60.000').first()).toBeVisible()
@@ -748,7 +748,8 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(
       page.getByText(copy('id', 'truth.unreachableBundleShort'), { exact: true })
     ).toBeVisible()
-    await expect(page.getByText(/melebihi Maks\. 4 pcs/)).toHaveCount(0)
+    await expect(page.getByText(/melebihi Maks 4 pcs/)).toHaveCount(0)
+    await expect(page.getByText(/\bpcs\b/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: detail })).toBeVisible()
     await expect(page.getByText(copy('id', 'common.priceUnavailable')).first()).toBeVisible()
 
@@ -779,7 +780,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     expect(copied).toContain('*Belanja*')
     expect(copied).toContain('*Superindo*')
     expect(copied).toMatch(
-      /- \[[ x]?\] Indomie Mi Instan Paket Lima \(5\) — \(5 barang — paket Beli 5 melebihi Maks\. 4/
+      /- \[[ x]?\] Indomie Mi Instan Paket Lima \(5\) — \(5 barang — paket Beli 5 melebihi Maks 4/
     )
     expect(copied).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(copied).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')

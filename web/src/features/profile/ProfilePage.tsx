@@ -255,6 +255,8 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
   const localWatchCount = guestStore.watchlistItems.length
   const localShoppingCount = guestStore.shoppingList.items.length
+  const localWatchesText = t('profile.clearLocalWatches', { count: localWatchCount })
+  const localItemsText = t('profile.clearLocalItems', { count: localShoppingCount })
 
   return (
     <div className="space-y-6">
@@ -674,8 +676,8 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         closeDisabled={logoutMutation.isPending}
         title={t('profile.signOutClearLocalTitle')}
         description={t('profile.clearLocalBody', {
-          watches: localWatchCount,
-          items: localShoppingCount,
+          watches: localWatchesText,
+          items: localItemsText,
         })}
       >
         <div className="flex flex-wrap justify-end gap-2.5">
@@ -707,8 +709,8 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         onClose={() => setClearLocalOpen(false)}
         title={t('profile.clearLocalTitle')}
         description={t('profile.clearLocalBody', {
-          watches: localWatchCount,
-          items: localShoppingCount,
+          watches: localWatchesText,
+          items: localItemsText,
         })}
       >
         <div className="flex flex-wrap justify-end gap-2.5">

@@ -305,15 +305,19 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
       'text-gold-ink',
       'shadow-[var(--a1-shadow-gold-pill)]'
     )
-    expect(within(card).getByText('2 halaman')).toHaveClass(
+    // Item count and page count share the same quiet gold fact chip style
+    // (owner refinement 2026-12-30).
+    const pageCount = within(card).getByText('2 halaman')
+    expect(pageCount).toHaveClass(
+      'tabular-nums',
       'rounded-md',
       'border',
       'border-a1-gold-line-mid',
-      'bg-a1-gold-wash-13',
-      'text-xs',
-      'font-bold',
-      'text-gold-ink'
+      'bg-gold-soft',
+      'text-gold-ink',
+      'shadow-[var(--a1-shadow-gold-pill)]'
     )
+    expect(pageCount.className).toBe(itemCount.className)
     // A1 metrics run left-aligned directly under the title/validity line in the
     // right text column, in order item count → page count → expiry (#1161).
     const metrics = itemCount.parentElement as HTMLElement
@@ -419,7 +423,9 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(within(a1Card).queryByText('Aktif')).not.toBeInTheDocument()
     const a1ItemCount = within(a1Card).getByText('1 produk')
     expect(a1ItemCount).toHaveClass('bg-gold-soft', 'text-gold-ink', 'border-a1-gold-line-mid')
-    expect(within(a1Card).getByText('2 halaman')).toHaveClass('text-gold-ink')
+    const a1PageCount = within(a1Card).getByText('2 halaman')
+    expect(a1PageCount).toHaveClass('tabular-nums', 'bg-gold-soft', 'text-gold-ink')
+    expect(a1PageCount.className).toBe(a1ItemCount.className)
     const a1Metrics = a1ItemCount.parentElement as HTMLElement
     expect(a1Metrics).toHaveClass('mt-2', 'flex', 'flex-wrap', 'items-center')
     expect(a1Metrics).not.toHaveClass('justify-end')

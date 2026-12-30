@@ -470,7 +470,7 @@ export function ShoppingPage() {
         return true
       }
       updateFixtureItems((prev) => [
-        shoppingItemViewFromOffer(offer, `fixture-offer-${offer.offerId}-${Date.now()}`),
+        shoppingItemViewFromOffer(offer, `fixture-offer-${offer.offerId}-${Date.now()}`, locale),
         ...prev,
       ])
       return true

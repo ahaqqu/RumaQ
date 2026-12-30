@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, ScanEye, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
+import type { AppLocale } from '../../i18n'
 import type {
   AdminIdentityCandidateDto,
   AdminIdentityDecisionBody,
@@ -9,6 +10,7 @@ import type {
   AdminTaskDetailDto,
 } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
+import { formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel } from '../catalog/catalog-copy'
 import { ManualProductImageCard } from './ManualProductImageCard'
 import {
@@ -20,7 +22,7 @@ import {
   SplitLinesEditor,
   SuggestedSkuSplitCard,
   buildSplitLinesPayload,
-  formatCanonicalSizeDisplay,
+  formatCanonicalSizeLabel,
   makeDefaultSplitLine,
   type SplitLineDraft,
 } from './SuggestedSkuSplitCard'
@@ -43,7 +45,7 @@ function buildProductDraft(detail: AdminTaskDetailDto) {
     return {
       name: split.name,
       brand: split.brand ?? '',
-      sizeLabel: sizeRaw ?? formatCanonicalSizeDisplay(sizeValue, sizeUnit, split.packCount) ?? '',
+      sizeLabel: sizeRaw ?? formatCanonicalSizeLabel(sizeValue, sizeUnit, split.packCount) ?? '',
       sizeValue: sizeValue !== null ? String(sizeValue) : '',
       sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
       packCount: String(split.packCount ?? 1),
@@ -60,7 +62,7 @@ function buildProductDraft(detail: AdminTaskDetailDto) {
       name: canon.name,
       brand: canon.brand ?? '',
       sizeLabel:
-        canon.sizeLabel ?? formatCanonicalSizeDisplay(sizeValue, sizeUnit, canon.packCount) ?? '',
+        canon.sizeLabel ?? formatCanonicalSizeLabel(sizeValue, sizeUnit, canon.packCount) ?? '',
       sizeValue: sizeValue !== null ? String(sizeValue) : '',
       sizeUnit: (sizeUnit ?? '') as '' | 'g' | 'ml' | 'pcs',
       packCount: String(canon.packCount ?? 1),
@@ -99,7 +101,8 @@ function isSafeHttpUrl(url: string | null | undefined): url is string {
  * - Reject identity with coded reasonCode
  */
 export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityDecisionPanelProps) {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
+  const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const taskKey = `${detail.task.id}:${detail.task.version}`
   const [mirroredKey, setMirroredKey] = useState(taskKey)
 
@@ -297,10 +300,15 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
                     <p className="font-bold text-ink">
                       #{cand.rank} · {cand.brand ? `${cand.brand} · ` : ''}
                       {cand.name}
-                      {cand.sizeLabel ? ` (${cand.sizeLabel})` : ''}
+                      {cand.sizeLabel ? ` (${formatSizeLabel(cand.sizeLabel, locale)})` : ''}
                     </p>
                     <p className="text-xs text-ink-2">
-                      {[cand.packLabel, cand.form, cand.variant, cand.categorySlug]
+                      {[
+                        formatUnitLabel(cand.packLabel, locale),
+                        cand.form,
+                        cand.variant,
+                        cand.categorySlug,
+                      ]
                         .filter(Boolean)
                         .join(' · ') || '—'}
                     </p>
@@ -430,7 +438,7 @@ export function IdentityDecisionPanel({ detail, isPending, onSubmit }: IdentityD
               <option value="">—</option>
               <option value="g">g</option>
               <option value="ml">ml</option>
-              <option value="pcs">pcs</option>
+              <option value="pcs">{t('admin.identitySizeUnitPcs')}</option>
             </select>
           </label>
           <label className="block space-y-1 text-xs">

@@ -281,11 +281,53 @@ const SIZE_UNIT_CANONICAL: Record<string, string> = {
   lembar: 'sheets',
 }
 
+/** Stored generic piece units that Indonesian UI reads as `barang`. */
+const GENERIC_PIECE_UNITS = new Set(['pcs', 'pc', 'piece', 'pieces'])
+
+/**
+ * Display-layer unit label localisation: stored generic piece labels (`pcs`)
+ * stay canonical in the data/API/fixtures contract, while Indonesian UI renders
+ * `barang` and English keeps the stored label. Returns null for blank input.
+ * `locale` is required so display callers cannot silently fall back to Indonesian.
+ */
+export function formatUnitLabel(
+  unitLabel: string | null | undefined,
+  locale: AppLocale
+): string | null {
+  const trimmed = unitLabel?.trim() ?? ''
+  if (trimmed.length === 0) {
+    return null
+  }
+  if (locale === 'id' && GENERIC_PIECE_UNITS.has(trimmed.toLowerCase())) {
+    return 'barang'
+  }
+  return trimmed
+}
+
+/** Display unit for counted warnings, falling back to `barang` / `items`. */
+export function formatUnitLabelOrFallback(
+  unitLabel: string | null | undefined,
+  locale: AppLocale
+): string {
+  return formatUnitLabel(unitLabel, locale) ?? (locale === 'en' ? 'items' : 'barang')
+}
+
+function canonicalSizeUnit(unitLower: string, locale: AppLocale): string | undefined {
+  const canonical = SIZE_UNIT_CANONICAL[unitLower]
+  if (!canonical) {
+    return undefined
+  }
+  if (canonical === 'pcs' && locale === 'id') {
+    return 'barang'
+  }
+  return canonical
+}
+
 /** Normalises unit spacing/casing inside one label ("115gr" → "115 g", "500GR" → "500 g"). */
-function normalizeUnitSpacing(label: string): string {
+function normalizeUnitSpacing(label: string, locale: AppLocale): string {
   return label
     .replace(/(\d+(?:[.,]\d+)?)\s*([a-zA-Z]+)/g, (full, amount: string, unit: string) => {
-      const canonical = SIZE_UNIT_CANONICAL[unit.toLowerCase()]
+      const canonical = canonicalSizeUnit(unit.toLowerCase(), locale)
       return canonical ? `${amount} ${canonical}` : full
     })
     .replace(/\s+/g, ' ')
@@ -295,9 +337,11 @@ function normalizeUnitSpacing(label: string): string {
 /**
  * Render-time size label hygiene (#1039): unit spacing and casing ("115gr" →
  * "115 g", "500GR" → "500 g", "2l" → "2 L") plus dropping repeated unit segments
- * ("1 kg · kg" → "1 kg", "100 g · 100g" → "100 g").
+ * ("1 kg · kg" → "1 kg", "100 g · 100g" → "100 g"). Indonesian renders generic
+ * piece units as `barang`; English keeps `pcs`. Display-only: never bind this
+ * to an editable input value; keep canonical draft state in forms.
  */
-export function formatSizeLabel(sizeLabel: string | null | undefined): string {
+export function formatSizeLabel(sizeLabel: string | null | undefined, locale: AppLocale): string {
   const raw = sizeLabel?.trim() ?? ''
   if (raw.length === 0) {
     return ''
@@ -305,7 +349,7 @@ export function formatSizeLabel(sizeLabel: string | null | undefined): string {
   const accepted: string[] = []
   const seenTokens = new Set<string>()
   for (const rawPart of raw.split('·')) {
-    const part = normalizeUnitSpacing(rawPart)
+    const part = normalizeUnitSpacing(rawPart, locale)
     if (part.length === 0) {
       continue
     }
@@ -340,13 +384,14 @@ export function sanitizePackLabel(packLabel: string | null | undefined): string 
  */
 export function formatPackLabel(
   sizeLabel: string | null | undefined,
-  packLabel: string | null | undefined
+  packLabel: string | null | undefined,
+  locale: AppLocale
 ): string | null {
   const pack = sanitizePackLabel(packLabel)
   if (!pack) {
     return null
   }
-  return dedupePackLabel(formatSizeLabel(sizeLabel), pack)
+  return dedupePackLabel(formatSizeLabel(sizeLabel, locale), pack)
 }
 
 export interface ProductDescriptorFields {
@@ -359,11 +404,14 @@ export interface ProductDescriptorFields {
  * Shared public card descriptor line (#1039): normalised, deduplicated
  * size/pack/variant joined with `·`, never repeating a unit, pack or size token.
  */
-export function formatProductDescriptor(product: ProductDescriptorFields): string {
-  const size = formatSizeLabel(product.sizeLabel)
-  const pack = formatPackLabel(product.sizeLabel, product.packLabel)
+export function formatProductDescriptor(
+  product: ProductDescriptorFields,
+  locale: AppLocale
+): string {
+  const size = formatSizeLabel(product.sizeLabel, locale)
+  const pack = formatPackLabel(product.sizeLabel, product.packLabel, locale)
   const variantRaw = product.variant?.trim() ?? ''
-  const variant = variantRaw.length > 0 ? normalizeUnitSpacing(variantRaw) : ''
+  const variant = variantRaw.length > 0 ? normalizeUnitSpacing(variantRaw, locale) : ''
   const parts: string[] = []
   const seenTokens = new Set<string>()
   for (const candidate of [size, pack ?? '', variant]) {
@@ -619,13 +667,14 @@ export function computeOfferDiscountPercent(
 }
 
 /**
- * Computes unambiguous per-unit and bundle total prices for multi-buy offers.
+ * Computes the rounded multi-buy bundle total price; `multiBuyTotal` selects
+ * whether `amount` is already the bundle total or a per-unit price.
  */
 export function computeMultiBuyPricing(
   amount: string,
   multiBuyQuantity: number | null,
   multiBuyTotal: boolean | null
-): { bundleTotalIdr: string; perUnitIdr: string } | null {
+): { bundleTotalIdr: string } | null {
   const parsed = parseNumericAmount(amount)
   if (
     parsed === null ||
@@ -635,21 +684,7 @@ export function computeMultiBuyPricing(
   ) {
     return null
   }
-  if (multiBuyTotal) {
-    const perUnit = parsed / multiBuyQuantity
-    if (!Number.isInteger(perUnit)) {
-      return {
-        bundleTotalIdr: String(Math.round(parsed)),
-        perUnitIdr: String(Math.round(perUnit)),
-      }
-    }
-    return {
-      bundleTotalIdr: String(Math.round(parsed)),
-      perUnitIdr: String(perUnit),
-    }
-  }
   return {
-    bundleTotalIdr: String(Math.round(parsed * multiBuyQuantity)),
-    perUnitIdr: String(Math.round(parsed)),
+    bundleTotalIdr: String(Math.round(multiBuyTotal ? parsed : parsed * multiBuyQuantity)),
   }
 }

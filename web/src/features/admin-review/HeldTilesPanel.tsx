@@ -12,7 +12,7 @@ import {
   type AdminHeldTileDto,
 } from '../../lib/admin-queries'
 import { cn } from '../../lib/cn'
-import { formatIdr } from '../../lib/truth-formatters'
+import { formatIdr, formatSizeLabel, formatUnitLabel } from '../../lib/truth-formatters'
 import { RescueEditModal, RescueSplitModal, useHeldReasonCopy } from './RescueTileModals'
 
 const PAGE_LIMIT = 50
@@ -304,8 +304,8 @@ export function HeldTilesPanel({ revisionId }: HeldTilesPanelProps) {
                 const displayName = tile.canonicalName ?? tile.rawName ?? `Tile #${tile.tileNo}`
                 const descriptor = [
                   tile.canonicalBrand,
-                  tile.canonicalSizeLabel,
-                  tile.canonicalPackLabel,
+                  formatSizeLabel(tile.canonicalSizeLabel, locale),
+                  formatUnitLabel(tile.canonicalPackLabel, locale),
                   tile.canonicalVariant,
                 ]
                   .filter(Boolean)

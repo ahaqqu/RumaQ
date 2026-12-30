@@ -203,7 +203,7 @@ export function ShoppingModals({
                 value={editUnit}
                 maxLength={40}
                 onChange={(e) => setEditUnit(e.target.value)}
-                placeholder="pcs / kg"
+                placeholder={t('shopping.editUnitPlaceholder')}
                 className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"
               />
             </div>

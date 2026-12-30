@@ -322,6 +322,30 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
     expect(view.sizeLabel).toBeNull()
   })
 
+  it('renders generic pcs size labels as barang in Indonesian and keeps pcs in English', () => {
+    const product = rawProduct({
+      id: 'prod-pcs',
+      name: 'pants boy girl',
+      brand: 'MamyPoko',
+      sizeLabel: '52 pcs',
+      packLabel: 'Bag',
+    })
+    const offer = makeOffer({
+      offerId: 'offer-pcs',
+      productId: product.id,
+      product,
+      prices: [{ basis: 'shelf', amount: '129900' }],
+    })
+
+    const idView = shoppingItemViewFromOffer(offer, 'row-id', 'id')
+    expect(idView.sizeLabel).toBe('52 barang · Bag')
+    expect(idView.unitLabel).toBe('pcs')
+
+    const enView = shoppingItemViewFromOffer(offer, 'row-en', 'en')
+    expect(enView.sizeLabel).toBe('52 pcs · Bag')
+    expect(enView.unitLabel).toBe('pcs')
+  })
+
   it('propagates pwpMinSpendIdr for offer views, account rows, and matched guest offers', () => {
     const product = rawProduct({
       id: 'prod-pwp',
@@ -338,8 +362,8 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
       pwpMinSpendIdr: 120000,
     })
 
-    expect(shoppingItemViewFromOffer(offer, 'row-pwp').pwpMinSpendIdr).toBe(120000)
-    expect(shoppingItemViewFromOffer(offer, 'row-pwp').unitLabel).toBe('pcs')
+    expect(shoppingItemViewFromOffer(offer, 'row-pwp', 'id').pwpMinSpendIdr).toBe(120000)
+    expect(shoppingItemViewFromOffer(offer, 'row-pwp', 'id').unitLabel).toBe('pcs')
     expect(
       mapAccountItemToView(
         accountItem({
