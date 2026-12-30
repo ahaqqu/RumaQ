@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
-import { FIXTURE_SANIA_MARKET_BENCHMARK } from '../../fixtures/catalog-fixture-data'
+import { FIXTURE_SANIA_MARKET_BENCHMARK } from '../../fixtures/pasar-fixture-data'
 import { createI18nInstance } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { createAppRouter } from '../../router'
@@ -73,15 +73,29 @@ describe('ProductMarketBenchmarkPanel (#1276)', () => {
   })
 
   it('suppresses comparison pill for PWP, non-current, and ambiguous multi-buy offers', async () => {
+    const baseline = await renderPanel({ promoPriceIdr: 34900 })
+    const comparisonPill = screen.getByTestId('product-market-comparison')
+    expect(comparisonPill.textContent).toMatch(/Lebih hemat|Di atas pasar|Setara harga pasar/i)
+    baseline.unmount()
+
     const pwp = await renderPanel({ promoPriceIdr: 34900, isPwp: true })
-    expect(screen.queryByText(/lebih murah|lebih mahal|mendekati/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('product-market-comparison')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Lebih hemat|Di atas pasar|Setara harga pasar/i)
+    ).not.toBeInTheDocument()
     pwp.unmount()
 
     const expired = await renderPanel({ promoPriceIdr: 34900, isNonCurrent: true })
-    expect(screen.queryByText(/lebih murah|lebih mahal|mendekati/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('product-market-comparison')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Lebih hemat|Di atas pasar|Setara harga pasar/i)
+    ).not.toBeInTheDocument()
     expired.unmount()
 
     await renderPanel({ promoPriceIdr: 34900, isAmbiguousMultiBuy: true })
-    expect(screen.queryByText(/lebih murah|lebih mahal|mendekati/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('product-market-comparison')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Lebih hemat|Di atas pasar|Setara harga pasar/i)
+    ).not.toBeInTheDocument()
   })
 })

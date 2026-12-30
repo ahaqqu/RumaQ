@@ -48,7 +48,8 @@ function computeNiceBounds(values: readonly number[]): {
 export function PasarPriceChart({ commodityName, history, locale }: PasarPriceChartProps) {
   const { t } = useTranslation()
   const gradientId = useId()
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  const readoutId = useId()
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
 
   if (history.length < 2) {
     return (
@@ -91,10 +92,9 @@ export function PasarPriceChart({ commodityName, history, locale }: PasarPriceCh
     )
   }
 
-  const activeIdx =
-    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < normalized.length
-      ? selectedIdx
-      : normalized.length - 1
+  const matchedIdx =
+    selectedDate !== null ? normalized.findIndex((pt) => pt.observedDate === selectedDate) : -1
+  const activeIdx = matchedIdx >= 0 ? matchedIdx : normalized.length - 1
   const activePoint = normalized[activeIdx]!
 
   const { min, max, ticks } = computeNiceBounds(allValues)
@@ -127,6 +127,7 @@ export function PasarPriceChart({ commodityName, history, locale }: PasarPriceCh
         ` L ${retailPts[retailPts.length - 1]!.x.toFixed(1)},${(PAD_TOP + PLOT_HEIGHT).toFixed(1)} Z`
       : null
 
+  const hasRetail = retailPts.length > 0
   const hasWholesale = wholesalePts.length >= 2
 
   const statSource = retailValues.length > 0 ? retailValues : allValues
@@ -138,28 +139,37 @@ export function PasarPriceChart({ commodityName, history, locale }: PasarPriceCh
       ? [0, Math.floor((normalized.length - 1) / 2), normalized.length - 1]
       : [0, normalized.length - 1]
 
+  const selectIndex = (targetIdx: number) => {
+    const pt = normalized[targetIdx]
+    if (pt) {
+      setSelectedDate(pt.observedDate)
+    }
+  }
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
-      setSelectedIdx(Math.max(0, activeIdx - 1))
+      selectIndex(Math.max(0, activeIdx - 1))
     } else if (event.key === 'ArrowRight') {
       event.preventDefault()
-      setSelectedIdx(Math.min(normalized.length - 1, activeIdx + 1))
+      selectIndex(Math.min(normalized.length - 1, activeIdx + 1))
     } else if (event.key === 'Home') {
       event.preventDefault()
-      setSelectedIdx(0)
+      selectIndex(0)
     } else if (event.key === 'End') {
       event.preventDefault()
-      setSelectedIdx(normalized.length - 1)
+      selectIndex(normalized.length - 1)
     }
   }
 
   const activeX = xFor(activeIdx)
-  const sliceWidth = PLOT_WIDTH / normalized.length
 
   return (
     <div data-testid="pasar-price-chart" className="space-y-2.5">
       <div
+        id={readoutId}
+        aria-live="polite"
+        aria-atomic="true"
         data-testid="pasar-chart-readout"
         className="tabular-nums flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-surface-2 px-3 py-2 text-xs font-bold text-ink"
       >
@@ -185,6 +195,7 @@ export function PasarPriceChart({ commodityName, history, locale }: PasarPriceCh
         role="group"
         tabIndex={0}
         aria-label={t('pasar.detail.chartAria', { name: commodityName })}
+        aria-describedby={readoutId}
         onKeyDown={handleKeyDown}
         className="rounded-xl focus-visible:outline-2 focus-visible:outline-berry"
       >
@@ -252,6 +263,28 @@ export function PasarPriceChart({ commodityName, history, locale }: PasarPriceCh
             />
           ) : null}
 
+          {wholesalePts.length === 1 ? (
+            <circle
+              cx={wholesalePts[0]!.x}
+              cy={wholesalePts[0]!.y}
+              r="3.5"
+              fill="#b45309"
+              stroke="#fffcf7"
+              strokeWidth="1.5"
+            />
+          ) : null}
+
+          {retailPts.length === 1 ? (
+            <circle
+              cx={retailPts[0]!.x}
+              cy={retailPts[0]!.y}
+              r="3.5"
+              fill="#980942"
+              stroke="#fffcf7"
+              strokeWidth="1.5"
+            />
+          ) : null}
+
           <line
             x1={activeX}
             y1={PAD_TOP}
@@ -302,29 +335,40 @@ export function PasarPriceChart({ commodityName, history, locale }: PasarPriceCh
             )
           })}
 
-          {normalized.map((pt, idx) => (
-            <rect
-              key={pt.observedDate}
-              x={xFor(idx) - sliceWidth / 2}
-              y={PAD_TOP}
-              width={Math.max(8, sliceWidth)}
-              height={PLOT_HEIGHT}
-              fill="transparent"
-              className="cursor-pointer"
-              onClick={() => setSelectedIdx(idx)}
-              onMouseEnter={() => setSelectedIdx(idx)}
-            />
-          ))}
+          {normalized.map((pt, idx) => {
+            const left = idx === 0 ? PAD_LEFT : (xFor(idx - 1) + xFor(idx)) / 2
+            const right =
+              idx === normalized.length - 1
+                ? PAD_LEFT + PLOT_WIDTH
+                : (xFor(idx) + xFor(idx + 1)) / 2
+            const width = Math.max(1, right - left)
+            return (
+              <rect
+                key={pt.observedDate}
+                data-testid={`pasar-chart-hit-${pt.observedDate}`}
+                x={left}
+                y={PAD_TOP}
+                width={width}
+                height={PLOT_HEIGHT}
+                fill="transparent"
+                className="cursor-pointer"
+                onClick={() => setSelectedDate(pt.observedDate)}
+                onMouseEnter={() => setSelectedDate(pt.observedDate)}
+              />
+            )
+          })}
         </svg>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-2 pt-2 text-xs font-semibold text-ink-2">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-4 rounded-full bg-berry-deep" aria-hidden="true" />
-            <span>{t('pasar.detail.legendRetail')}</span>
-          </span>
-          {hasWholesale ? (
+          {hasRetail ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0.5 w-4 rounded-full bg-berry-deep" aria-hidden="true" />
+              <span>{t('pasar.detail.legendRetail')}</span>
+            </span>
+          ) : null}
+          {hasWholesale || wholesalePts.length === 1 ? (
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="h-0.5 w-4 border-t-2 border-dashed border-[#b45309]"

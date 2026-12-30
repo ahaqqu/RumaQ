@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { getCatalogFixture } from '../../fixtures'
-import { clearPasarArea } from '../../lib/pasar-area'
+import { PASAR_AREA_STORAGE_KEY, clearPasarArea } from '../../lib/pasar-area'
 import { publicMarketBenchmarksQueryKey } from '../../lib/public-queries'
 import { assertNoSub12pxText } from '../../test-assertions'
 import { renderCatalogRoute } from '../catalog/catalog-test-helpers'
@@ -132,5 +132,16 @@ describe('PasarPage (/pasar) (#1276)', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeInTheDocument()
     )
+  })
+
+  it('does not overwrite cleared pasar-area storage when staying on ?area= (L1)', async () => {
+    await renderCatalogRoute('/pasar?fixture=one&area=kota-depok', { locale: 'id' })
+    await screen.findByTestId('pasar-card-cabai-merah-keriting')
+    await waitFor(() =>
+      expect(window.localStorage.getItem(PASAR_AREA_STORAGE_KEY)).toBe('kota-depok')
+    )
+
+    act(() => clearPasarArea())
+    expect(window.localStorage.getItem(PASAR_AREA_STORAGE_KEY)).toBeNull()
   })
 })

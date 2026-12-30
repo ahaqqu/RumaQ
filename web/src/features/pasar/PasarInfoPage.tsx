@@ -220,8 +220,8 @@ export function PasarInfoPage() {
 
           {/* Live interactive explanation callout */}
           <div
-            role="region"
             aria-live="polite"
+            aria-atomic="true"
             data-testid="pasar-info-callout"
             className="mt-3 space-y-2.5 rounded-xl border border-berry/25 bg-berry-softer p-3.5 text-ink"
           >

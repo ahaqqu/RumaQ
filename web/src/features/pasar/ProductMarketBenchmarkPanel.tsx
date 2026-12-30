@@ -76,6 +76,7 @@ export function ProductMarketBenchmarkPanel({
         </p>
         {comparisonLabel ? (
           <span
+            data-testid="product-market-comparison"
             className={cn(
               'rounded-full px-2.5 py-0.5 text-xs font-bold leading-5',
               comparisonToneClass

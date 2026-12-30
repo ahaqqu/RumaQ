@@ -15,7 +15,6 @@ import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
   FIXTURE_RETAILER_ID,
-  FIXTURE_SANIA_MARKET_BENCHMARK,
   FIXTURE_STORE_JKT_ID,
   FIXTURE_STORE_SBY_ID,
   LAST_CHECKED_AT,
@@ -40,8 +39,6 @@ import {
   OFFER_TILE_WITH_ILLUSTRATIVE,
   STALE_CHECKED_AT,
   buildHome,
-  buildFixtureMarketBenchmarkDetail,
-  buildMarketBenchmarksByArea,
   buildMeta,
   buildOffersDto,
   makeEvidence,
@@ -50,16 +47,21 @@ import {
   type PublicCampaignSummaryDto,
   type PublicCampaignsDto,
   type PublicHomeDto,
-  type PublicMarketBenchmarkCommodityDto,
-  type PublicMarketBenchmarkDetailDto,
-  type PublicMarketBenchmarkHistoryPointDto,
-  type PublicMarketBenchmarksDto,
   type PublicMetaDto,
   type PublicOfferDto,
   type PublicOffersDto,
   type PublicProductDetailDto,
-  type PublicProductMarketBenchmarkDto,
 } from './catalog-fixture-data'
+import {
+  FIXTURE_SANIA_MARKET_BENCHMARK,
+  buildFixtureMarketBenchmarkDetail,
+  buildMarketBenchmarksByArea,
+  type PublicMarketBenchmarkCommodityDto,
+  type PublicMarketBenchmarkDetailDto,
+  type PublicMarketBenchmarkHistoryPointDto,
+  type PublicMarketBenchmarksDto,
+  type PublicProductMarketBenchmarkDto,
+} from './pasar-fixture-data'
 import type { FixtureKey } from './types'
 
 export {

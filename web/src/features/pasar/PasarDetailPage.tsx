@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, ChevronDown, Info, MapPin, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Info, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { PriceDisplay } from '../../components/PriceDisplay'
@@ -10,12 +10,7 @@ import { StatePanel, StatusBanner, classifyApiError } from '../../components/Sta
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-titles'
-import {
-  JABODETABEK_AREAS,
-  setPasarArea,
-  usePasarArea,
-  type JabodetabekAreaCode,
-} from '../../lib/pasar-area'
+import { setPasarArea, usePasarArea, type JabodetabekAreaCode } from '../../lib/pasar-area'
 import {
   publicMarketBenchmarkDetailQueryOptions,
   type MarketBenchmarkHistoryDays,
@@ -24,6 +19,7 @@ import { withPreservedQueryParams } from '../../lib/query-params'
 import { formatIdr, formatWibDayMonth } from '../../lib/truth-formatters'
 import { DetailNotFoundPanel } from '../catalog/DetailNotFoundPanel'
 import { getRetryAfterSeconds, isNotFoundError } from '../catalog/catalog-utils'
+import { PasarAreaSelect } from './PasarAreaSelect'
 import { PasarPriceChart } from './PasarPriceChart'
 import {
   computeRetailPortions,
@@ -56,13 +52,13 @@ export function PasarDetailPage({ slug, search = {} }: PasarDetailPageProps) {
   const storedArea = usePasarArea()
   const activeArea: JabodetabekAreaCode = search.area ?? storedArea
   const activeDays: MarketBenchmarkHistoryDays = search.days ?? 30
-  const hasValidSlug = SLUG_PATTERN.test(slug)
+  const hasValidSlug = slug.length > 0 && slug.length <= 80 && SLUG_PATTERN.test(slug)
 
   useEffect(() => {
-    if (search.area && search.area !== storedArea) {
+    if (search.area) {
       setPasarArea(search.area)
     }
-  }, [search.area, storedArea])
+  }, [search.area])
 
   const detailQuery = useQuery({
     ...publicMarketBenchmarkDetailQueryOptions({
@@ -70,7 +66,8 @@ export function PasarDetailPage({ slug, search = {} }: PasarDetailPageProps) {
       area: activeArea,
       days: activeDays,
     }),
-    placeholderData: (prev) => (prev && prev.area === activeArea ? prev : undefined),
+    placeholderData: (prev) =>
+      prev && prev.commodity.slug === slug && prev.area === activeArea ? prev : undefined,
     staleTime: activeFixture ? 0 : 60_000,
     enabled: hasValidSlug,
     retryOnMount: (query) => !isNotFoundError(query.state.error),
@@ -194,26 +191,12 @@ export function PasarDetailPage({ slug, search = {} }: PasarDetailPageProps) {
           <span>{t('pasar.detail.backToPasar')}</span>
         </Link>
 
-        <div className="relative inline-flex min-h-[44px] items-center rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13 pl-3 pr-2 transition-colors hover:bg-a1-gold-wash-22">
-          <MapPin className="mr-1.5 h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-          <select
-            data-testid="pasar-detail-area-select"
-            aria-label={`${t('pasar.areaSelectorLabel')}: ${areaLabel}`}
-            value={activeArea}
-            onChange={(event) => handleAreaChange(event.target.value as JabodetabekAreaCode)}
-            className="min-h-[44px] cursor-pointer appearance-none bg-transparent pr-5 text-xs font-extrabold text-gold-soft focus:outline-none"
-          >
-            {JABODETABEK_AREAS.map((areaCode) => (
-              <option key={areaCode} value={areaCode} className="bg-a1-espresso text-a1-cream">
-                {getAreaLabel(areaCode, locale)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="pointer-events-none -ml-4 h-3.5 w-3.5 shrink-0 text-gold-soft/80"
-            aria-hidden="true"
-          />
-        </div>
+        <PasarAreaSelect
+          value={activeArea}
+          locale={locale}
+          onChange={handleAreaChange}
+          testId="pasar-detail-area-select"
+        />
       </div>
 
       <section aria-labelledby="pasar-detail-heading" className="a1-panel rounded-2xl p-4 text-ink">

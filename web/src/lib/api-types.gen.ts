@@ -2416,6 +2416,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
+                    };
+                };
+            };
         };
     };
     getApiV1MarketBenchmarksBySlug: {
@@ -2517,6 +2530,19 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         error: "not_found";
+                    };
+                };
+            };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
                     };
                 };
             };

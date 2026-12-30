@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { clearPasarArea } from '../../lib/pasar-area'
+import { buildFixtureMarketBenchmarkDetail, getCatalogFixture } from '../../fixtures'
+import { PASAR_AREA_STORAGE_KEY, clearPasarArea } from '../../lib/pasar-area'
 import { renderCatalogRoute } from '../catalog/catalog-test-helpers'
 
 describe('PasarDetailPage (/pasar/$slug) (#1276)', () => {
@@ -57,7 +58,8 @@ describe('PasarDetailPage (/pasar/$slug) (#1276)', () => {
     )
   })
 
-  it('shows localized not-found panel for malformed or unknown commodity slugs', async () => {
+  it('shows localized not-found panel for malformed or overlong (>80 char) slugs without calling API', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const badSlugView = await renderCatalogRoute('/pasar/BAD_SLUG!?fixture=one', { locale: 'id' })
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Komoditas tidak ditemukan' })
@@ -69,10 +71,97 @@ describe('PasarDetailPage (/pasar/$slug) (#1276)', () => {
     )
     badSlugView.unmount()
 
+    const overlongSlug = 'a'.repeat(81)
+    const overlongView = await renderCatalogRoute(`/pasar/${overlongSlug}`, { locale: 'id' })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Komoditas tidak ditemukan' })
+    ).toBeInTheDocument()
+    const benchmarkCalls = fetchSpy.mock.calls.filter(([input]) =>
+      String(input).includes('/api/v1/market-benchmarks/')
+    )
+    expect(benchmarkCalls).toHaveLength(0)
+    overlongView.unmount()
+
     await renderCatalogRoute('/pasar/komoditas-tidak-ada?fixture=one', { locale: 'en' })
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Commodity not found' })
     ).toBeInTheDocument()
     expect(document.title).toBe('Commodity Not Found — RumaQ')
+  })
+
+  it('never leaks previous commodity placeholder data across slug navigation (M1)', async () => {
+    const byArea = getCatalogFixture('one').marketBenchmarksByArea
+    const chiliDetail = buildFixtureMarketBenchmarkDetail(byArea, {
+      slug: 'cabai-merah-keriting',
+      area: 'dki-jakarta',
+      days: 30,
+    })!
+    const eggDetail = buildFixtureMarketBenchmarkDetail(byArea, {
+      slug: 'telur-ayam-ras',
+      area: 'dki-jakarta',
+      days: 30,
+    })!
+
+    let resolveEgg!: (res: Response) => void
+    const eggPromise = new Promise<Response>((resolve) => {
+      resolveEgg = resolve
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/api/v1/market-benchmarks/cabai-merah-keriting')) {
+        return new Response(JSON.stringify(chiliDetail), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/api/v1/market-benchmarks/telur-ayam-ras')) {
+        return eggPromise
+      }
+      return new Response(JSON.stringify({ error: 'not_found' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+
+    const { router } = await renderCatalogRoute('/pasar/cabai-merah-keriting', { locale: 'id' })
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Cabai Merah Keriting' })
+    ).toBeInTheDocument()
+
+    await act(async () => {
+      await router.navigate({
+        to: '/pasar/$slug',
+        params: { slug: 'telur-ayam-ras' },
+      })
+    })
+
+    // While telur-ayam-ras is pending, previous commodity must NOT stay rendered
+    expect(
+      screen.queryByRole('heading', { level: 1, name: 'Cabai Merah Keriting' })
+    ).not.toBeInTheDocument()
+
+    resolveEgg(
+      new Response(JSON.stringify(eggDetail), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Telur Ayam Ras' })
+    ).toBeInTheDocument()
+  })
+
+  it('does not overwrite cleared pasar-area storage when staying on ?area= (L1)', async () => {
+    await renderCatalogRoute('/pasar/cabai-merah-keriting?fixture=one&area=kota-depok', {
+      locale: 'id',
+    })
+    await screen.findByRole('heading', { level: 1, name: 'Cabai Merah Keriting' })
+    await waitFor(() =>
+      expect(window.localStorage.getItem(PASAR_AREA_STORAGE_KEY)).toBe('kota-depok')
+    )
+
+    act(() => clearPasarArea())
+    expect(window.localStorage.getItem(PASAR_AREA_STORAGE_KEY)).toBeNull()
   })
 })

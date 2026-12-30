@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, Info, MapPin, ShieldCheck } from 'lucide-react'
+import { Info, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { CatalogSegment } from '../../components/CatalogSegment'
@@ -10,16 +10,12 @@ import { SearchPreservingLink as Link } from '../../components/SearchPreservingL
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
-import {
-  JABODETABEK_AREAS,
-  setPasarArea,
-  usePasarArea,
-  type JabodetabekAreaCode,
-} from '../../lib/pasar-area'
+import { setPasarArea, usePasarArea, type JabodetabekAreaCode } from '../../lib/pasar-area'
 import { publicMarketBenchmarksQueryOptions } from '../../lib/public-queries'
 import { withPreservedQueryParams } from '../../lib/query-params'
 import { formatWibDayMonth } from '../../lib/truth-formatters'
 import { getRetryAfterSeconds } from '../catalog/catalog-utils'
+import { PasarAreaSelect } from './PasarAreaSelect'
 import { PasarCommodityCard } from './PasarCommodityCard'
 import {
   PASAR_CATEGORY_ORDER,
@@ -48,10 +44,10 @@ export function PasarPage({ search = {} }: PasarPageProps) {
   const [selectedCategory, setSelectedCategory] = useState<PasarCategoryFilter>('all')
 
   useEffect(() => {
-    if (search.area && search.area !== storedArea) {
+    if (search.area) {
       setPasarArea(search.area)
     }
-  }, [search.area, storedArea])
+  }, [search.area])
 
   const benchmarksQuery = useQuery({
     ...publicMarketBenchmarksQueryOptions({ area: activeArea }),
@@ -141,26 +137,12 @@ export function PasarPage({ search = {} }: PasarPageProps) {
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-start gap-1.5">
-            <div className="relative inline-flex min-h-[44px] items-center rounded-full border border-a1-gold-line-strong bg-a1-gold-wash-13 pl-3 pr-2 transition-colors hover:bg-a1-gold-wash-22">
-              <MapPin className="mr-1.5 h-3.5 w-3.5 shrink-0 text-gold" aria-hidden="true" />
-              <select
-                data-testid="pasar-area-select"
-                aria-label={`${t('pasar.areaSelectorLabel')}: ${areaLabel}`}
-                value={activeArea}
-                onChange={(event) => handleAreaChange(event.target.value as JabodetabekAreaCode)}
-                className="min-h-[44px] cursor-pointer appearance-none bg-transparent pr-5 text-xs font-extrabold text-gold-soft focus:outline-none"
-              >
-                {JABODETABEK_AREAS.map((areaCode) => (
-                  <option key={areaCode} value={areaCode} className="bg-a1-espresso text-a1-cream">
-                    {getAreaLabel(areaCode, locale)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                className="pointer-events-none -ml-4 h-3.5 w-3.5 shrink-0 text-gold-soft/80"
-                aria-hidden="true"
-              />
-            </div>
+            <PasarAreaSelect
+              value={activeArea}
+              locale={locale}
+              onChange={handleAreaChange}
+              testId="pasar-area-select"
+            />
 
             <Link to="/pasar/info" className={HERO_ACTION_PILL_CLASS}>
               <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

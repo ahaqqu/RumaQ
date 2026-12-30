@@ -51,14 +51,21 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function setPasarArea(area: JabodetabekAreaCode): void {
-  memoryArea = area
+  let alreadyStored = memoryArea === area
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(PASAR_AREA_STORAGE_KEY, area)
+      alreadyStored = alreadyStored && window.localStorage.getItem(PASAR_AREA_STORAGE_KEY) === area
+      if (!alreadyStored) {
+        window.localStorage.setItem(PASAR_AREA_STORAGE_KEY, area)
+      }
     } catch {
       // Keep the in-memory value when storage is unavailable.
     }
   }
+  if (alreadyStored) {
+    return
+  }
+  memoryArea = area
   for (const listener of listeners) {
     listener()
   }
