@@ -83,12 +83,14 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=quantity-cap', 'id')
-    await expect(page.getByText('Promo maksimal 2 pcs', { exact: true })).toBeVisible()
+    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toBeVisible()
     await expect(
       page.getByRole('button', {
         name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeVisible()
+    // The proactive Maksimal info chip never renders alongside overflow.
+    await expect(page.getByText('Maksimal 2 barang')).toHaveCount(0)
     await expect(page.getByText('Maks. 2 pcs/transaksi')).toHaveCount(0)
   })
 
@@ -108,7 +110,10 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       const increase = page.getByRole('button', {
         name: locale === 'id' ? /Tambah jumlah Indomie/i : /Increase quantity Indomie/i,
       })
-      const bundleLabel = locale === 'id' ? 'Promo untuk beli 2' : 'Promo for buying 2'
+      const bundleLabel =
+        locale === 'id' ? 'Jumlah tidak sesuai beli 2' : "Quantity doesn't match Buy 2"
+      const summaryLine = (label: string) =>
+        page.getByText(new RegExp(`Indomie Mi Instan Goreng Special.*: ${label}`))
       const bundleDetailShortfall =
         locale === 'id'
           ? 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.'
@@ -117,7 +122,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
         locale === 'id'
           ? 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
           : "You're buying 3 pcs for the buy-2 promo. The estimated total only includes the promo price for 2 pcs. The price of the other 1 pcs outside the bundle is unknown and not included in the total."
-      const limitLabel = locale === 'id' ? 'Promo maksimal 2 pcs' : 'Promo max 2 pcs'
+      const limitLabel = locale === 'id' ? 'Jumlah melebihi maksimal' : 'Quantity exceeds the max'
       const limitDetail =
         locale === 'id'
           ? 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.'
@@ -126,6 +131,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       // 1 of a Buy 2 bundle: shortfall label in the row + summary, never a limit warning.
       await decrease.click()
       await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      await expect(summaryLine(bundleLabel)).toBeVisible()
       await expect(page.getByRole('button', { name: bundleDetailShortfall })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
 
@@ -133,6 +139,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       await increase.click()
       await increase.click()
       await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      await expect(summaryLine(bundleLabel)).toBeVisible()
       await expect(page.getByRole('button', { name: bundleDetailRemainder })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
 
@@ -157,7 +164,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
 
     await gotoWithLocale(page, '/shopping?fixture=expired', 'id')
     await expect(page.getByText('Promo berakhir', { exact: true })).toBeVisible()
-    await expect(page.getByText('Harga belum tersedia').first()).toBeVisible()
+    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
   })
 
   test('12. stale: warns that data is stale and needs recheck', async ({ page }) => {

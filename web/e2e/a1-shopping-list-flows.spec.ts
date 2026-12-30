@@ -510,7 +510,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     expect(geometry.chip.top).toBeGreaterThanOrEqual(geometry.price.bottom - 1)
   })
 
-  test('Beli 2 / Maks. 4 at qty 1, 3, and 5 separates fully unpriced, partially priced, and overflow copy (#1126)', async ({
+  test('Beli 2 / Maks 4 at qty 1, 3, and 5 separates fully unpriced, partially priced, and overflow copy (#1126)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -561,28 +561,33 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       name: /Tambah jumlah Indomie Mi Instan Paket Dua/,
     })
     const shortfallDetail =
-      'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.'
+      'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.'
     const remainderDetail =
-      'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
+      'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
     const overflowDetail =
-      'Anda beli 5 pcs yang melebihi promo maksimal 4 pcs. Perkiraan total hanya memasukkan harga 4 pcs yang promo. Harga 1 pcs lainnya tidak diketahui dan tidak termasuk dalam total.'
+      'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 4 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.'
 
-    // qty 1: fully unpriced, shortfall copy only.
-    await expect(page.getByText('Promo untuk beli 2', { exact: true })).toBeVisible()
+    // qty 1: fully unpriced, shortfall copy only; the Maksimal info chip shows
+    // while the quantity is inside the cap and Beli 2 · total leads the line.
+    await expect(page.getByText('Beli 2 · Rp 30.000', { exact: true })).toBeVisible()
+    await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
+    await expect(page.getByText('Jumlah tidak sesuai beli 2', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: shortfallDetail })).toBeVisible()
-    await expect(page.getByText('Harga belum tersedia').first()).toBeVisible()
+    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
     await summaryToggle.click()
     await expect(
       page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     ).toBeVisible()
     await expect(page.getByText(/barang dihitung sebagian/)).toHaveCount(0)
+    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: shortfallDetail })).toHaveCount(2)
 
-    // qty 3: one bundle priced, remainder partially priced.
+    // qty 3: one bundle priced, remainder partially priced; still inside the cap.
     await increase.click()
     await increase.click()
     await expect(page.getByText('Rp 30.000').first()).toBeVisible()
+    await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
     await expect(
       page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
     ).toBeVisible()
@@ -590,16 +595,21 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     ).toHaveCount(0)
     await expect(page.getByRole('button', { name: remainderDetail })).toHaveCount(2)
+    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
     await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
 
-    // qty 5: reachable Beli 2 / Maks. 4 -> overflow only, 4 priced, no shortfall.
+    // qty 5: reachable Beli 2 / Maks 4 -> overflow only, 4 priced, no shortfall,
+    // and the Maksimal info chip yields to the overflow warning.
     await increase.click()
     await increase.click()
     await expect(page.getByText('Rp 60.000').first()).toBeVisible()
-    await expect(page.getByText('Promo maksimal 4 pcs', { exact: true })).toBeVisible()
-    await expect(page.getByText(/Indomie Mi Instan Paket Dua: Promo maksimal 4 pcs/)).toBeVisible()
-    await expect(page.getByText('Promo untuk beli 2', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText('Indomie Mi Instan Paket Dua: Jumlah melebihi maksimal')
+    ).toBeVisible()
+    await expect(page.getByText('Maksimal 4 barang')).toHaveCount(0)
+    await expect(page.getByText('Jumlah tidak sesuai beli 2', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: overflowDetail })).toHaveCount(2)
     await expect(
       page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
@@ -608,7 +618,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(page.getByText(/Rp\s*0\b/)).toHaveCount(0)
   })
 
-  test('Beli 5 / Maks. 4 at qty 5 shows one unreachable-bundle warning on row, summary, and export (#1126)', async ({
+  test('Beli 5 / Maks 4 at qty 5 shows info chips and one unreachable-bundle warning on row, summary, and export (#1126)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -665,14 +675,17 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
     await expect(page.getByText('Indomie Mi Instan Paket Lima').first()).toBeVisible()
     const detail =
-      'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 pcs per transaksi. Harga 5 pcs ini belum tersedia dan tidak termasuk dalam total.'
-    await expect(page.getByText('Beli 5 · melebihi Maks. 4 pcs', { exact: true })).toBeVisible()
+      'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 barang per transaksi. Harga 5 barang ini belum tersedia dan tidak termasuk dalam total.'
+    await expect(page.getByText('Beli 5 · Rp 30.000', { exact: true })).toBeVisible()
+    await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
+    await expect(page.getByText('Promo tidak bisa didapat', { exact: true })).toBeVisible()
+    await expect(page.getByText(/melebihi Maks\. 4 pcs/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: detail })).toBeVisible()
-    await expect(page.getByText('Harga belum tersedia').first()).toBeVisible()
+    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
 
     await page.getByRole('button', { name: /Perkiraan total terverifikasi/ }).click()
     await expect(
-      page.getByText(/Indomie Mi Instan Paket Lima: Beli 5 · melebihi Maks\. 4 pcs/)
+      page.getByText('Indomie Mi Instan Paket Lima: Promo tidak bisa didapat')
     ).toBeVisible()
     await expect(page.getByRole('button', { name: detail })).toHaveCount(2)
     await expect(
@@ -759,9 +772,20 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           memberRow.getByText(locale === 'id' ? 'Khusus member' : 'Member only', { exact: true })
         ).toBeVisible()
         await expect(
+          memberRow.getByText(locale === 'id' ? 'Bukan member' : 'Non-member', { exact: true })
+        ).toBeVisible()
+        await expect(
           memberRow.getByText(
             locale === 'id' ? 'Belum termasuk dalam total' : 'Not included in the total'
           )
+        ).toHaveCount(0)
+        await expect(
+          memberRow.getByRole('button', {
+            name:
+              locale === 'id'
+                ? 'Harga khusus member tidak termasuk dalam perkiraan total karena kamu bukan member.'
+                : "The members-only price is excluded from the estimated total because you're not a member.",
+          })
         ).toBeVisible()
         const muted = await memberRow.evaluate(
           (el, expected) => {
@@ -883,9 +907,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           memberRow.getByText(locale === 'id' ? 'Khusus member' : 'Member only', { exact: true })
         ).toBeVisible()
         await expect(
-          memberRow.getByText(
-            locale === 'id' ? 'Belum termasuk dalam total' : 'Not included in the total'
-          )
+          memberRow.getByText(locale === 'id' ? 'Bukan member' : 'Non-member', { exact: true })
         ).toHaveCount(0)
         const priceClass = await memberRow.evaluate(
           (el, expected) => {
@@ -991,7 +1013,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     }
   })
 
-  test('Belanja add picker keeps Khusus member and shelf prices in Non-member view at 360/390 (#1285)', async ({
+  test('Belanja add picker keeps Khusus member, shelf prices and Maks N in Non-member view at 360/390 (#1285)', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -1030,11 +1052,16 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
         const bundle = dialog.getByRole('option', { name: /Tepung Terigu Serbaguna/ })
         const bundleMeta = bundle.getByTestId('catalog-option-meta')
-        await expect(bundleMeta.getByText(bundleChip, { exact: true })).toBeVisible()
+        const maxChip = locale === 'id' ? 'Maks 4' : 'Max 4'
         await expect(bundleMeta.getByText(memberOnlyChip, { exact: true })).toBeVisible()
+        await expect(bundleMeta.getByText(bundleChip, { exact: true })).toBeVisible()
+        await expect(bundleMeta.getByText(maxChip, { exact: true })).toBeVisible()
         await expect(bundle.getByText('Member', { exact: true })).toHaveCount(0)
+        await expect(bundle.getByTestId('offer-per-unit')).toHaveCount(0)
         const metaText = (await bundleMeta.textContent()) ?? ''
-        expect(metaText.indexOf(bundleChip)).toBeLessThan(metaText.indexOf(memberOnlyChip))
+        expect(metaText.indexOf(memberOnlyChip)).toBeGreaterThan(-1)
+        expect(metaText.indexOf(memberOnlyChip)).toBeLessThan(metaText.indexOf(bundleChip))
+        expect(metaText.indexOf(bundleChip)).toBeLessThan(metaText.indexOf(maxChip))
 
         for (const option of [memberOnly, dual, bundle]) {
           await expect

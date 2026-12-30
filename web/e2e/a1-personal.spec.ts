@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getCatalogFixture } from '../src/fixtures'
 import {
   OFFER_BUNDLE_MEMBER_ONLY,
   OFFER_MEMBER_DUAL,
@@ -112,7 +113,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
 
   test('long supermarket chip and Besok expiry stay on one line at 320', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-03T03:00:00Z') })
-    // #1121 adds Maks. N to Favorit rows; keep this guard about long store labels.
+    // Favorit rows show the store chip only when the region has ≥2 enabled
+    // stores (same rule as OfferTile), read from the public meta query.
     const longStoreOffer = {
       ...OFFER_SANIA,
       offerId: '01930000-0000-7000-8000-000000009001',
@@ -152,6 +154,14 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             enabledPublicStoreCount: 2,
           },
         }),
+      })
+    })
+    const twoStoreMeta = { ...getCatalogFixture('partial-total').meta, enabledPublicStoreCount: 2 }
+    await page.route('**/api/v1/meta*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(twoStoreMeta),
       })
     })
     const seededStore = {
@@ -244,12 +254,21 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       ]
 
       const assertGuestProfile = async () => {
-        const guestTitle = locale === 'id' ? 'Mode Tamu (Lokal)' : 'Guest Mode (Local)'
         // The sign-in provider name is internal: user-facing copy says "Login"
         // (owner refinement 2026-12-27).
         const signInTitle = locale === 'id' ? 'Login untuk sinkronisasi' : 'Log in to sync'
         const signInCta = locale === 'id' ? 'Login' : 'Log in'
         const continueText = locale === 'id' ? 'Lanjut tanpa login' : 'Continue without logging in'
+        const guestBenefit1 =
+          locale === 'id'
+            ? 'Simpan Favorit dan Daftar Belanja agar tidak hilang saat ganti perangkat.'
+            : 'Keep your Watchlist and Shopping List backed up when switching devices.'
+        const guestBenefit2 =
+          locale === 'id'
+            ? 'Pilihan wilayah dan bahasa otomatis mengikuti akunmu.'
+            : 'Automatically apply your preferred region and language.'
+        const removedGuestTitle = locale === 'id' ? 'Mode Tamu (Lokal)' : 'Guest Mode (Local)'
+        const removedGuestSubtitle = locale === 'id' ? 'Sinkronkan Favorit' : 'Sync your Watchlist'
         const memberHint =
           locale === 'id'
             ? 'Pilih harga yang ditampilkan di kartu produk dan Daftar Belanja.'
@@ -263,21 +282,30 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         const cardDialogName = locale === 'id' ? 'Tampilan kartu' : 'Card view'
         const closeName = locale === 'id' ? 'Tutup' : 'Close'
 
-        // Guest summary and sign-in are one merged porcelain panel, with the
-        // sign-in CTA as the only link and no continue-without-login detour.
-        const guestHeading = page.getByRole('heading', { level: 2, name: guestTitle })
+        // Compact sign-in card (owner refinement 2026-12-30): the guest-mode
+        // summary section and subtitle are gone — only the h2 heading, two
+        // benefit bullets and the gold sign-in CTA remain, with the sign-in
+        // CTA as the only link and no continue-without-login detour.
+        const guestHeading = page.getByRole('heading', { level: 2, name: signInTitle })
         await expect(guestHeading).toHaveCount(1)
         const guestPanel = guestHeading.locator('xpath=ancestor::section[1]')
         await expect(guestPanel).toHaveClass(/a1-panel/)
-        await expect(guestPanel.getByRole('heading', { level: 3, name: signInTitle })).toHaveCount(
-          1
-        )
-        await expect(guestPanel.getByRole('link', { name: signInCta, exact: true })).toHaveCount(1)
+        await expect(guestPanel.getByRole('heading', { level: 3 })).toHaveCount(0)
+        await expect(page.getByText(removedGuestTitle)).toHaveCount(0)
+        await expect(page.getByText(removedGuestSubtitle)).toHaveCount(0)
+        const guestBenefits = guestPanel.getByRole('listitem')
+        await expect(guestBenefits).toHaveCount(2)
+        await expect(guestBenefits.nth(0)).toHaveText(guestBenefit1)
+        await expect(guestBenefits.nth(1)).toHaveText(guestBenefit2)
+        const signInLink = guestPanel.getByRole('link', { name: signInCta, exact: true })
+        await expect(signInLink).toHaveCount(1)
+        await expect(signInLink).toHaveClass(/a1-gold-cta/)
         await expect(page.getByText(/AutQ/i)).toHaveCount(0)
         await expect(page.getByText(continueText)).toHaveCount(0)
         await expect(page.getByRole('link', { name: new RegExp(continueText, 'i') })).toHaveCount(0)
 
-        // Preference hints are popup-only, opened by 44px question-mark buttons.
+        // Preference hints are popup-only, opened by compact 24px question-mark
+        // buttons whose transparent ::after keeps a 44px touch target.
         await expect(page.getByText(memberHint)).toHaveCount(0)
         await expect(page.getByText(cardModeHint)).toHaveCount(0)
         const memberHelp = page.getByRole('button', { name: memberHelpName })
@@ -286,10 +314,41 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await expect(cardModeHelp).toBeVisible()
         for (const help of [memberHelp, cardModeHelp]) {
           await expect(help.locator('svg.lucide-circle-help')).toHaveCount(1)
+          await expect(help).toHaveClass(/\bh-6\b/)
+          await expect(help).toHaveClass(/\bw-6\b/)
+          await expect(help).not.toHaveClass(/\bh-11\b/)
           const helpLabel = await help.getAttribute('aria-label')
           const box = await help.boundingBox()
-          expect(box?.width ?? 0, `help hit width for ${helpLabel}`).toBeGreaterThanOrEqual(43.5)
-          expect(box?.height ?? 0, `help hit height for ${helpLabel}`).toBeGreaterThanOrEqual(43.5)
+          expect(box?.width ?? 0, `help visual width for ${helpLabel}`).toBeGreaterThanOrEqual(23.5)
+          expect(box?.width ?? 0, `help visual width for ${helpLabel}`).toBeLessThanOrEqual(24.5)
+          expect(box?.height ?? 0, `help visual height for ${helpLabel}`).toBeGreaterThanOrEqual(
+            23.5
+          )
+          expect(box?.height ?? 0, `help visual height for ${helpLabel}`).toBeLessThanOrEqual(24.5)
+          const hitBox = await help.evaluate((el) => {
+            const rect = el.getBoundingClientRect()
+            const style = window.getComputedStyle(el, '::after')
+            const px = (value: string | null | undefined) => {
+              const match = /^(-?[\d.]+)px$/.exec((value ?? '').trim())
+              return match ? Number(match[1]) : null
+            }
+            const left = px(style.left)
+            const right = px(style.right)
+            const top = px(style.top)
+            const bottom = px(style.bottom)
+            if (left === null || right === null || top === null || bottom === null) {
+              return null
+            }
+            return {
+              width: rect.width - left - right,
+              height: rect.height - top - bottom,
+            }
+          })
+          expect(hitBox, `help hit box for ${helpLabel}`).not.toBeNull()
+          expect(hitBox?.width ?? 0, `help hit width for ${helpLabel}`).toBeGreaterThanOrEqual(43.5)
+          expect(hitBox?.height ?? 0, `help hit height for ${helpLabel}`).toBeGreaterThanOrEqual(
+            43.5
+          )
         }
         await memberHelp.click()
         const memberDialog = page.getByRole('dialog', { name: memberDialogName })
@@ -316,8 +375,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await expect(cardDialog).toHaveCount(0)
         await expect(cardModeHelp).toBeFocused()
 
-        // Guest clear-local is a soft-berry trigger directly on the dark
-        // canvas like Belanja's "Hapus semua", not inside a porcelain panel.
+        // Guest clear-local is a soft-berry trigger on its own row inside the
+        // Privasi & Atribusi panel, below the Privasi/Kredit links.
         const clearButton = page.getByRole('button', {
           name: locale === 'id' ? /Hapus data lokal perangkat ini/i : /Clear local device data/i,
         })
@@ -333,17 +392,30 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             }
             node = node.parentElement
           }
+          const panel = el.closest('.a1-panel')
+          const privacyLink =
+            Array.from(panel?.querySelectorAll('a') ?? []).find(
+              (link) => new URL(link.href, window.location.origin).pathname === '/privacy'
+            ) ?? null
           return {
             panelAncestor,
             parentClass: el.parentElement?.getAttribute('class') ?? '',
+            panelHeading: panel?.querySelector('h2')?.textContent?.trim() ?? null,
+            sharesRowWithPrivacy: privacyLink
+              ? privacyLink.parentElement === el.parentElement
+              : null,
             width: rect.width,
             height: rect.height,
             backgroundColor: style.backgroundColor,
             color: style.color,
           }
         })
-        expect(clearContext.panelAncestor).toBe(false)
-        expect(clearContext.parentClass).toContain('space-y-6')
+        expect(clearContext.panelAncestor).toBe(true)
+        expect(clearContext.panelHeading).toBe(
+          locale === 'id' ? 'Privasi & Atribusi' : 'Privacy & Attribution'
+        )
+        expect(clearContext.parentClass).toContain('space-y-3')
+        expect(clearContext.sharesRowWithPrivacy).toBe(false)
         expect(clearContext.width).toBeGreaterThanOrEqual(43.5)
         expect(clearContext.height).toBeGreaterThanOrEqual(43.5)
         expect(clearContext.backgroundColor).toBe('rgb(252, 231, 240)')
@@ -1009,7 +1081,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  test('Favorit product and keyword rows show Home member, condition and multi-buy chips without overflow (#1121)', async ({
+  test('Favorit product and keyword rows show Home Member, Khusus member, Beli N and Maks N chips without per-unit or overflow (#1121)', async ({
     page,
   }) => {
     await page.clock.install({ time: new Date('2026-12-03T03:00:00Z') })
@@ -1075,25 +1147,26 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       const chipByText = (text: string) =>
         Array.from(el.querySelectorAll('span')).find((node) => node.textContent?.trim() === text) ??
         null
-      const beli = chipByText('Beli 2')
-      const perUnit = el.querySelector('[data-testid="offer-per-unit"]')
-      const memberOnly = chipByText('Khusus member')
       const memberTag = chipByText('Member')
-      const limit = chipByText('Maks. 4 pcs')
+      const memberOnly = chipByText('Khusus member')
+      const beli = chipByText('Beli 2')
+      const limit = chipByText('Maks 4')
       const expiry = el.querySelector('[data-testid="expiry-badge"]')
+      const perUnit = el.querySelector('[data-testid="offer-per-unit"]')
       const follows = (a: Node | null, b: Node | null) =>
         a !== null &&
         b !== null &&
         (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-      const sequence = [memberTag, beli, perUnit, memberOnly, limit, expiry].filter(
+      // Card contract: Member tag → Khusus member → Beli N → Maks N → expiry.
+      const sequence = [memberTag, memberOnly, beli, limit, expiry].filter(
         (node): node is Element => node !== null
       )
       return {
-        found: Boolean(beli && perUnit && limit && expiry),
+        found: Boolean(beli && limit && expiry),
         memberOnly: Boolean(memberOnly),
         memberTag: Boolean(memberTag),
+        perUnit: perUnit !== null,
         ordered: sequence.every((node, index) => index === 0 || follows(sequence[index - 1], node)),
-        perUnitText: perUnit?.textContent ?? '',
         expiryText: expiry?.textContent ?? '',
       }
     }
@@ -1121,8 +1194,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         await expect(keywordRow).toHaveCount(1)
         await expect(keywordRow).toBeVisible()
         await expect(page.getByText('Beli 2').first()).toBeVisible()
-        await expect(page.getByTestId('offer-per-unit').first()).toBeVisible()
-        await expect(page.getByText('Maks. 4 pcs').first()).toBeVisible()
+        await expect(page.getByTestId('offer-per-unit')).toHaveCount(0)
+        await expect(page.getByText('Maks. 4 pcs')).toHaveCount(0)
+        await expect(page.getByText('Maks 4').first()).toBeVisible()
 
         for (const [label, row] of [
           ['product', productRow],
@@ -1131,8 +1205,10 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           const metrics = await row.evaluate(readOrder)
           expect(metrics.found, `${label} row missing chips at ${width}px`).toBe(true)
           expect(metrics.ordered, `${label} chip order at ${width}px`).toBe(true)
-          expect(metrics.perUnitText, `${label} per-unit at ${width}px`).toContain('Rp 18.495')
-          expect(metrics.perUnitText, `${label} per-unit suffix at ${width}px`).toContain('/pcs')
+          expect(metrics.perUnit, `${label} per-unit chip at ${width}px`).toBe(false)
+          const rowText = ((await row.textContent()) ?? '').trim()
+          expect(rowText, `${label} per-unit suffix at ${width}px`).not.toContain('/pcs')
+          expect(rowText, `${label} per-unit text at ${width}px`).not.toContain('Rp 18.495')
           expect(metrics.expiryText, `${label} expiry at ${width}px`).toContain('Besok')
           expect(metrics.memberOnly, `${label} Khusus member at ${width}px`).toBe(!isMember)
           expect(metrics.memberTag, `${label} Member tag at ${width}px`).toBe(isMember)
