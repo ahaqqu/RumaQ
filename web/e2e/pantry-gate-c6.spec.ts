@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { gotoWithLocale, seedSignedInHint } from './helpers'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 const VIEWPORTS = [
@@ -126,39 +127,39 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     // pantry guard names Stok Dapur, the segment stays above it with Stok
     // current, and the Belanja tab stays highlighted in the bottom nav.
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Stok Dapur sedang nonaktif' })
+      page.getByRole('heading', { level: 1, name: copy('id', 'pantry.disabledTitle') })
     ).toBeVisible()
-    await expect(page.getByText('Belum ada modul rumah tangga aktif')).toHaveCount(0)
-    const segment = page.getByRole('group', { name: 'Bagian Belanja' })
+    await expect(page.getByText(copy('id', 'household.disabledGuardTitle'))).toHaveCount(0)
+    const segment = page.getByRole('group', { name: copy('id', 'shopping.segmentGroupLabel') })
     await expect(segment.getByRole('link')).toHaveCount(3)
-    await expect(segment.getByRole('link', { name: 'Belanja' })).toHaveAttribute(
-      'href',
-      '/shopping'
-    )
-    await expect(segment.getByRole('link', { name: 'Favorit' })).toHaveAttribute(
-      'href',
-      '/watchlist'
-    )
-    await expect(segment.getByRole('link', { name: 'Stok' })).toHaveAttribute(
-      'href',
-      '/household/pantry'
-    )
-    await expect(segment.getByRole('link', { name: 'Stok' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentShopping') })
+    ).toHaveAttribute('href', '/shopping')
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentFavorites') })
+    ).toHaveAttribute('href', '/watchlist')
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
+    ).toHaveAttribute('href', '/household/pantry')
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
+    ).toHaveAttribute('aria-current', 'page')
     await expect(
       page
-        .getByRole('navigation', { name: 'Navigasi bawah' })
-        .getByRole('link', { name: 'Belanja' })
+        .getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+        .getByRole('link', { name: copy('id', 'nav.tabs.shop') })
     ).toHaveAttribute('aria-current', 'page')
     expect(pantryRequests).toBe(0)
 
     await gotoWithLocale(page, '/profile#household-modules', 'id')
     // The Profile card carries the short "Modul" title (owner review
     // 2026-12-27); "Modul Rumah Tangga (Opsional)" stays the /household h1.
-    await expect(page.getByRole('heading', { level: 2, name: 'Modul', exact: true })).toBeVisible()
-    await expect(page.getByTestId('module-experimental-badge')).toHaveText('Eksperimental')
+    await expect(
+      page.getByRole('heading', { level: 2, name: copy('id', 'household.cardTitle'), exact: true })
+    ).toBeVisible()
+    await expect(page.getByTestId('module-experimental-badge')).toHaveText(
+      copy('id', 'household.modules.pantry.experimental')
+    )
     await expectZeroSevereAxe(page, 'profile-household-modules [id]')
   })
 
@@ -460,24 +461,35 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     ])
     await gotoWithLocale(page, '/household/pantry', 'id')
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Stok Dapur' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { level: 1, name: copy('id', 'pantry.title') })
+    ).toBeVisible()
     // The Stok segment (Belanja | Favorit | Stok) leads the page with Stok current.
-    const pantrySegment = page.getByRole('group', { name: 'Bagian Belanja' })
+    const pantrySegment = page.getByRole('group', {
+      name: copy('id', 'shopping.segmentGroupLabel'),
+    })
     await expect(pantrySegment.getByRole('link')).toHaveCount(3)
-    await expect(pantrySegment.getByRole('link', { name: 'Stok' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    await expect(
+      pantrySegment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
+    ).toHaveAttribute('aria-current', 'page')
     await expect(
       page
-        .getByRole('navigation', { name: 'Navigasi bawah' })
-        .getByRole('link', { name: 'Belanja' })
+        .getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+        .getByRole('link', { name: copy('id', 'nav.tabs.shop') })
     ).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByText('Kedaluwarsa 2 hari lalu')).toBeVisible()
-    await expect(page.getByText('Mendesak · sisa 2 hari')).toBeVisible()
-    await expect(page.getByText('Segera · sisa 5 hari')).toBeVisible()
-    await expect(page.getByText('Aman · 36 hari')).toBeVisible()
-    await expect(page.getByText('Tanpa tanggal')).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'pantry.expiry.expiredDaysAgo_other', { count: 2 }))
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'pantry.expiry.urgentDaysLeft_other', { count: 2 }))
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'pantry.expiry.soonDaysLeft_other', { count: 5 }))
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'pantry.expiry.safeDaysLeft_other', { count: 36 }))
+    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'pantry.expiry.undated'))).toBeVisible()
 
     // Axe check on /household/pantry
     await expectZeroSevereAxe(page, 'household-pantry [id]')
@@ -497,30 +509,39 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
 
     // Create item via modal
-    await page.getByRole('button', { name: 'Tambah Barang' }).click()
+    await page.getByRole('button', { name: copy('id', 'pantry.addCta') }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByLabel(/Nama barang/i).fill('Kopi Bubuk')
-    await dialog.getByRole('button', { name: 'Simpan Barang' }).click()
+    await dialog.getByLabel(copy('id', 'pantry.modal.nameLabel')).fill('Kopi Bubuk')
+    await dialog.getByRole('button', { name: copy('id', 'pantry.modal.saveCreate') }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Kopi Bubuk' })).toBeVisible()
 
     // Consume item via Mark Used Up
     await page
       .getByTestId('pantry-item-p-created')
-      .getByRole('button', { name: 'Tandai Habis' })
+      .getByRole('button', { name: copy('id', 'pantry.card.markConsumed') })
       .click()
-    await expect(page.getByRole('status')).toHaveText(/Kopi Bubuk ditandai habis/i)
+    await expect(page.getByRole('status')).toHaveText(
+      copy('id', 'pantry.announce.consumed', { name: 'Kopi Bubuk' })
+    )
 
     // Delete item via modal
-    await page.getByRole('button', { name: 'Habis', exact: true }).click()
+    await page
+      .getByRole('button', { name: copy('id', 'pantry.status.consumed'), exact: true })
+      .click()
     await expect(page.getByRole('heading', { name: 'Kopi Bubuk' })).toBeVisible()
     await page
       .getByTestId('pantry-item-p-created')
-      .getByRole('button', { name: 'Hapus Kopi Bubuk' })
+      .getByRole('button', { name: copy('id', 'pantry.card.deleteAria', { name: 'Kopi Bubuk' }) })
       .click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Hapus Barang' }).click()
-    await expect(page.getByRole('status')).toHaveText(/Kopi Bubuk dihapus dari Stok Dapur/i)
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: copy('id', 'pantry.deleteModal.confirm') })
+      .click()
+    await expect(page.getByRole('status')).toHaveText(
+      copy('id', 'pantry.announce.deleted', { name: 'Kopi Bubuk' })
+    )
 
     // Audit SW Cache Storage BEFORE sign-out: zero /account/* or /household/*
     const auditCaches = async () =>
@@ -541,12 +562,12 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
 
     // Sign out from /profile and verify SW Cache Storage AFTER sign-out
     await gotoWithLocale(page, '/profile', 'id')
-    await page.getByRole('button', { name: 'Logout' }).click()
+    await page.getByRole('button', { name: copy('id', 'profile.signOut') }).click()
     // Guest card after sign-out (owner refinement 2026-12-30): the former
     // "Mode Tamu (Lokal)" summary section was removed; the compact sign-in
     // card now leads with its h2 heading.
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Login untuk sinkronisasi' })
+      page.getByRole('heading', { level: 2, name: copy('id', 'auth.signInTitle') })
     ).toBeVisible()
     await expect(page.getByText('Mode Tamu (Lokal)')).toHaveCount(0)
     expect(await auditCaches()).toEqual([])

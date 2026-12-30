@@ -27,6 +27,13 @@ case "$SUITE" in
     # that cannot reach its workspace and fails safe on unknown paths.
     exec "$ROOT_DIR/scripts/test/unit-test-scope.sh" "$@"
     ;;
+  e2e-scope)
+    # Offline guard for the PR-lane e2e spec selection: changed web paths
+    # select the specs whose covers they match, unknown paths run the full
+    # PR lane, and unit tests / locale JSON / nightly-only specs select
+    # nothing.
+    exec "$ROOT_DIR/scripts/test/e2e-scope.sh" "$@"
+    ;;
   ci-scope)
     # Offline guard for ci.sh's docs/non-code fast path: docs, skills,
     # Markdown and repo meta skip every code gate; code, config, scripts and
@@ -51,11 +58,12 @@ case "$SUITE" in
     "$ROOT_DIR/scripts/test/changed-paths.sh" "$@"
     "$ROOT_DIR/scripts/test/reaches.sh" "$@"
     "$ROOT_DIR/scripts/test/unit-test-scope.sh" "$@"
+    "$ROOT_DIR/scripts/test/e2e-scope.sh" "$@"
     "$ROOT_DIR/scripts/test/ci-scope.sh" "$@"
     "$ROOT_DIR/scripts/test/unit.sh" "$@"
     ;;
   *)
-    echo "Usage: $0 [unit|deploy-vps|migrations|unit-test-scope|ci-scope|changed-paths|reaches|all]"
+    echo "Usage: $0 [unit|deploy-vps|migrations|unit-test-scope|e2e-scope|ci-scope|changed-paths|reaches|all]"
     exit 1
     ;;
 esac

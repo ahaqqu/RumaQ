@@ -14,11 +14,11 @@ import {
   readHeroGeometry,
   seedHeroActions,
 } from './a1-helpers'
-import { GUEST_STORE_KEY, gotoWithLocale } from './helpers'
+import { E2E_LOCALES, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#1104, #1161)', () => {
   for (const width of [320, 390] as const) {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       for (const variant of ['default', 'date+cta'] as const) {
         test(`Home hero 80px Qila clears controls and lines at ${width}px (${locale}, ${variant}) (#1104)`, async ({
           page,
@@ -114,7 +114,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
   }
 
   for (const width of [320, 393] as const) {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       for (const variant of ['default', 'selected-date'] as const) {
         test(`Home hero actions stay on one row below proof at ${width}px (${locale}, ${variant}) (#1161)`, async ({
           page,
@@ -170,7 +170,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
     }
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Home hero actions share one row at 1440px (${locale}) (#1161)`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await gotoWithLocale(page, '/?fixture=one&date=2026-12-01', locale)
@@ -195,7 +195,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
     })
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Home hero production-like 312 count stays one line beside mascot at 390x844 (${locale}) (#1161)`, async ({
       page,
     }) => {
@@ -238,7 +238,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
   }
 
   for (const width of [320, 390, 1440] as const) {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       test(`Home Favorit is first and matches a keyword via offers at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
@@ -361,7 +361,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
   }
 
   for (const width of [360, 390] as const) {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       test(`Home Favorit shows guest product and keyword watch matches outside the Home rails at ${width}px (${locale}) (#1120)`, async ({
         page,
       }) => {
@@ -456,7 +456,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
   }
 
   for (const width of [320, 390] as const) {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       test(`Home image card moves the discount pill into the badge row, keeps a 32px add slab with a 44px hit box, and leaves the single-store media clear at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {

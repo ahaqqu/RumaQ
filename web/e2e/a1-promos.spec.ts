@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_DUAL, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
-import { contrastRatio, gotoWithLocale } from './helpers'
+import { E2E_LOCALES, contrastRatio, gotoWithLocale } from './helpers'
 import { readUndersizedTouchTargets } from './a1-helpers'
 
 test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (#1162)', () => {
@@ -10,7 +10,7 @@ test.describe('A1 “Roast & Ember” Promo explorer & shared catalog surfaces (
     { label: '390', width: 390, height: 844 },
     { label: '1440', width: 1440, height: 900 },
   ] as const
-  const LOCALES = ['id', 'en'] as const
+  const LOCALES = E2E_LOCALES
 
   test('Promo explorer renders on the A1 dark canvas at 390/1440 in id/en with readable controls and 44px targets (#1162)', async ({
     page,

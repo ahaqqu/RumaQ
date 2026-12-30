@@ -63,6 +63,11 @@ echo "=== CI: unit-test scope guard ==="
 # server/web cross-workspace edges, and the fail-safe empty set.
 "$ROOT_DIR/scripts/test.sh" unit-test-scope
 
+echo "=== CI: e2e scope guard ==="
+# Offline: pins the PR-lane e2e spec selection e2e-scope.sh applies — map
+# rows, fail-safe full lane, skip classes, and broken-map errors.
+"$ROOT_DIR/scripts/test.sh" e2e-scope
+
 echo "=== CI: artifact reach guard ==="
 # Offline: pins the reach rules ci.sh itself consumes below — the v2 OpenAPI
 # documents (api-server), the v2 web types (api-web), and all dependency trees

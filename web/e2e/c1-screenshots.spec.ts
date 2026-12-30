@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale, type E2ELocale } from './helpers'
+import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
 
 const SCREENSHOT_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'c1-screenshots')
 
@@ -47,7 +47,7 @@ const SCREENSHOT_TARGETS: Array<{
 ]
 
 for (const vp of VIEWPORTS) {
-  for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+  for (const locale of E2E_LOCALES) {
     test(`C1 screenshots ${vp.label}px (${locale})`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height })
       const outDir = resolve(SCREENSHOT_ROOT, vp.label, locale)

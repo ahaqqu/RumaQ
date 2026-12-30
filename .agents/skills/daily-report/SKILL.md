@@ -1,6 +1,6 @@
 ---
 name: daily-report
-description: Use when the owner asks for a daily report, "what needs me", a status briefing, or a read-only sweep of the project. Produces one compact, evidence-based briefing across manager state, issues/kanban drift, PRs/CI/deploy, web-qa E2E, pipeline/VPS, MANUAL_ACTIONS, contract sync, local hygiene, audit/restore drill, and pending decisions. It reports only — it never mutates anything and never reads secrets. Triggers: daily report, what needs me, status briefing, where are we, morning report.
+description: Use when the owner asks for a daily report, "what needs me", a status briefing, or a read-only sweep of the project. Produces one compact, evidence-based briefing across manager state, issues/kanban drift, PRs/CI/deploy, web-qa + nightly E2E, pipeline/VPS, MANUAL_ACTIONS, contract sync, local hygiene, audit/dependabot/restore drill, and pending decisions. It reports only — it never mutates anything and never reads secrets. Triggers: daily report, what needs me, status briefing, where are we, morning report.
 ---
 
 # Daily Report
@@ -148,6 +148,11 @@ Report: open/draft count, changes-requested and conflicting PRs, failing/queued 
 gh run list -R "$REPO" --workflow ci.yml --branch main --limit 3 \
   --json databaseId,status,conclusion,createdAt,updatedAt,url,headSha > "$BRIEF/e2e.json"
 RUN=$(jq -r '.[0].databaseId // empty' "$BRIEF/e2e.json")
+
+# Nightly full matrix (02:00 WIB + manual dispatch)
+gh run list -R "$REPO" --workflow e2e-nightly.yml --limit 3 \
+  --json databaseId,status,conclusion,createdAt,updatedAt,url,headSha > "$BRIEF/e2e-nightly.json"
+NIGHTLY_RUN=$(jq -r '.[0].databaseId // empty' "$BRIEF/e2e-nightly.json")
 ```
 
 With a run id:
@@ -155,11 +160,13 @@ With a run id:
 ```bash
 gh run view "$RUN" -R "$REPO" --json jobs \
   --jq '.jobs[] | select(.name | test("web-qa|e2e"; "i")) | [.name,.status,.conclusion] | @tsv'
+gh run view "$NIGHTLY_RUN" -R "$REPO" --json jobs \
+  --jq '.jobs[] | select(.name | test("web-qa|e2e"; "i")) | [.name,.status,.conclusion] | @tsv'
 ```
 
-- **Green** only when the `web-qa` job (`web/e2e/` Playwright + axe-core suite) concluded `success`.
-- If `skipped` or `queued`, write `not checked — run <status>`.
-- Report the latest `web-qa` result, duration, and age. A missing run in the window is `unknown — no web-qa run in the window`, not green.
+- **Per-PR `web-qa` (release gate)**: green only when the `web-qa` job (`web/e2e/` Playwright + axe-core PR lane) concluded `success`. If `skipped` or `queued`, write `not checked — run <status>`. A missing run in the window is `unknown — no web-qa run in the window`, not green.
+- **Nightly full matrix (`e2e-nightly.yml`, informational — no release gate)**: report the latest run's conclusion, duration, age, and failed job link (`https://github.com/ahaqqu/RumaQ/actions/runs/<id>`). A red nightly is a next-day triage item, not a release blocker; name the failed job. A missing scheduled run is `unknown — no nightly e2e run in the window`.
+- Report both results, durations, and ages.
 
 ### 5. Pipeline, VPS, smoke
 
@@ -276,12 +283,19 @@ gh run list -R "$REPO" --workflow audit.yml --limit 1 --json databaseId,status,c
 gh run list -R "$REPO" --workflow restore-drill-v2.yml --limit 3 --json databaseId,status,conclusion,createdAt,updatedAt,url
 gh issue list -R "$REPO" --state open --label security --limit 50 --json number,title,createdAt,url
 gh issue list -R "$REPO" --state open --label backup-failure --limit 50 --json number,title,createdAt,url
-gh api 'repos/ahaqqu/RumaQ/dependabot/alerts?state=open&per_page=100' \
-  --jq 'group_by(.security_advisory.severity) | map({(.[0].security_advisory.severity): length}) | add // {}'
+for r in "$REPO" "$PIPE"; do
+  echo "== $r"
+  gh api "repos/$r/dependabot/alerts?state=open&per_page=100" \
+    --jq 'group_by(.security_advisory.severity) | map({(.[0].security_advisory.severity): length}) | add // {}'
+done
+for r in "$REPO" "$PIPE"; do
+  gh pr list -R "$r" --state open --author "app/dependabot" --limit 50 \
+    --json number,title,createdAt,updatedAt,url,isDraft,statusCheckRollup
+done | jq -s 'add' > "$BRIEF/dependabot-prs.json"
 ```
 
 - **Red restore drill**: report the latest `restore-drill-v2.yml` run, any open `backup-failure` issue, and the failing step's first error line. A failed drill is a red even when an earlier green run exists; never average it away.
-- **Audit**: latest `audit.yml` result and age; open `security` issues; Dependabot counts by severity (critical/high first). API/auth failure → `unknown — Dependabot alerts unreadable`.
+- **Audit**: latest `audit.yml` result and age; open `security` issues; Dependabot alerts by severity per repo (critical/high first) and open Dependabot PRs per repo — count, oldest age, links, note failing checks. API/auth failure → `unknown — Dependabot alerts unreadable`.
 - **Latest VPS deploy**: report the latest `deploy.yml` run on `main` (`ci` + `deploy-vps` job conclusions).
 - Do not paste advisory bodies or tokens; link the issue/run.
 
@@ -333,12 +347,12 @@ Window: <since ...> · <n> repos · <n> open issues / <n> open PRs
 
 Rules:
 
-- **Needs you now**: owner decisions/actions with IDs and links, plus every red in the window (`web-qa` E2E, deploy, restore drill, audit, security) ordered by impact — data-safety/security first. Cap at 5; fold the rest into one "and N more" line with counts.
+- **Needs you now**: owner decisions/actions with IDs and links (including open Dependabot PRs awaiting merge), plus every red in the window (`web-qa` E2E, nightly E2E failure for triage, deploy, restore drill, audit, security) ordered by impact — data-safety/security first. Cap at 5; fold the rest into one "and N more" line with counts.
 - **Blocked**: work that cannot progress without a decision/credential/owner step, and every `not checked`/`unknown` item with its reason. A red stays in Needs you now even when the only next step is the next scheduled run — do not bury it here.
 - **In flight**: active agents/PRs/deploys and the current step; name stale state when GitHub contradicts it. Cap at 7.
-- **Green**: only verified passes since the window (green deploy SHA, green `web-qa`, green restore drill/audit, merges, contract sync). No "probably", no "last known". Include counts/timings.
+- **Green**: only verified passes since the window (green deploy SHA, green `web-qa`, green nightly E2E, green restore drill/audit, merges, contract sync). No "probably", no "last known". Include counts/timings.
 - **Suggested next 3**: agent-doable, highest leverage, one line each, linked. Never owner decisions.
-- **Never omitted**: a red `web-qa`, failed deploy, failed restore drill, open `backup-failure`/`smoke-failure`/`security` issue, or a stale owner item. If the data could not be read, say so in Blocked.
+- **Never omitted**: a red `web-qa`, a red nightly E2E (triage item), failed deploy, failed restore drill, open `backup-failure`/`smoke-failure`/`security` issue, or a stale owner item. If the data could not be read, say so in Blocked.
 - **Never included**: secret/token/cookie values, raw logs, full issue lists, `MANUAL_ACTIONS` section prose, or more than ~25 bullets total.
 - Empty section: write `None.` Do not drop the heading.
 - End with one line: `Sources: <checks that ran> · unknown: <failed queries>` so the reader knows what was not verified.

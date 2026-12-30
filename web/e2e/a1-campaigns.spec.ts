@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { intersects, readPersonalHeaderGeometry, readUndersizedTouchTargets } from './a1-helpers'
-import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
 
 async function readBrochureCoverGeometry(page: Page) {
   return page.evaluate(() => {
@@ -213,7 +213,7 @@ function assertSingleCampaignColumn(
 
 test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163)', () => {
   for (const width of [320, 390] as const) {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       test(`Home A1 brochure card puts item/page/expiry under the title left-aligned and frames cover in espresso+gold at ${width}px (${locale}) (#1161)`, async ({
         page,
       }) => {
@@ -464,7 +464,7 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
     }
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`A1 wave-3 routes: Brochures header hides on mobile, restores from sm up, dark stage and 44px targets hold (${locale}) (#1163)`, async ({
       page,
     }) => {

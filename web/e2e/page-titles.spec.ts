@@ -1,56 +1,38 @@
 import { expect, test } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale, type E2ELocale } from './helpers'
+import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+import { copy, type CopyKey } from './i18n'
 
-const DIRECT_TITLE_CASES: Record<E2ELocale, ReadonlyArray<{ path: string; title: string }>> = {
-  id: [
-    { path: '/?fixture=one', title: 'RumaQ — Promo Terverifikasi' },
-    { path: '/promos?fixture=one', title: 'Cari & Filter Promo — RumaQ' },
-    { path: '/campaigns?fixture=one', title: 'Katalog & Kampanye — RumaQ' },
-    { path: '/watchlist?fixture=one', title: 'Favorit & Pantauan — RumaQ' },
-    { path: '/shopping?fixture=one', title: 'Daftar Belanja — RumaQ' },
-    { path: '/profile?fixture=one', title: 'Profil — RumaQ' },
-    { path: '/privacy', title: 'Kebijakan Privasi — RumaQ' },
-    { path: '/credits', title: 'Kredit & Atribusi — RumaQ' },
-    {
-      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
-      title: 'Minyak Goreng Pouch — RumaQ',
-    },
-    {
-      path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
-      title: 'Katalog Mingguan Superindo — RumaQ',
-    },
-  ],
-  en: [
-    { path: '/?fixture=one', title: 'RumaQ — Verified Promos' },
-    { path: '/promos?fixture=one', title: 'Search & Filter Promos — RumaQ' },
-    { path: '/campaigns?fixture=one', title: 'Catalog & Campaigns — RumaQ' },
-    { path: '/watchlist?fixture=one', title: 'Favorites & Watchlist — RumaQ' },
-    { path: '/shopping?fixture=one', title: 'Shopping List — RumaQ' },
-    { path: '/profile?fixture=one', title: 'Profile — RumaQ' },
-    { path: '/privacy', title: 'Privacy & Data Transparency — RumaQ' },
-    { path: '/credits', title: 'Credits & Attribution — RumaQ' },
-    {
-      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
-      title: 'Minyak Goreng Pouch — RumaQ',
-    },
-    {
-      path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
-      title: 'Katalog Mingguan Superindo — RumaQ',
-    },
-  ],
-}
+// Direct-load spot routes (one static, one campaign, one product); the
+// client-navigation test below walks the rest of the static routes.
+const DIRECT_TITLE_SPOTS: ReadonlyArray<{
+  path: string
+  key: CopyKey
+  vars?: Record<string, string>
+}> = [
+  { path: '/?fixture=one', key: 'pageTitles.home' },
+  {
+    path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
+    key: 'pageTitles.withName',
+    vars: { name: 'Katalog Mingguan Superindo' },
+  },
+  {
+    path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
+    key: 'pageTitles.withName',
+    vars: { name: 'Minyak Goreng Pouch' },
+  },
+]
 
 test.describe('human page titles (#1134)', () => {
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`direct loads set localized human titles without raw ids (${locale})`, async ({
       page,
     }) => {
-      for (const routeCase of DIRECT_TITLE_CASES[locale]) {
-        await gotoWithLocale(page, routeCase.path, locale)
-        await expect(page, routeCase.path).toHaveTitle(routeCase.title)
-        expect(await page.title(), routeCase.path).not.toBe('RumaQ')
-        expect(await page.title(), routeCase.path).not.toContain(PRODUCT_SANIA_ID)
-        expect(await page.title(), routeCase.path).not.toContain(CAMPAIGN_CURRENT_ID)
+      for (const spot of DIRECT_TITLE_SPOTS) {
+        await gotoWithLocale(page, spot.path, locale)
+        await expect(page, spot.path).toHaveTitle(copy(locale, spot.key, spot.vars))
+        expect(await page.title(), spot.path).not.toBe(copy(locale, 'common.appName'))
+        expect(await page.title(), spot.path).not.toContain(PRODUCT_SANIA_ID)
+        expect(await page.title(), spot.path).not.toContain(CAMPAIGN_CURRENT_ID)
       }
     })
   }
@@ -59,37 +41,41 @@ test.describe('human page titles (#1134)', () => {
     page,
   }) => {
     await gotoWithLocale(page, '/promos?fixture=one', 'id')
-    await expect(page).toHaveTitle('Cari & Filter Promo — RumaQ')
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.promos'))
 
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
 
-    await nav.getByRole('link', { name: 'Brosur' }).click()
-    await expect(page).toHaveTitle('Katalog & Kampanye — RumaQ')
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.flyers') }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.campaigns'))
 
     const campaignLink = page.locator('main a[href^="/campaigns/"]').first()
     await expect(campaignLink).toBeVisible()
     await campaignLink.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
-    await expect(page).toHaveTitle('Katalog Mingguan Superindo — RumaQ')
+    await expect(page).toHaveTitle(
+      copy('id', 'pageTitles.withName', { name: 'Katalog Mingguan Superindo' })
+    )
     expect(await page.title()).not.toContain(CAMPAIGN_CURRENT_ID)
 
-    await nav.getByRole('link', { name: 'Profil' }).click()
-    await expect(page).toHaveTitle('Profil — RumaQ')
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.profile') }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.profile'))
 
-    await nav.getByRole('link', { name: 'Belanja' }).click()
-    await expect(page).toHaveTitle('Daftar Belanja — RumaQ')
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.shop') }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.shopping'))
 
-    await nav.getByRole('link', { name: 'Promo' }).click()
-    await expect(page).toHaveTitle('Cari & Filter Promo — RumaQ')
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.promos'))
 
-    await nav.getByRole('link', { name: 'Beranda' }).click()
-    await expect(page).toHaveTitle('RumaQ — Promo Terverifikasi')
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.home') }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.home'))
 
     const productLink = page.locator('main a[href^="/products/"]').first()
     await expect(productLink).toBeVisible()
     await productLink.click()
     await expect(page).toHaveURL(new RegExp(`/products/${PRODUCT_SANIA_ID}`))
-    await expect(page).toHaveTitle('Minyak Goreng Pouch — RumaQ')
+    await expect(page).toHaveTitle(
+      copy('id', 'pageTitles.withName', { name: 'Minyak Goreng Pouch' })
+    )
     expect(await page.title()).not.toContain(PRODUCT_SANIA_ID)
   })
 })

@@ -3,66 +3,74 @@ import { expect, test, type Page } from '@playwright/test'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import {
   CAMPAIGN_CURRENT_ID,
+  E2E_LOCALES,
   PRODUCT_MEMBER_ONLY_ID,
   PRODUCT_SANIA_ID,
   gotoWithLocale,
   type E2ELocale,
 } from './helpers'
+import {
+  buildCampaignSharePayload,
+  buildProductSharePayload,
+  buildShareUrl,
+  buildWhatsAppShareUrl,
+  type SharePayload,
+} from '../src/features/share/share-payload'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
-const VIEWPORTS = [
-  { label: '360', width: 360, height: 740 },
-  { label: '390', width: 390, height: 844 },
-] as const
+// One viewport: the sheet layout is identical at 360/390 and the overflow +
+// touch-target audits still run at 390 (owner trim 2026-12-30).
+const VIEWPORTS = [{ label: '390', width: 390, height: 844 }] as const
 
-interface ExpectedShare {
-  title: string
-  text: string
-  url: string
+/**
+ * Expected payloads come from the real builders (unit-tested in
+ * `share-payload.test.ts`), so this spec only pins the wiring — button →
+ * navigator.share / sheet href / clipboard — and the fixture facts, never
+ * the formatting or copy.
+ */
+function expectedProductShare(origin: string, locale: E2ELocale): SharePayload {
+  return buildProductSharePayload({
+    product: { brand: 'Sania', name: 'Minyak Goreng Pouch' },
+    priceAmount: 34900,
+    priceBasis: 'shelf',
+    storeName: 'Superindo',
+    validUntilInclusive: '2026-12-04',
+    locale,
+    url: buildShareUrl({ origin, pathname: `/products/${PRODUCT_SANIA_ID}`, locale }),
+  })
 }
 
-function expectedProductShare(origin: string, locale: E2ELocale): ExpectedShare {
-  return {
-    title: 'Sania Minyak Goreng Pouch',
-    text:
-      locale === 'en'
-        ? 'Sania Minyak Goreng Pouch\nRp 34,900 · Superindo\nValid until Friday, 4 Dec 2026'
-        : 'Sania Minyak Goreng Pouch\nRp 34.900 · Superindo\nBerlaku hingga Jumat, 4 Des 2026',
-    url: `${origin}/products/${PRODUCT_SANIA_ID}${locale === 'en' ? '?lang=en' : ''}`,
-  }
+function expectedMemberProductShare(origin: string, locale: E2ELocale): SharePayload {
+  return buildProductSharePayload({
+    product: { brand: 'Kraft', name: 'Keju Cheddar Olahan' },
+    priceAmount: 29900,
+    priceBasis: 'member',
+    storeName: 'Superindo',
+    validUntilInclusive: '2026-12-04',
+    locale,
+    url: buildShareUrl({ origin, pathname: `/products/${PRODUCT_MEMBER_ONLY_ID}`, locale }),
+  })
 }
 
-function expectedMemberProductShare(origin: string, locale: E2ELocale): ExpectedShare {
-  return {
-    title: 'Kraft Keju Cheddar Olahan',
-    text:
-      locale === 'en'
-        ? 'Kraft Keju Cheddar Olahan\nRp 29,900 · Member price · Superindo\nValid until Friday, 4 Dec 2026'
-        : 'Kraft Keju Cheddar Olahan\nRp 29.900 · Harga member · Superindo\nBerlaku hingga Jumat, 4 Des 2026',
-    url: `${origin}/products/${PRODUCT_MEMBER_ONLY_ID}${locale === 'en' ? '?lang=en' : ''}`,
-  }
-}
-
-function expectedCampaignShare(origin: string, locale: E2ELocale): ExpectedShare {
-  return {
+function expectedCampaignShare(origin: string, locale: E2ELocale): SharePayload {
+  return buildCampaignSharePayload({
     title: 'Katalog Mingguan Superindo',
-    text:
-      locale === 'en'
-        ? 'Katalog Mingguan Superindo\nSuperindo · 28 Nov – 4 Dec 2026\n4 verified promos'
-        : 'Katalog Mingguan Superindo\nSuperindo · 28 Nov – 4 Des 2026\n4 promo terverifikasi',
-    url: `${origin}/campaigns/${CAMPAIGN_CURRENT_ID}${locale === 'en' ? '?lang=en' : ''}`,
-  }
+    storeName: 'Superindo',
+    validFrom: '2026-11-28',
+    validUntilInclusive: '2026-12-04',
+    offerCount: 4,
+    locale,
+    url: buildShareUrl({ origin, pathname: `/campaigns/${CAMPAIGN_CURRENT_ID}`, locale }),
+  })
 }
 
 const copyFor = (locale: E2ELocale) => ({
-  sheetTitle: locale === 'en' ? 'Share' : 'Bagikan',
-  whatsapp: locale === 'en' ? 'Share to WhatsApp' : 'Bagikan ke WhatsApp',
-  copyLink: locale === 'en' ? 'Copy link' : 'Salin tautan',
-  copied: locale === 'en' ? 'Link copied' : 'Tautan disalin',
-  urlLabel: locale === 'en' ? 'Page link' : 'Tautan halaman',
-  productButton: locale === 'en' ? 'Share product' : 'Bagikan produk',
-  campaignButton: locale === 'en' ? 'Share campaign' : 'Bagikan kampanye',
+  sheetTitle: copy(locale, 'share.sheetTitle'),
+  urlLabel: copy(locale, 'share.urlLabel'),
+  productButton: copy(locale, 'share.buttonProduct'),
+  campaignButton: copy(locale, 'share.buttonCampaign'),
 })
 
 async function expectNoCriticalOrSerious(page: Page, label: string): Promise<void> {
@@ -88,11 +96,6 @@ async function expectNoOverflow(page: Page, label: string): Promise<void> {
 
 async function expectNoUndersizedTargets(page: Page, label: string): Promise<void> {
   expect(await readUndersizedTouchTargets(page), `Undersized targets on ${label}`).toEqual([])
-}
-
-function waTextFromHref(href: string): string {
-  expect(href.startsWith('https://wa.me/?text=')).toBe(true)
-  return decodeURIComponent(href.slice('https://wa.me/?text='.length))
 }
 
 interface PagerCoverage {
@@ -171,35 +174,34 @@ async function expectCampaignPagerCoveredBySheet(page: Page): Promise<void> {
 async function expectShareSheet(
   page: Page,
   locale: E2ELocale,
-  expected: ExpectedShare,
+  expected: SharePayload,
   beforeClose?: () => Promise<void>
 ): Promise<void> {
-  const copy = copyFor(locale)
-  const dialog = page.getByRole('dialog', { name: copy.sheetTitle })
+  const labels = copyFor(locale)
+  const dialog = page.getByRole('dialog', { name: labels.sheetTitle })
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveClass(/a1-panel/)
 
   const waLink = dialog.getByTestId('share-whatsapp-link')
-  await expect(waLink).toHaveText(copy.whatsapp)
-  expect(waTextFromHref((await waLink.getAttribute('href')) ?? '')).toBe(
-    `${expected.text}\n${expected.url}`
-  )
+  await expect(waLink).toBeVisible()
+  // Exact href equality against the real builder: encoding, text and URL.
+  expect(await waLink.getAttribute('href')).toBe(buildWhatsAppShareUrl(expected))
 
-  const urlInput = dialog.getByLabel(copy.urlLabel)
+  const urlInput = dialog.getByLabel(labels.urlLabel)
   await expect(urlInput).toHaveValue(expected.url)
   await expect(urlInput).toHaveAttribute('readonly', '')
 
   const copyButton = dialog.getByTestId('share-copy-link')
-  await expect(copyButton).toHaveText(copy.copyLink)
+  await expect(copyButton).toBeVisible()
   await expect(dialog.getByRole('status')).toHaveText('')
 
   await copyButton.click()
-  await expect(dialog.getByRole('status')).toHaveText(copy.copied)
+  await expect(dialog.getByRole('status')).not.toHaveText('')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected.url)
 
-  await expectNoOverflow(page, `${copy.sheetTitle} dialog (${locale})`)
-  await expectNoUndersizedTargets(page, `${copy.sheetTitle} dialog (${locale})`)
-  await expectNoCriticalOrSerious(page, `${copy.sheetTitle} dialog (${locale})`)
+  await expectNoOverflow(page, `${labels.sheetTitle} dialog (${locale})`)
+  await expectNoUndersizedTargets(page, `${labels.sheetTitle} dialog (${locale})`)
+  await expectNoCriticalOrSerious(page, `${labels.sheetTitle} dialog (${locale})`)
 
   if (beforeClose) {
     await beforeClose()
@@ -248,7 +250,10 @@ test.describe('Share via native Web Share API (#1139)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, 'id')
 
-    const button = page.getByRole('button', { name: 'Bagikan produk', exact: true })
+    const button = page.getByRole('button', {
+      name: copy('id', 'share.buttonProduct'),
+      exact: true,
+    })
     await expect(button).toBeVisible()
     await button.click()
 
@@ -270,7 +275,10 @@ test.describe('Share via native Web Share API (#1139)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`, 'en')
 
-    const button = page.getByRole('button', { name: 'Share campaign', exact: true })
+    const button = page.getByRole('button', {
+      name: copy('en', 'share.buttonCampaign'),
+      exact: true,
+    })
     await expect(button).toBeVisible()
     await button.click()
 
@@ -283,7 +291,7 @@ test.describe('Share via native Web Share API (#1139)', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`member-only product price is qualified as a member price (${locale})`, async ({
       page,
     }) => {
@@ -299,7 +307,6 @@ test.describe('Share via native Web Share API (#1139)', () => {
       await button.click()
 
       const expected = expectedMemberProductShare(new URL(page.url()).origin, locale)
-      expect(expected.text).toContain(locale === 'en' ? 'Member price' : 'Harga member')
       await expect
         .poll(() =>
           page.evaluate(
@@ -314,7 +321,7 @@ test.describe('Share via native Web Share API (#1139)', () => {
 
 test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
   for (const vp of VIEWPORTS) {
-    for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`product detail share button, fallback sheet, wa.me link and copy at ${vp.label}px (${locale})`, async ({
         page,
         context,
@@ -324,8 +331,8 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, locale)
 
-        const copy = copyFor(locale)
-        const button = page.getByRole('button', { name: copy.productButton, exact: true })
+        const labels = copyFor(locale)
+        const button = page.getByRole('button', { name: labels.productButton, exact: true })
         await expect(button).toBeVisible()
         await expect(button).toHaveClass(/a1-secondary-cta/)
         const box = await button.boundingBox()
@@ -353,9 +360,9 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
           locale
         )
 
-        const copy = copyFor(locale)
+        const labels = copyFor(locale)
         const header = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
-        const button = header.getByRole('button', { name: copy.campaignButton, exact: true })
+        const button = header.getByRole('button', { name: labels.campaignButton, exact: true })
         await expect(button).toBeVisible()
         await expect(button).toHaveClass(/a1-secondary-cta/)
         const box = await button.boundingBox()

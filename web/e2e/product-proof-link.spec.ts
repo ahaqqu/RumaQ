@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { gotoWithLocale } from './helpers'
+import { copy } from './i18n'
 
 const base = getCatalogFixture('one')
 const sourceOffer = base.productDetail.currentOffers[0]!
@@ -118,7 +119,7 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /Lihat brosur \(Halaman 5\)/i })
+      .getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 5 }) })
     await expect(brochureLink).toBeVisible()
     const href = new URL((await brochureLink.getAttribute('href')) ?? '', 'http://localhost')
     expect(href.pathname).toBe(`/campaigns/${campaignId}`)
@@ -132,7 +133,11 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
     expect(landed.searchParams.get('view')).toBe('brochure')
     expect(landed.searchParams.get('page')).toBe('5')
     expect(landed.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 5/17' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 5, pages: 17 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-hotspot-0.008,0.298,0.212,0.427')).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -140,7 +145,11 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
     const panel = page.getByTestId('brochure-selected-product-panel')
     await expect(panel).toContainText('Minyak Goreng Pouch')
     await expect(panel).toContainText('Rp 34.900')
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/17' })).toHaveCount(0)
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 17 }),
+      })
+    ).toHaveCount(0)
     await expect(page.getByTestId('brochure-tile-highlight')).toHaveCount(0)
   })
 
@@ -151,14 +160,18 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /View brochure \(Page 5\)/i })
+      .getByRole('link', { name: copy('en', 'product.viewBrochureEvidence', { page: 5 }) })
     await expect(brochureLink).toBeVisible()
     const href = new URL((await brochureLink.getAttribute('href')) ?? '', 'http://localhost')
     expect(href.searchParams.get('page')).toBe('5')
     expect(href.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
 
     await brochureLink.click()
-    await expect(page.getByRole('heading', { name: 'Original brochure page 5/17' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('en', 'campaigns.brochureHeading', { page: 5, pages: 17 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
       'Minyak Goreng Pouch'
     )
@@ -175,14 +188,18 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
+      .getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 1 }) })
     await expect(brochureLink).toBeVisible()
     const href = new URL((await brochureLink.getAttribute('href')) ?? '', 'http://localhost')
     expect(href.searchParams.get('page')).toBe('1')
     expect(href.searchParams.get('bbox')).toBeNull()
 
     await brochureLink.click()
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/17' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 17 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-selected-product-panel')).toHaveCount(0)
   })
 })

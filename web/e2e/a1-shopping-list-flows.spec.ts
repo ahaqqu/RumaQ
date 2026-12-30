@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_ONLY, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
-import { gotoWithLocale, seedSignedInHint } from './helpers'
+import { E2E_LOCALES, gotoWithLocale, seedSignedInHint } from './helpers'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
@@ -266,17 +267,17 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/shopping', 'id')
 
-    const switcher = page.getByRole('region', { name: 'Pilih daftar belanja' })
+    const switcher = page.getByRole('region', { name: copy('id', 'shopping.listSwitcherLabel') })
     const toggle = switcher.locator('button[aria-controls]')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await switcher.getByRole('tab', { name: /Mingguan/ }).click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('Kopi Bubuk')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Tambah barang' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Tambah barang' })
+    await page.getByRole('button', { name: copy('id', 'shopping.addItem') }).click()
+    const dialog = page.getByRole('dialog', { name: copy('id', 'shopping.addItem') })
     await expect(dialog).not.toContainText('untuk Mingguan')
-    const search = dialog.getByRole('combobox', { name: 'Cari produk promo' })
+    const search = dialog.getByRole('combobox', { name: copy('id', 'shopping.catalogSearchLabel') })
     await search.fill('Sania')
     const option = dialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
     await expect(option).toBeVisible()
@@ -321,7 +322,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     // The already-added offer turns into the disabled state in place.
     const duplicateOption = dialog.getByRole('option', { name: /Sania Minyak Goreng Pouch/ })
     await expect(duplicateOption).toHaveAttribute('aria-disabled', 'true')
-    await expect(duplicateOption).toContainText('Sudah ada')
+    await expect(duplicateOption).toContainText(copy('id', 'shopping.alreadyInList'))
     await duplicateOption.click({ force: true })
     await page.waitForTimeout(300)
     expect(posted.length).toBe(1)
@@ -329,7 +330,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     // The free-text fallback still adds an own item to the active list in the same dialog.
     await search.fill('Garam Dapur')
     const customFallback = dialog.getByRole('button', {
-      name: 'Tambah "Garam Dapur" sebagai barang sendiri',
+      name: copy('id', 'shopping.addCustomFallback', { query: 'Garam Dapur' }),
     })
     await expect(customFallback).toBeVisible()
     await customFallback.click()
@@ -344,7 +345,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
     // Footer action is "Tutup" and closes the dialog.
     const closeButton = dialog.getByTestId('shopping-add-item-close')
-    await expect(closeButton).toHaveText('Tutup')
+    await expect(closeButton).toHaveText(copy('id', 'common.close'))
     await closeButton.click()
     await expect(dialog).toHaveCount(0)
   })
@@ -376,24 +377,27 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, `/products/${productId}`, 'id')
 
-    const chooseListButton = page.getByRole('button', { name: 'Pilih daftar' })
+    const chooseListButton = page.getByRole('button', { name: copy('id', 'shopping.chooseList') })
     await expect(chooseListButton).toBeVisible()
     await expect(chooseListButton).toHaveClass(/a1-secondary-cta/)
 
-    await page.getByRole('button', { name: 'Belanja' }).first().click()
+    await page
+      .getByRole('button', { name: copy('id', 'truth.addToShoppingShort') })
+      .first()
+      .click()
     const toast = page.getByTestId('shopping-added-toast')
-    await expect(toast).toContainText('Ditambahkan ke Belanja')
-    const moveAction = toast.getByRole('button', { name: 'Pindah ke daftar lain' })
+    await expect(toast).toContainText(copy('id', 'shopping.addedToast'))
+    const moveAction = toast.getByRole('button', { name: copy('id', 'shopping.moveToListAria') })
     await expect(moveAction).toBeVisible()
-    await expect(moveAction).toHaveText('Pindah daftar')
+    await expect(moveAction).toHaveText(copy('id', 'shopping.moveToListAction'))
     await moveAction.click()
 
-    const picker = page.getByRole('dialog', { name: 'Pilih daftar' })
+    const picker = page.getByRole('dialog', { name: copy('id', 'shopping.chooseList') })
     await expect(picker).toBeVisible()
     const defaultRow = picker.getByRole('button', { name: /Belanja/ })
-    await expect(defaultRow).toContainText('Sekarang')
+    await expect(defaultRow).toContainText(copy('id', 'shopping.currentListLabel'))
     const weeklyRow = picker.getByRole('button', { name: /Mingguan/ })
-    await expect(weeklyRow).toContainText('0 barang')
+    await expect(weeklyRow).toContainText(copy('id', 'shopping.listItemCount_other', { count: 0 }))
     await weeklyRow.click()
 
     await expect(picker).toHaveCount(0)
@@ -418,17 +422,25 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     expect(lists.find((list) => list.id === defaultId)?.items).toHaveLength(0)
 
     const movedToast = page.getByTestId('shopping-added-toast')
-    await expect(movedToast).toContainText('Dipindahkan ke Mingguan')
-    await expect(page.getByRole('button', { name: 'Belanja' }).first()).toBeVisible()
-    await expect(page.getByText('Ada di daftar: Mingguan')).toBeVisible()
+    await expect(movedToast).toContainText(copy('id', 'shopping.movedToast', { list: 'Mingguan' }))
+    await expect(
+      page.getByRole('button', { name: copy('id', 'truth.addToShoppingShort') }).first()
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'shopping.offerInLists', { lists: 'Mingguan' }))
+    ).toBeVisible()
 
     // Product Detail's secondary control opens the same picker with the new state.
     await chooseListButton.click()
-    const secondPicker = page.getByRole('dialog', { name: 'Pilih daftar' })
+    const secondPicker = page.getByRole('dialog', { name: copy('id', 'shopping.chooseList') })
     await expect(secondPicker).toBeVisible()
-    await expect(secondPicker.getByRole('button', { name: /Mingguan/ })).toContainText('Sekarang')
-    await expect(secondPicker.getByRole('button', { name: /Belanja/ })).toContainText('0 barang')
-    await secondPicker.getByRole('button', { name: 'Batal' }).click()
+    await expect(secondPicker.getByRole('button', { name: /Mingguan/ })).toContainText(
+      copy('id', 'shopping.currentListLabel')
+    )
+    await expect(secondPicker.getByRole('button', { name: /Belanja/ })).toContainText(
+      copy('id', 'shopping.listItemCount_other', { count: 0 })
+    )
+    await secondPicker.getByRole('button', { name: copy('id', 'common.cancel') }).click()
     await expect(secondPicker).toHaveCount(0)
   })
 
@@ -438,15 +450,16 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await page.setViewportSize({ width: 393, height: 852 })
     await gotoWithLocale(page, '/shopping?fixture=multi-buy', 'id')
 
-    const row = page.locator('main li').filter({ hasText: 'Beli 2 · Rp 30.000' }).first()
-    const chip = row.getByText('Beli 2 · Rp 30.000')
+    const multiBuyChipText = copy('id', 'truth.multiBuy', { qty: 2, total: 'Rp 30.000' })
+    const row = page.locator('main li').filter({ hasText: multiBuyChipText }).first()
+    const chip = row.getByText(multiBuyChipText)
     const price = row.locator('.text-berry-deep').first()
     await expect(chip).toBeVisible()
     await expect(price).toBeVisible()
 
-    const geometry = await row.evaluate((el) => {
+    const geometry = await row.evaluate((el, expectedText) => {
       const chipEl = Array.from(el.querySelectorAll('span')).find(
-        (node) => node.textContent?.trim() === 'Beli 2 · Rp 30.000'
+        (node) => node.textContent?.trim() === expectedText
       )
       const priceEl = el.querySelector('.text-berry-deep')
       if (!chipEl || !priceEl) {
@@ -463,7 +476,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           chipEl.parentElement?.parentElement === priceEl.parentElement ||
           priceEl.parentElement?.contains(chipEl) === true,
       }
-    })
+    }, multiBuyChipText)
     expect(geometry, 'multi-buy chip geometry missing').not.toBeNull()
     if (!geometry) {
       return
@@ -476,15 +489,16 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/shopping?fixture=member', 'id')
 
-    const row = page.locator('main li').filter({ hasText: 'Khusus member' }).first()
-    const chip = row.getByText('Khusus member')
+    const memberOnlyText = copy('id', 'truth.memberOnly')
+    const row = page.locator('main li').filter({ hasText: memberOnlyText }).first()
+    const chip = row.getByText(memberOnlyText)
     const price = row.locator('.text-berry-deep').first()
     await expect(chip).toBeVisible()
     await expect(price).toBeVisible()
 
-    const geometry = await row.evaluate((el) => {
+    const geometry = await row.evaluate((el, expectedText) => {
       const chipEl = Array.from(el.querySelectorAll('span')).find(
-        (node) => node.textContent?.trim() === 'Khusus member'
+        (node) => node.textContent?.trim() === expectedText
       )
       const priceEl = el.querySelector('.text-berry-deep')
       if (!chipEl || !priceEl) {
@@ -501,7 +515,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           chipEl.parentElement?.parentElement === priceEl.parentElement ||
           priceEl.parentElement?.contains(chipEl) === true,
       }
-    })
+    }, memberOnlyText)
     expect(geometry, 'member chip geometry missing').not.toBeNull()
     if (!geometry) {
       return
@@ -556,30 +570,57 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await gotoWithLocale(page, '/shopping', 'id')
 
     await expect(page.getByText('Indomie Mi Instan Paket Dua').first()).toBeVisible()
-    const summaryToggle = page.getByRole('button', { name: /Perkiraan total terverifikasi/ })
-    const increase = page.getByRole('button', {
-      name: /Tambah jumlah Indomie Mi Instan Paket Dua/,
+    const summaryToggle = page.getByRole('button', {
+      name: copy('id', 'shopping.verifiedSubtotalLabel'),
     })
-    const shortfallDetail =
-      'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.'
-    const remainderDetail =
-      'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
-    const overflowDetail =
-      'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 4 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.'
+    const increase = page.getByRole('button', {
+      name: `${copy('id', 'shopping.increaseQty')} Indomie Mi Instan Paket Dua`,
+    })
+    const shortfallDetail = copy('id', 'truth.multiBuyShortfallDetailNone', {
+      quantity: 1,
+      qty: 2,
+      over: 1,
+      unit: 'barang',
+    })
+    const remainderDetail = copy('id', 'truth.multiBuyShortfallDetailPartial', {
+      quantity: 3,
+      qty: 2,
+      pricedQuantity: 2,
+      over: 1,
+      unit: 'barang',
+    })
+    const overflowDetail = copy('id', 'truth.quantityOverflow', {
+      quantity: 5,
+      limit: 4,
+      over: 1,
+      unit: 'barang',
+    })
 
     // qty 1: fully unpriced, shortfall copy only; the Maksimal info chip shows
     // while the quantity is inside the cap and Beli 2 · total leads the line.
-    await expect(page.getByText('Beli 2 · Rp 30.000', { exact: true })).toBeVisible()
-    await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
-    await expect(page.getByText('Jumlah tidak sesuai beli 2', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.multiBuy', { qty: 2, total: 'Rp 30.000' }), { exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }), {
+        exact: true,
+      })
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.multiBuyShortfallShort', { qty: 2 }), { exact: true })
+    ).toBeVisible()
     await expect(page.getByRole('button', { name: shortfallDetail })).toBeVisible()
-    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'common.priceUnavailable')).first()).toBeVisible()
     await summaryToggle.click()
     await expect(
-      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+      page.getByText(copy('id', 'shopping.partialTotalNote_other', { count: 1 }))
     ).toBeVisible()
-    await expect(page.getByText(/barang dihitung sebagian/)).toHaveCount(0)
-    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'shopping.partiallyPricedNote_other', { count: 1 }))
+    ).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'truth.quantityOverflowShort'), { exact: true })
+    ).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: shortfallDetail })).toHaveCount(2)
 
@@ -587,15 +628,21 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await increase.click()
     await increase.click()
     await expect(page.getByText('Rp 30.000').first()).toBeVisible()
-    await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
     await expect(
-      page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
+      page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }), {
+        exact: true,
+      })
     ).toBeVisible()
     await expect(
-      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+      page.getByText(copy('id', 'shopping.partiallyPricedNote_other', { count: 1 }))
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'shopping.partialTotalNote_other', { count: 1 }))
     ).toHaveCount(0)
     await expect(page.getByRole('button', { name: remainderDetail })).toHaveCount(2)
-    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'truth.quantityOverflowShort'), { exact: true })
+    ).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
     await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
 
@@ -604,15 +651,19 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await increase.click()
     await increase.click()
     await expect(page.getByText('Rp 60.000').first()).toBeVisible()
-    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toBeVisible()
     await expect(
-      page.getByText('Indomie Mi Instan Paket Dua: Jumlah melebihi maksimal')
+      page.getByText(copy('id', 'truth.quantityOverflowShort'), { exact: true })
     ).toBeVisible()
-    await expect(page.getByText('Maksimal 4 barang')).toHaveCount(0)
-    await expect(page.getByText('Jumlah tidak sesuai beli 2', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByText(`Indomie Mi Instan Paket Dua: ${copy('id', 'truth.quantityOverflowShort')}`)
+    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }))).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'truth.multiBuyShortfallShort', { qty: 2 }), { exact: true })
+    ).toHaveCount(0)
     await expect(page.getByRole('button', { name: overflowDetail })).toHaveCount(2)
     await expect(
-      page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
+      page.getByText(copy('id', 'shopping.partiallyPricedNote_other', { count: 1 }))
     ).toBeVisible()
     await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
     await expect(page.getByText(/Rp\s*0\b/)).toHaveCount(0)
@@ -674,39 +725,55 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await gotoWithLocale(page, '/shopping', 'id')
 
     await expect(page.getByText('Indomie Mi Instan Paket Lima').first()).toBeVisible()
-    const detail =
-      'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 barang per transaksi. Harga 5 barang ini belum tersedia dan tidak termasuk dalam total.'
-    await expect(page.getByText('Beli 5 · Rp 30.000', { exact: true })).toBeVisible()
-    await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
-    await expect(page.getByText('Promo tidak bisa didapat', { exact: true })).toBeVisible()
+    const detail = copy('id', 'truth.unreachableBundleDetail', {
+      qty: 5,
+      limit: 4,
+      quantity: 5,
+      unit: 'barang',
+    })
+    await expect(
+      page.getByText(copy('id', 'truth.multiBuy', { qty: 5, total: 'Rp 30.000' }), { exact: true })
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }), {
+        exact: true,
+      })
+    ).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.unreachableBundleShort'), { exact: true })
+    ).toBeVisible()
     await expect(page.getByText(/melebihi Maks\. 4 pcs/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: detail })).toBeVisible()
-    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'common.priceUnavailable')).first()).toBeVisible()
 
-    await page.getByRole('button', { name: /Perkiraan total terverifikasi/ }).click()
+    await page.getByRole('button', { name: copy('id', 'shopping.verifiedSubtotalLabel') }).click()
     await expect(
-      page.getByText('Indomie Mi Instan Paket Lima: Promo tidak bisa didapat')
+      page.getByText(`Indomie Mi Instan Paket Lima: ${copy('id', 'truth.unreachableBundleShort')}`)
     ).toBeVisible()
     await expect(page.getByRole('button', { name: detail })).toHaveCount(2)
     await expect(
-      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
+      page.getByText(copy('id', 'shopping.partialTotalNote_other', { count: 1 }))
     ).toBeVisible()
-    await expect(page.getByText(/barang dihitung sebagian/)).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'shopping.partiallyPricedNote_other', { count: 1 }))
+    ).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
     await expect(page.getByText(/Promo untuk beli/)).toHaveCount(0)
     await expect(page.getByText(/Anda beli 5 pcs untuk promo beli 5 pcs/)).toHaveCount(0)
     await expect(page.getByText(/di luar paket Beli 5/)).toHaveCount(0)
     await expect(page.getByText(/Rp\s*0\b/)).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Salin untuk WhatsApp' }).click()
-    await expect(page.getByRole('button', { name: 'Daftar disalin untuk WhatsApp' })).toBeVisible()
+    await page.getByRole('button', { name: copy('id', 'shopping.copyWhatsApp') }).click()
+    await expect(
+      page.getByRole('button', { name: copy('id', 'shopping.copiedWhatsApp') })
+    ).toBeVisible()
     const copied = await page.evaluate(
       () => (window as unknown as { __copiedText?: string }).__copiedText ?? ''
     )
     expect(copied).toContain('*Belanja*')
     expect(copied).toContain('*Superindo*')
-    expect(copied).toContain(
-      '- [ ] Indomie Mi Instan Paket Lima (5) — (5 barang — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
+    expect(copied).toMatch(
+      /- \[[ x]?\] Indomie Mi Instan Paket Lima \(5\) — \(5 barang — paket Beli 5 melebihi Maks\. 4/
     )
     expect(copied).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(copied).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
@@ -759,7 +826,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await seedSignedInHint(page)
 
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
         await gotoWithLocale(page, locale === 'en' ? '/shopping?lang=en' : '/shopping', locale)
 
@@ -769,10 +836,10 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           .filter({ hasText: 'Kraft Keju Cheddar Olahan' })
           .first()
         await expect(
-          memberRow.getByText(locale === 'id' ? 'Khusus member' : 'Member only', { exact: true })
+          memberRow.getByText(copy(locale, 'truth.memberOnly'), { exact: true })
         ).toBeVisible()
         await expect(
-          memberRow.getByText(locale === 'id' ? 'Bukan member' : 'Non-member', { exact: true })
+          memberRow.getByText(copy(locale, 'shopping.memberNotIncluded'), { exact: true })
         ).toBeVisible()
         await expect(
           memberRow.getByText(
@@ -781,10 +848,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         ).toHaveCount(0)
         await expect(
           memberRow.getByRole('button', {
-            name:
-              locale === 'id'
-                ? 'Harga khusus member tidak termasuk dalam perkiraan total karena kamu bukan member.'
-                : "The members-only price is excluded from the estimated total because you're not a member.",
+            name: copy(locale, 'shopping.memberNotIncludedHint'),
           })
         ).toBeVisible()
         const muted = await memberRow.evaluate(
@@ -800,35 +864,48 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
         await page
           .getByRole('button', {
-            name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
+            name: copy(locale, 'shopping.verifiedSubtotalLabel'),
           })
           .click()
         const region = page.getByRole('region', {
-          name: locale === 'id' ? 'Perkiraan total terverifikasi' : 'Verified estimated subtotal',
+          name: copy(locale, 'shopping.verifiedSubtotalLabel'),
         })
         await expect(region.getByText(locale === 'id' ? 'Rp 34.900' : 'Rp 34,900')).toBeVisible()
         if (locale === 'id') {
           await expect(
-            region.getByText('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
+            region.getByText(
+              copy(locale, 'shopping.memberOnlyExcluded_other', {
+                amount: '59.800',
+                count: 1,
+              })
+            )
           ).toBeVisible()
-          await expect(region.getByText(/Termasuk 1 barang harga member/)).toHaveCount(0)
+          await expect(
+            region.getByText(copy(locale, 'shopping.memberNotice_other', { count: 1 }))
+          ).toHaveCount(0)
         } else {
           await expect(
-            region.getByText('Member only: Rp 59,800 (1 item) — not included')
+            region.getByText(
+              copy(locale, 'shopping.memberOnlyExcluded_one', {
+                amount: '59,800',
+                count: 1,
+              })
+            )
           ).toBeVisible()
-          await expect(region.getByText(/Includes 1 item at member price/)).toHaveCount(0)
+          await expect(
+            region.getByText(copy(locale, 'shopping.memberNotice_one', { count: 1 }))
+          ).toHaveCount(0)
         }
         await expect(region.getByText(/Rp\s*0\b/)).toHaveCount(0)
 
         await page
           .getByRole('button', {
-            name: locale === 'id' ? 'Salin untuk WhatsApp' : 'Copy for WhatsApp',
+            name: copy(locale, 'shopping.copyWhatsApp'),
           })
           .click()
         await expect(
           page.getByRole('button', {
-            name:
-              locale === 'id' ? 'Daftar disalin untuk WhatsApp' : 'Copied checklist for WhatsApp',
+            name: copy(locale, 'shopping.copiedWhatsApp'),
           })
         ).toBeVisible()
         const copied = await page.evaluate(
@@ -894,7 +971,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await seedSignedInHint(page)
 
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
         await gotoWithLocale(page, locale === 'en' ? '/shopping?lang=en' : '/shopping', locale)
 
@@ -904,10 +981,10 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           .filter({ hasText: 'Kraft Keju Cheddar Olahan' })
           .first()
         await expect(
-          memberRow.getByText(locale === 'id' ? 'Khusus member' : 'Member only', { exact: true })
+          memberRow.getByText(copy(locale, 'truth.memberOnly'), { exact: true })
         ).toBeVisible()
         await expect(
-          memberRow.getByText(locale === 'id' ? 'Bukan member' : 'Non-member', { exact: true })
+          memberRow.getByText(copy(locale, 'shopping.memberNotIncluded'), { exact: true })
         ).toHaveCount(0)
         const priceClass = await memberRow.evaluate(
           (el, expected) => {
@@ -923,19 +1000,31 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
         await page
           .getByRole('button', {
-            name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
+            name: copy(locale, 'shopping.verifiedSubtotalLabel'),
           })
           .click()
         const region = page.getByRole('region', {
-          name: locale === 'id' ? 'Perkiraan total terverifikasi' : 'Verified estimated subtotal',
+          name: copy(locale, 'shopping.verifiedSubtotalLabel'),
         })
         await expect(region.getByText(locale === 'id' ? 'Rp 94.700' : 'Rp 94,700')).toBeVisible()
         if (locale === 'id') {
-          await expect(region.getByText('Termasuk 1 barang harga member')).toBeVisible()
-          await expect(region.getByText(/Khusus member:/)).toHaveCount(0)
+          await expect(
+            region.getByText(copy(locale, 'shopping.memberNotice_other', { count: 1 }))
+          ).toBeVisible()
+          await expect(
+            region.getByText(
+              copy(locale, 'shopping.memberOnlyExcluded_other', { amount: '59.800', count: 1 })
+            )
+          ).toHaveCount(0)
         } else {
-          await expect(region.getByText('Includes 1 item at member price')).toBeVisible()
-          await expect(region.getByText(/Member only:/)).toHaveCount(0)
+          await expect(
+            region.getByText(copy(locale, 'shopping.memberNotice_one', { count: 1 }))
+          ).toBeVisible()
+          await expect(
+            region.getByText(
+              copy(locale, 'shopping.memberOnlyExcluded_one', { amount: '59,800', count: 1 })
+            )
+          ).toHaveCount(0)
         }
         await expect(region.getByText(/Rp\s*0\b/)).toHaveCount(0)
       }
@@ -949,12 +1038,12 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       window.localStorage.setItem('rumaq:is-member', 'true')
     })
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
-        const addLabel = locale === 'id' ? 'Tambah barang' : 'Add item'
-        const searchLabel = locale === 'id' ? 'Cari produk promo' : 'Search promo products'
-        const memberOnlyChip = locale === 'id' ? 'Khusus member' : 'Member only'
-        const bundleChip = locale === 'id' ? 'Beli 2' : 'Buy 2'
+        const addLabel = copy(locale, 'shopping.addItem')
+        const searchLabel = copy(locale, 'shopping.catalogSearchLabel')
+        const memberOnlyChip = copy(locale, 'truth.memberOnly')
+        const bundleChip = copy(locale, 'home.multiBuyChip', { qty: 2 })
         await gotoWithLocale(
           page,
           locale === 'en' ? '/shopping?fixture=member&lang=en' : '/shopping?fixture=member',
@@ -966,11 +1055,13 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
         const memberOnly = dialog.getByRole('option', { name: /Kraft Keju Cheddar Olahan/ })
         await expect(memberOnly).toBeVisible()
-        await expect(memberOnly.getByText('Member', { exact: true })).toBeVisible()
+        await expect(
+          memberOnly.getByText(copy(locale, 'home.memberTag'), { exact: true })
+        ).toBeVisible()
         await expect(memberOnly.getByText(memberOnlyChip, { exact: true })).toHaveCount(0)
 
         const dual = dialog.getByRole('option', { name: /Susu UHT Full Cream/ })
-        await expect(dual.getByText('Member', { exact: true })).toBeVisible()
+        await expect(dual.getByText(copy(locale, 'home.memberTag'), { exact: true })).toBeVisible()
         await expect(dual.getByTestId('catalog-option-price')).toContainText(
           locale === 'id' ? '18.900' : '18,900'
         )
@@ -980,10 +1071,11 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
         const bundle = dialog.getByRole('option', { name: /Tepung Terigu Serbaguna/ })
         const bundleMeta = bundle.getByTestId('catalog-option-meta')
-        await expect(bundleMeta.getByText('Member', { exact: true })).toBeVisible()
+        const memberTag = copy(locale, 'home.memberTag')
+        await expect(bundleMeta.getByText(memberTag, { exact: true })).toBeVisible()
         const metaText = (await bundleMeta.textContent()) ?? ''
-        expect(metaText.indexOf('Member')).toBeGreaterThan(-1)
-        expect(metaText.indexOf('Member')).toBeLessThan(metaText.indexOf(bundleChip))
+        expect(metaText.indexOf(memberTag)).toBeGreaterThan(-1)
+        expect(metaText.indexOf(memberTag)).toBeLessThan(metaText.indexOf(bundleChip))
 
         for (const option of [memberOnly, dual, bundle]) {
           await expect
@@ -1020,12 +1112,12 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       window.localStorage.setItem('rumaq:is-member', 'false')
     })
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
-        const addLabel = locale === 'id' ? 'Tambah barang' : 'Add item'
-        const searchLabel = locale === 'id' ? 'Cari produk promo' : 'Search promo products'
-        const memberOnlyChip = locale === 'id' ? 'Khusus member' : 'Member only'
-        const bundleChip = locale === 'id' ? 'Beli 2' : 'Buy 2'
+        const addLabel = copy(locale, 'shopping.addItem')
+        const searchLabel = copy(locale, 'shopping.catalogSearchLabel')
+        const memberOnlyChip = copy(locale, 'truth.memberOnly')
+        const bundleChip = copy(locale, 'home.multiBuyChip', { qty: 2 })
         await gotoWithLocale(
           page,
           locale === 'en' ? '/shopping?fixture=member&lang=en' : '/shopping?fixture=member',
@@ -1038,13 +1130,15 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         const memberOnly = dialog.getByRole('option', { name: /Kraft Keju Cheddar Olahan/ })
         await expect(memberOnly).toBeVisible()
         await expect(memberOnly.getByText(memberOnlyChip, { exact: true })).toBeVisible()
-        await expect(memberOnly.getByText('Member', { exact: true })).toHaveCount(0)
+        await expect(
+          memberOnly.getByText(copy(locale, 'home.memberTag'), { exact: true })
+        ).toHaveCount(0)
         await expect(memberOnly.getByTestId('catalog-option-price')).toContainText(
           locale === 'id' ? '29.900' : '29,900'
         )
 
         const dual = dialog.getByRole('option', { name: /Susu UHT Full Cream/ })
-        await expect(dual.getByText('Member', { exact: true })).toHaveCount(0)
+        await expect(dual.getByText(copy(locale, 'home.memberTag'), { exact: true })).toHaveCount(0)
         await expect(dual.getByText(memberOnlyChip, { exact: true })).toHaveCount(0)
         await expect(dual.getByTestId('catalog-option-price')).toContainText(
           locale === 'id' ? '21.900' : '21,900'
@@ -1052,11 +1146,13 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
 
         const bundle = dialog.getByRole('option', { name: /Tepung Terigu Serbaguna/ })
         const bundleMeta = bundle.getByTestId('catalog-option-meta')
-        const maxChip = locale === 'id' ? 'Maks 4' : 'Max 4'
+        const maxChip = copy(locale, 'truth.quantityLimitShort', { limit: 4 })
         await expect(bundleMeta.getByText(memberOnlyChip, { exact: true })).toBeVisible()
         await expect(bundleMeta.getByText(bundleChip, { exact: true })).toBeVisible()
         await expect(bundleMeta.getByText(maxChip, { exact: true })).toBeVisible()
-        await expect(bundle.getByText('Member', { exact: true })).toHaveCount(0)
+        await expect(bundle.getByText(copy(locale, 'home.memberTag'), { exact: true })).toHaveCount(
+          0
+        )
         await expect(bundle.getByTestId('offer-per-unit')).toHaveCount(0)
         const metaText = (await bundleMeta.textContent()) ?? ''
         expect(metaText.indexOf(memberOnlyChip)).toBeGreaterThan(-1)

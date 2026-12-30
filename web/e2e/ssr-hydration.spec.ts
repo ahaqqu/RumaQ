@@ -1,18 +1,21 @@
 import { expect, test, type Page } from '@playwright/test'
+import { getCatalogCopy } from '../src/features/catalog/catalog-copy'
+import { E2E_LOCALES } from './helpers'
+import { copy } from './i18n'
 
 type SsrLocale = 'id' | 'en'
 
 const PRERENDER_ROUTES = [
   {
     path: '/promos',
-    heading: { id: /Cari & Filter Promo/, en: /Search & Filter Promos/ },
+    headingKey: 'promos.title',
     // A1 wave 2 (#1162): the prerendered Promo explorer renders inside the
     // same dark A1 stage/canvas as Home, and hydration keeps it.
     darkShell: true,
   },
   {
     path: '/privacy',
-    heading: { id: /Kebijakan Privasi/, en: /Privacy & Data Transparency/ },
+    headingKey: 'privacy.title',
     // A1 wave 4 (#1164): public utilities join the dark A1 stage/canvas.
     darkShell: true,
   },
@@ -63,7 +66,7 @@ function expectCleanHydration(monitor: HydrationMonitor, url: string): void {
 
 test.describe('SSR hydration (#1034)', () => {
   for (const route of PRERENDER_ROUTES) {
-    for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`${route.path} (${locale}) hydrates without React #418 and keeps the image preload in <head>`, async ({
         page,
       }) => {
@@ -108,7 +111,7 @@ test.describe('SSR hydration (#1034)', () => {
         expect(dom.rootPreloadCount).toBe(0)
         expect(dom.bodyPreloadCount).toBe(0)
         expect(dom.rootChildCount).toBeGreaterThan(0)
-        expect(dom.heading).toMatch(route.heading[locale])
+        expect(dom.heading).toBe(copy(locale, route.headingKey))
         expect(dom.darkShell).toBe(route.darkShell)
         await expect(page.locator('main#main-content')).toBeVisible()
 
@@ -127,7 +130,7 @@ test.describe('SSR hydration (#1034)', () => {
     }
   }
 
-  for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+  for (const locale of E2E_LOCALES) {
     test(`/promos direct query link (${locale}) hydrates without React #418 and applies the filters (#1162)`, async ({
       page,
     }) => {
@@ -150,32 +153,29 @@ test.describe('SSR hydration (#1034)', () => {
       })
       await page.waitForTimeout(250)
 
-      await expect(page.locator('main h1')).toHaveText(
-        locale === 'id' ? 'Cari & Filter Promo' : 'Search & Filter Promos'
-      )
+      await expect(page.locator('main h1')).toHaveText(copy(locale, 'promos.title'))
       await expect(page.locator('.a1-page-outer .a1-canvas')).toHaveCount(1)
       await expect(
-        page
-          .getByText(locale === 'id' ? 'Tidak ada promo yang cocok' : 'No matching promos')
-          .first()
+        page.getByText(copy(locale, 'states.noFilterResult.title')).first()
       ).toBeVisible()
       const removeChipCount = await page
         .locator('.a1-slab button[aria-label]')
         .evaluateAll(
-          (buttons) =>
-            buttons.filter((button) =>
-              /Hapus filter|Remove filter/.test(button.getAttribute('aria-label') ?? '')
-            ).length
+          (buttons, expectedLabel) =>
+            buttons.filter((button) => button.getAttribute('aria-label') === expectedLabel).length,
+          copy(locale, 'promos.chips.remove', { name: 'zzzzqqq' })
         )
       // Category is shown by the dropdown, so only the q filter owns a
       // removable chip (owner refinement 2026-12-27).
       expect(removeChipCount).toBe(1)
-      const categoryLabel = locale === 'id' ? 'Kategori' : 'Category'
+      const categoryLabel = getCatalogCopy(locale).promosCategoryLabel
       const categoryTrigger = page.getByRole('button', { name: categoryLabel })
-      await expect(categoryTrigger).toContainText(locale === 'id' ? 'Lainnya' : 'Others')
+      await expect(categoryTrigger).toContainText(copy(locale, 'promos.categories.lainnya'))
       await expect(
         page.getByRole('button', {
-          name: locale === 'id' ? 'Hapus filter Lainnya' : 'Remove filter Others',
+          name: copy(locale, 'promos.chips.remove', {
+            name: copy(locale, 'promos.categories.lainnya'),
+          }),
         })
       ).toHaveCount(0)
       expect(monitor.pageErrors).toEqual([])
@@ -199,12 +199,11 @@ test.describe('SSR hydration (#1034)', () => {
     verify: (page: Page, locale: SsrLocale) => Promise<void>
   }
 
-  const noMatchText = (locale: SsrLocale) =>
-    locale === 'id' ? 'Tidak ada promo yang cocok' : 'No matching promos'
+  const noMatchText = (locale: SsrLocale) => copy(locale, 'states.noFilterResult.title')
   const removeFilterName = (locale: SsrLocale, label: string) =>
-    locale === 'id' ? `Hapus filter ${label}` : `Remove filter ${label}`
-  const sortLabel = (locale: SsrLocale) => (locale === 'id' ? 'Urutkan' : 'Sort by')
-  const categoryLabel = (locale: SsrLocale) => (locale === 'id' ? 'Kategori' : 'Category')
+    copy(locale, 'promos.chips.remove', { name: label })
+  const sortLabel = (locale: SsrLocale) => copy(locale, 'promos.sortLabel')
+  const categoryLabel = (locale: SsrLocale) => getCatalogCopy(locale).promosCategoryLabel
 
   const DATE_CASES = [
     {
@@ -252,7 +251,7 @@ test.describe('SSR hydration (#1034)', () => {
           page.getByRole('button', { name: removeFilterName(locale, 'beras'), exact: true })
         ).toBeVisible()
         await expect(page.getByRole('button', { name: sortLabel(locale) })).toContainText(
-          locale === 'id' ? 'Paling relevan' : 'Most relevant'
+          copy(locale, 'promos.sortRelevance')
         )
       },
     },
@@ -291,7 +290,7 @@ test.describe('SSR hydration (#1034)', () => {
       verify: async (page, locale) => {
         await expect(page.getByTestId('offer-tile')).toHaveCount(4)
         await expect(page.getByRole('button', { name: sortLabel(locale) })).toContainText(
-          locale === 'id' ? 'Harga termurah dulu' : 'Lowest price first'
+          copy(locale, 'promos.sortPriceAsc')
         )
         await expect(page.getByTestId('offer-tile').first()).toContainText('Susu UHT Full Cream')
         await expect(page.getByTestId('offer-tile').last()).toContainText(
@@ -305,7 +304,7 @@ test.describe('SSR hydration (#1034)', () => {
       verify: async (page, locale) => {
         await expect(page.getByTestId('offer-tile')).toHaveCount(3)
         await expect(page.getByRole('button', { name: categoryLabel(locale) })).toContainText(
-          locale === 'id' ? 'Sembako' : 'Pantry Staples'
+          copy(locale, 'promos.categories.sembako')
         )
         await expect(
           page.getByTestId('offer-tile').filter({ hasText: 'Susu UHT Full Cream' })
@@ -322,10 +321,10 @@ test.describe('SSR hydration (#1034)', () => {
           page.getByTestId('promos-filter-row').getByRole('button').first()
         ).toContainText(locale === 'id' ? '1 Des' : '1 Dec')
         await expect(page.getByRole('button', { name: sortLabel(locale) })).toContainText(
-          locale === 'id' ? 'Harga termurah dulu' : 'Lowest price first'
+          copy(locale, 'promos.sortPriceAsc')
         )
         await expect(page.getByRole('button', { name: categoryLabel(locale) })).toContainText(
-          locale === 'id' ? 'Sembako' : 'Pantry Staples'
+          copy(locale, 'promos.categories.sembako')
         )
         await expect(
           page.getByRole('button', { name: removeFilterName(locale, 'beras'), exact: true })
@@ -340,14 +339,14 @@ test.describe('SSR hydration (#1034)', () => {
           })
         ).toBeVisible()
         await expect(
-          page.getByRole('button', { name: locale === 'id' ? 'Hapus semua' : 'Clear all' })
+          page.getByRole('button', { name: copy(locale, 'promos.chips.clearAll') })
         ).toBeVisible()
       },
     },
   ]
 
   for (const testCase of PROMO_DIRECT_LOAD_CASES) {
-    for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`/promos direct load ${testCase.name} (${locale}) hydrates without React #418 and applies URL state (#1123)`, async ({
         page,
       }) => {
@@ -361,9 +360,7 @@ test.describe('SSR hydration (#1034)', () => {
         expect(response?.status()).toBe(200)
         await waitForReactHydration(page)
 
-        await expect(page.locator('main h1')).toHaveText(
-          locale === 'id' ? 'Cari & Filter Promo' : 'Search & Filter Promos'
-        )
+        await expect(page.locator('main h1')).toHaveText(copy(locale, 'promos.title'))
         await testCase.verify(page, locale)
         expectCleanHydration(monitor, url)
       })

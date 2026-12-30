@@ -1,0 +1,57 @@
+# PR-lane e2e spec map: which web/ paths select which spec in CI's web-qa job
+# (`E2E_SUITE=pr`, see web/playwright.config.ts) — owner decision 2026-12-30.
+#
+#   <spec-file>  <cover>...
+#
+# spec-file
+#   A Playwright spec file under web/e2e/. Every row here is part of the
+#   per-PR web-qa lane AND the nightly full matrix. The Playwright E2E_SUITE=pr
+#   project reads its testMatch from this file (single source of truth).
+# cover
+#   A path under web/ (src/...). A changed path that equals a cover or starts
+#   with "<cover>/" selects that spec. A changed web path matching NO cover
+#   selects the FULL PR lane (fail safe — a new or renamed module still runs
+#   every PR-lane spec, so the nightly is the only thing that would have
+#   caught a missed dependency). Covers are therefore a narrow list of the
+#   feature surfaces a spec owns, not an exhaustive dependency manifest.
+#
+# Skipped change classes (never select a spec):
+#   - web/src unit tests (*.test.ts, *.test.tsx)
+#   - web/src/i18n/locales/*.json — PR-lane e2e assertions resolve catalog-
+#     derived UI copy from these files at runtime (web/e2e/i18n.ts) and key
+#     parity is unit-tested (i18n/parity.test.ts), so wording edits move
+#     copy()-based expectations together. Residual literal copy pins still
+#     break on a wording edit (nightly-only specs, removed-wording guards,
+#     formatted dates, catalog-copy.ts values, WhatsAppExport payloads);
+#     fixture/data strings stay literal by design. The locale-JSON skip
+#     protects copy()-based assertions only.
+#   - web/e2e/*.spec.ts files that are NOT rows here (nightly-only specs:
+#     a11y-wcag, responsive-matrix, keyboard-focus, c1-screenshots,
+#     a1-campaigns, a1-home, a1-personal, a1-promos, shopping-custom-unit)
+#   - paths outside web/ that the web-qa gate's skippable-paths table
+#     (scripts/github/skippable-paths.txt, target unit/web) says cannot reach
+#     web-qa: docs, Markdown, skills, the rest of server/, android
+#   Any other path outside web/ — the server CSP/SSR paths imported by
+#   web/e2e/ssr-csp-server.ts, scripts/, root manifests, unknown paths — runs
+#   the FULL PR lane: it reached web-qa for a reason no cover can express.
+# Changed PR-lane spec files select themselves.
+
+a1-shopping-list-flows.spec.ts   src/features/shopping
+admin-review-live.spec.ts        src/features/admin-review src/features/admin-concept
+card-mode-compact.spec.ts        src/features/catalog src/features/profile
+campaign-page-url.spec.ts        src/features/catalog
+fixtures-17.spec.ts              src/fixtures src/features/catalog src/features/shopping src/features/admin-review
+page-titles.spec.ts              src/lib/page-titles.ts
+pantry-gate-c6.spec.ts           src/features/pantry src/features/profile src/lib/pantry-queries.ts src/lib/household-queries.ts
+product-back-nav.spec.ts         src/features/catalog src/features/watchlist src/lib/nav-origin.ts src/lib/navigation-fallback.ts
+product-proof-link.spec.ts       src/features/catalog
+product-share.spec.ts            src/features/share src/features/catalog
+product-sticky-bar.spec.ts       src/features/catalog
+promos-date-range.spec.ts        src/features/catalog src/lib/promo-search.ts
+promos-zero-result.spec.ts       src/features/catalog src/lib/promo-search.ts
+pwa-install-hint.spec.ts         src/features/pwa src/lib/pwa-install.ts src/features/profile src/features/catalog
+pwa-offline-snapshot.spec.ts     src/features/pwa src/lib/pwa src/features/catalog
+pwa-privacy-offline.spec.ts      src/features/pwa src/lib/pwa src/lib/local-device-data.ts
+route-state.spec.ts              src/features/catalog src/lib/promo-search.ts
+ssr-csp.spec.ts                  src/lib/page-titles.ts
+ssr-hydration.spec.ts            src/features/catalog src/lib/page-titles.ts

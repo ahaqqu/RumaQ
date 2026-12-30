@@ -4,7 +4,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { readUndersizedTouchTargets } from './a1-helpers'
-import { gotoWithLocale, seedSignedInHint, type E2ELocale } from './helpers'
+import { E2E_LOCALES, gotoWithLocale, seedSignedInHint, type E2ELocale } from './helpers'
+import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 const VISITS_KEY = 'rumaq:pwa:visits'
@@ -12,30 +13,20 @@ const DISMISSED_KEY = 'rumaq:pwa:install-dismissed'
 const IPHONE_SAFARI_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 
-const VIEWPORTS = [
-  { label: '360', width: 360, height: 740 },
-  { label: '390', width: 390, height: 844 },
-] as const
+const VIEWPORTS = [{ label: '390', width: 390, height: 844 }] as const
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w4-1142-preview')
 
 const copyFor = (locale: E2ELocale) => ({
-  title: locale === 'en' ? 'Add RumaQ to your Home Screen' : 'Pasang RumaQ di Layar Utama',
-  body:
-    locale === 'en'
-      ? 'Open faster and keep viewing saved promos when the signal drops.'
-      : 'Buka lebih cepat dan tetap bisa lihat promo tersimpan saat sinyal hilang.',
-  cta: locale === 'en' ? 'Install' : 'Pasang',
-  dismiss: locale === 'en' ? 'Not now' : 'Nanti saja',
-  hiddenStatus: locale === 'en' ? 'Install suggestion hidden.' : 'Saran pemasangan disembunyikan.',
-  iosTitle: locale === 'en' ? 'How to add on iPhone' : 'Cara memasang di iPhone',
-  iosStep1:
-    locale === 'en' ? 'In Safari, tap the Share button.' : 'Di Safari, ketuk tombol Bagikan.',
-  iosStep2:
-    locale === 'en'
-      ? 'Choose “Add to Home Screen”, then tap “Add”.'
-      : 'Pilih “Tambahkan ke Layar Utama”, lalu ketuk “Tambah”.',
-  iosDone: locale === 'en' ? 'Got it' : 'Mengerti',
+  title: copy(locale, 'pwa.install.title'),
+  body: copy(locale, 'pwa.install.body'),
+  cta: copy(locale, 'pwa.install.cta'),
+  dismiss: copy(locale, 'pwa.install.dismiss'),
+  hiddenStatus: copy(locale, 'pwa.install.hiddenStatus'),
+  iosTitle: copy(locale, 'pwa.install.ios.title'),
+  iosStep1: copy(locale, 'pwa.install.ios.step1'),
+  iosStep2: copy(locale, 'pwa.install.ios.step2'),
+  iosDone: copy(locale, 'pwa.install.ios.done'),
 })
 
 async function seedSecondVisit(page: Page, dismissal?: { count: number; at: number }) {
@@ -319,11 +310,11 @@ async function captureIconPreview(page: Page, viewportLabel: string, locale: E2E
 
 test.describe('PWA install hint (#1142)', () => {
   for (const vp of VIEWPORTS) {
-    for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`guest Home/Profile + signed-in Home/Profile at ${vp.label}px (${locale})`, async ({
         page,
       }) => {
-        const copy = copyFor(locale)
+        const labels = copyFor(locale)
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await seedSecondVisit(page)
 
@@ -335,10 +326,10 @@ test.describe('PWA install hint (#1142)', () => {
         await expect(homeCard).toBeVisible()
         // Compact one-row form (owner refinement 2026-12-30): no header — the
         // title copy lives on the region's aria-label.
-        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
-        await expect(page.getByText(copy.body)).toBeVisible()
-        await expect(page.getByRole('button', { name: copy.cta })).toBeVisible()
-        await expect(page.getByRole('button', { name: copy.dismiss })).toBeVisible()
+        await expect(page.getByRole('region', { name: labels.title })).toBeVisible()
+        await expect(page.getByText(labels.body)).toBeVisible()
+        await expect(page.getByRole('button', { name: labels.cta })).toBeVisible()
+        await expect(page.getByRole('button', { name: labels.dismiss })).toBeVisible()
         await expect(page.locator('link[rel="apple-touch-icon"]').first()).toHaveAttribute(
           'href',
           '/apple-touch-icon.png'
@@ -379,7 +370,7 @@ test.describe('PWA install hint (#1142)', () => {
         await dispatchBeforeInstallPrompt(page)
         const profileCard = page.getByTestId('pwa-install-prompt-profile')
         await expect(profileCard).toBeVisible()
-        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
+        await expect(page.getByRole('region', { name: labels.title })).toBeVisible()
         const profileGeometry = await profileCard.evaluate((card) => {
           const rect = card.getBoundingClientRect()
           return {
@@ -432,7 +423,7 @@ test.describe('PWA install hint (#1142)', () => {
 
     const card = page.getByTestId('pwa-install-prompt-profile')
     await expect(card).toBeVisible()
-    await page.getByRole('button', { name: 'Pasang' }).click()
+    await page.getByRole('button', { name: copy('id', 'pwa.install.cta') }).click()
     await expect(card).toHaveCount(0)
     expect(await readPromptCalls(page)).toBe(1)
     await expect(page.getByTestId('pwa-install-dismissed-status-profile')).toHaveCount(0)
@@ -447,10 +438,10 @@ test.describe('PWA install hint (#1142)', () => {
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
     await dispatchBeforeInstallPrompt(page, 'dismissed')
 
-    await page.getByRole('button', { name: 'Pasang' }).click()
+    await page.getByRole('button', { name: copy('id', 'pwa.install.cta') }).click()
     await expect(page.getByTestId('pwa-install-prompt-profile')).toHaveCount(0)
     await expect(page.getByTestId('pwa-install-dismissed-status-profile')).toHaveText(
-      'Saran pemasangan disembunyikan.'
+      copy('id', 'pwa.install.hiddenStatus')
     )
     const stored = await readDismissal(page)
     expect(stored?.count).toBe(1)
@@ -465,10 +456,10 @@ test.describe('PWA install hint (#1142)', () => {
 
     const card = page.getByTestId('pwa-install-prompt-profile')
     await expect(card).toBeVisible()
-    await page.getByRole('button', { name: 'Nanti saja' }).click()
+    await page.getByRole('button', { name: copy('id', 'pwa.install.dismiss') }).click()
     await expect(card).toHaveCount(0)
     await expect(page.getByTestId('pwa-install-dismissed-status-profile')).toHaveText(
-      'Saran pemasangan disembunyikan.'
+      copy('id', 'pwa.install.hiddenStatus')
     )
 
     const stored = await readDismissal(page)
@@ -516,32 +507,32 @@ test.describe('iOS Safari install hint (#1142)', () => {
   test.use({ userAgent: IPHONE_SAFARI_UA })
 
   for (const vp of VIEWPORTS) {
-    for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`2-step instructions sheet at ${vp.label}px (${locale})`, async ({ page }) => {
-        const copy = copyFor(locale)
+        const labels = copyFor(locale)
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await seedSecondVisit(page)
         await gotoWithLocale(page, '/profile?fixture=partial-total', locale)
 
         const card = page.getByTestId('pwa-install-prompt-profile')
         await expect(card).toBeVisible()
-        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
+        await expect(page.getByRole('region', { name: labels.title })).toBeVisible()
         await expectNoCriticalOrSerious(page, `iOS card (${vp.label} ${locale})`)
         await expectNoUndersizedTargets(page, `iOS card (${vp.label} ${locale})`)
 
-        await page.getByRole('button', { name: copy.cta }).click()
-        const dialog = page.getByRole('dialog', { name: copy.iosTitle })
+        await page.getByRole('button', { name: labels.cta }).click()
+        const dialog = page.getByRole('dialog', { name: labels.iosTitle })
         await expect(dialog).toBeVisible()
-        await expect(page.getByText(copy.iosStep1)).toBeVisible()
-        await expect(page.getByText(copy.iosStep2)).toBeVisible()
-        await expect(page.getByRole('button', { name: copy.iosDone })).toBeVisible()
+        await expect(page.getByText(labels.iosStep1)).toBeVisible()
+        await expect(page.getByText(labels.iosStep2)).toBeVisible()
+        await expect(page.getByRole('button', { name: labels.iosDone })).toBeVisible()
         await expectDialogTargets44(page)
         await expectNoOverflow(page, `iOS sheet (${vp.label} ${locale})`)
         await expectNoCriticalOrSerious(page, `iOS instructions sheet (${vp.label} ${locale})`)
 
         await savePreview(page, vp.label, locale, 'ios-instructions.png')
 
-        await page.getByRole('button', { name: copy.iosDone }).click()
+        await page.getByRole('button', { name: labels.iosDone }).click()
         await expect(page.getByRole('dialog')).toHaveCount(0)
         await expect(card).toBeVisible()
       })

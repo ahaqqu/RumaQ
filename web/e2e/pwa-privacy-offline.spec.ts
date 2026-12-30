@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+import { copy } from './i18n'
 
 test.describe('PWA Workbox cache-privacy, offline capability & zero expired offer resurrection', () => {
   test('registers real sw.js, caches zero /api|/account|/internal|/admin responses, and keeps local guest flows working offline', async ({
@@ -236,13 +237,13 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     await context.clearCookies()
     await page.unrouteAll()
     await gotoWithLocale(page, '/watchlist', 'id')
-    await page.getByPlaceholder(/mis\. minyak/i).fill('Minyak Sania')
-    await page.getByRole('button', { name: 'Tambah pantauan' }).click()
+    await page.getByPlaceholder(copy('id', 'watchlist.keywordPlaceholder')).fill('Minyak Sania')
+    await page.getByRole('button', { name: copy('id', 'watchlist.addKeyword') }).click()
     await expect(page.getByText('Minyak Sania')).toBeVisible()
 
     await gotoWithLocale(page, '/shopping', 'id')
-    await page.getByPlaceholder(/mis\. gula pasir/i).fill('Beras Pandan Wangi')
-    await page.getByRole('button', { name: 'Tambah barang sendiri' }).click()
+    await page.getByPlaceholder(copy('id', 'shopping.customPlaceholder')).fill('Beras Pandan Wangi')
+    await page.getByRole('button', { name: copy('id', 'shopping.addCustomItem') }).click()
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
 
     // Go offline in Chromium!
@@ -251,29 +252,39 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     // Local watchlist & shopping remain readable and editable offline
     await page.goto('/watchlist', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Minyak Sania')).toBeVisible()
-    await expect(page).toHaveTitle('Favorit & Pantauan — RumaQ')
-    await page.getByRole('button', { name: 'Tambah pantauan' }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.watchlist'))
+    await page.getByRole('button', { name: copy('id', 'watchlist.addKeyword') }).click()
     const watchDialog = page.getByRole('dialog')
-    await watchDialog.getByPlaceholder(/mis\. minyak/i).fill('Gula Pasir')
-    await watchDialog.getByRole('button', { name: 'Tambah', exact: true }).click()
+    await watchDialog
+      .getByPlaceholder(copy('id', 'watchlist.keywordPlaceholder'))
+      .fill('Gula Pasir')
+    await watchDialog
+      .getByRole('button', { name: copy('id', 'watchlist.addSubmit'), exact: true })
+      .click()
     await expect(page.getByText('Gula Pasir')).toBeVisible()
 
     await page.goto('/shopping', { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('Beras Pandan Wangi')).toBeVisible()
-    await expect(page).toHaveTitle('Daftar Belanja — RumaQ')
-    await page.getByRole('button', { name: 'Tambah barang' }).click()
-    const addDialog = page.getByRole('dialog', { name: 'Tambah barang' })
-    await addDialog.getByPlaceholder(/Cari merek, nama produk/i).fill('Garam Dapur')
-    await addDialog.getByRole('button', { name: /sebagai barang sendiri/ }).click()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.shopping'))
+    await page.getByRole('button', { name: copy('id', 'shopping.addItem') }).click()
+    const addDialog = page.getByRole('dialog', { name: copy('id', 'shopping.addItem') })
+    await addDialog
+      .getByPlaceholder(copy('id', 'shopping.catalogSearchPlaceholder'))
+      .fill('Garam Dapur')
+    await addDialog
+      .getByRole('button', {
+        name: copy('id', 'shopping.addCustomFallback', { query: 'Garam Dapur' }),
+      })
+      .click()
     await expect(page.getByText('Garam Dapur')).toBeVisible()
 
     // Static prerendered /privacy and /credits load offline via SW
     await page.goto('/privacy', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: /Kebijakan Privasi/i })).toBeVisible()
-    await expect(page).toHaveTitle('Kebijakan Privasi — RumaQ')
+    await expect(page.getByRole('heading', { name: copy('id', 'privacy.title') })).toBeVisible()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.privacy'))
     await page.goto('/credits', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: /Kredit & Atribusi/i })).toBeVisible()
-    await expect(page).toHaveTitle('Kredit & Atribusi — RumaQ')
+    await expect(page.getByRole('heading', { name: copy('id', 'credits.title') })).toBeVisible()
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.credits'))
 
     // Public home offline now serves only the deliberate same-device public
     // snapshot saved during the earlier online visit (localStorage, not SW
@@ -282,10 +293,17 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     const offlineBanner = page.getByTestId('offline-snapshot-banner')
     await expect(offlineBanner).toBeVisible()
-    await expect(offlineBanner.getByRole('heading', { name: 'Kamu sedang offline' })).toBeVisible()
-    await expect(offlineBanner).toContainText('simpanan perangkat pada')
+    await expect(
+      offlineBanner.getByRole('heading', { name: copy('id', 'states.offline.title') })
+    ).toBeVisible()
+    const savedAtMarker = '__saved_at__'
+    const [bannerBeforeSavedAt, bannerAfterSavedAt] = copy('id', 'pwa.snapshot.bannerBody', {
+      savedAt: savedAtMarker,
+    }).split(savedAtMarker)
+    await expect(offlineBanner).toContainText((bannerBeforeSavedAt ?? '').trim())
+    await expect(offlineBanner).toContainText((bannerAfterSavedAt ?? '').trim())
     await expect(page.getByText('Minyak Goreng Pouch').first()).toBeVisible()
-    await expect(page).toHaveTitle('RumaQ — Promo Terverifikasi')
+    await expect(page).toHaveTitle(copy('id', 'pageTitles.home'))
 
     await context.setOffline(false)
   })

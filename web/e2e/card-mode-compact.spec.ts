@@ -1,10 +1,17 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
+import {
+  CAMPAIGN_CURRENT_ID,
+  E2E_LOCALES,
+  GUEST_STORE_KEY,
+  gotoWithLocale,
+  type E2ELocale,
+} from './helpers'
+import { copy } from './i18n'
 
 const CARD_MODE_KEY = 'rumaq:card-mode'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
-const LOCALES = ['id', 'en'] as const
+const LOCALES = E2E_LOCALES
 const VIEWPORTS = [
   { width: 320, height: 568 },
   { width: 360, height: 740 },
@@ -25,72 +32,73 @@ async function seedCardMode(page: Page, mode: 'image' | 'compact'): Promise<void
  * Measures the visible OfferTile list: row heights, grid tracks, touch targets, the
  * 12px type floor, add-pill geometry, and how many rows fit above the fixed tab bar.
  */
-async function measureOfferRows(page: Page) {
-  return page.evaluate(() => {
-    const nav = document.querySelector(
-      'nav[aria-label="Navigasi bawah"], nav[aria-label="Bottom navigation"]'
-    )
-    const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight
-    const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="offer-tile"]'))
-    const grid = tiles[0]?.parentElement ?? null
-    const gridStyle = grid ? window.getComputedStyle(grid) : null
-    const rowGap = gridStyle ? parseFloat(gridStyle.rowGap) || 0 : 0
-    const gridTop = grid ? grid.getBoundingClientRect().top : 0
+async function measureOfferRows(page: Page, locale: E2ELocale) {
+  return page.evaluate(
+    (navLabel) => {
+      const nav = document.querySelector(`nav[aria-label="${navLabel}"]`)
+      const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight
+      const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="offer-tile"]'))
+      const grid = tiles[0]?.parentElement ?? null
+      const gridStyle = grid ? window.getComputedStyle(grid) : null
+      const rowGap = gridStyle ? parseFloat(gridStyle.rowGap) || 0 : 0
+      const gridTop = grid ? grid.getBoundingClientRect().top : 0
 
-    const rows = tiles.map((tile) => {
-      const rect = tile.getBoundingClientRect()
-      const button = tile.querySelector('button')
-      const buttonRect = button ? button.getBoundingClientRect() : null
-      const fontSizes: number[] = []
-      for (const el of Array.from(tile.querySelectorAll('*'))) {
-        const hasText = Array.from(el.childNodes).some(
-          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0
-        )
-        if (hasText) {
-          fontSizes.push(parseFloat(window.getComputedStyle(el).fontSize))
+      const rows = tiles.map((tile) => {
+        const rect = tile.getBoundingClientRect()
+        const button = tile.querySelector('button')
+        const buttonRect = button ? button.getBoundingClientRect() : null
+        const fontSizes: number[] = []
+        for (const el of Array.from(tile.querySelectorAll('*'))) {
+          const hasText = Array.from(el.childNodes).some(
+            (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0
+          )
+          if (hasText) {
+            fontSizes.push(parseFloat(window.getComputedStyle(el).fontSize))
+          }
         }
-      }
-      return {
-        height: rect.height,
-        width: rect.width,
-        mode: tile.getAttribute('data-card-mode'),
-        hasImg: Boolean(tile.querySelector('img')),
-        hasPackage: Boolean(tile.querySelector('svg.lucide-package')),
-        buttonWidth: buttonRect?.width ?? 0,
-        buttonHeight: buttonRect?.height ?? 0,
-        minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
-        fullyVisible: rect.top >= 0 && rect.bottom <= navTop,
-      }
-    })
+        return {
+          height: rect.height,
+          width: rect.width,
+          mode: tile.getAttribute('data-card-mode'),
+          hasImg: Boolean(tile.querySelector('img')),
+          hasPackage: Boolean(tile.querySelector('svg.lucide-package')),
+          buttonWidth: buttonRect?.width ?? 0,
+          buttonHeight: buttonRect?.height ?? 0,
+          minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
+          fullyVisible: rect.top >= 0 && rect.bottom <= navTop,
+        }
+      })
 
-    const trackCounts = Array.from(
-      new Set(
-        tiles.map((tile) => {
-          const parent = tile.parentElement
-          if (!parent) return 0
-          return window.getComputedStyle(parent).gridTemplateColumns.trim().split(/\s+/).length
-        })
+      const trackCounts = Array.from(
+        new Set(
+          tiles.map((tile) => {
+            const parent = tile.parentElement
+            if (!parent) return 0
+            return window.getComputedStyle(parent).gridTemplateColumns.trim().split(/\s+/).length
+          })
+        )
       )
-    )
 
-    const heights = rows.map((row) => row.height)
-    const maxHeight = heights.length > 0 ? Math.max(...heights) : 0
-    const availableHeight = Math.max(0, navTop - gridTop)
-    const capacityWithGap =
-      maxHeight > 0 ? Math.floor((availableHeight + rowGap) / (maxHeight + rowGap)) : 0
+      const heights = rows.map((row) => row.height)
+      const maxHeight = heights.length > 0 ? Math.max(...heights) : 0
+      const availableHeight = Math.max(0, navTop - gridTop)
+      const capacityWithGap =
+        maxHeight > 0 ? Math.floor((availableHeight + rowGap) / (maxHeight + rowGap)) : 0
 
-    return {
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      rows,
-      trackCounts,
-      rowGap,
-      maxHeight,
-      minHeight: heights.length > 0 ? Math.min(...heights) : 0,
-      visibleCount: rows.filter((row) => row.fullyVisible).length,
-      capacityWithGap,
-    }
-  })
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        rows,
+        trackCounts,
+        rowGap,
+        maxHeight,
+        minHeight: heights.length > 0 ? Math.min(...heights) : 0,
+        visibleCount: rows.filter((row) => row.fullyVisible).length,
+        capacityWithGap,
+      }
+    },
+    copy(locale, 'nav.mobileNavLabel')
+  )
 }
 
 test.describe('Compact product card mode (#1105)', () => {
@@ -100,14 +108,14 @@ test.describe('Compact product card mode (#1105)', () => {
     await seedCardMode(page, 'compact')
 
     for (const locale of LOCALES) {
-      const profileLabel = locale === 'en' ? 'Card view' : 'Tampilan kartu'
+      const profileLabel = copy(locale, 'profile.cardModeLabel')
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
         await gotoWithLocale(page, '/promos?fixture=partial-total', locale)
         await expect(page.locator('h1')).toHaveCount(1)
         await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
-        const metrics = await measureOfferRows(page)
+        const metrics = await measureOfferRows(page, locale)
         expect(
           metrics.scrollWidth,
           `overflow at ${viewport.width} (${locale})`
@@ -166,10 +174,10 @@ test.describe('Compact product card mode (#1105)', () => {
     await gotoWithLocale(page, '/promos?fixture=multi-buy', 'id')
 
     for (const locale of LOCALES) {
-      const copy =
-        locale === 'en'
-          ? { beli2: 'Buy 2', beli3: 'Buy 3', beli5: 'Buy 5', maks4: 'Max 4' }
-          : { beli2: 'Beli 2', beli3: 'Beli 3', beli5: 'Beli 5', maks4: 'Maks 4' }
+      const beli2 = copy(locale, 'home.multiBuyChip', { qty: 2 })
+      const beli3 = copy(locale, 'home.multiBuyChip', { qty: 3 })
+      const beli5 = copy(locale, 'home.multiBuyChip', { qty: 5 })
+      const maks4 = copy(locale, 'truth.quantityLimitShort', { limit: 4 })
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
         for (const mode of ['image', 'compact'] as const) {
@@ -186,8 +194,8 @@ test.describe('Compact product card mode (#1105)', () => {
             .getByTestId('offer-tile')
             .filter({ hasText: 'Mi Instan Goreng Special' })
           await expect(bundleTile).toHaveCount(1)
-          await expect(bundleTile.getByText(copy.beli2, { exact: true })).toBeVisible()
-          await expect(bundleTile.getByText(copy.maks4, { exact: true })).toHaveCount(0)
+          await expect(bundleTile.getByText(beli2, { exact: true })).toBeVisible()
+          await expect(bundleTile.getByText(maks4, { exact: true })).toHaveCount(0)
           const bundleText = ((await bundleTile.textContent()) ?? '').trim()
           expect(
             bundleText,
@@ -199,8 +207,8 @@ test.describe('Compact product card mode (#1105)', () => {
             .getByTestId('offer-tile')
             .filter({ hasText: 'Beras Pandan Wangi Premium' })
           await expect(largeTile).toHaveCount(1)
-          await expect(largeTile.getByText(copy.beli3, { exact: true })).toBeVisible()
-          await expect(largeTile.getByText(copy.maks4, { exact: true })).toHaveCount(0)
+          await expect(largeTile.getByText(beli3, { exact: true })).toBeVisible()
+          await expect(largeTile.getByText(maks4, { exact: true })).toHaveCount(0)
           const largeText = ((await largeTile.textContent()) ?? '').trim()
           expect(
             largeText,
@@ -212,8 +220,8 @@ test.describe('Compact product card mode (#1105)', () => {
           const unreachableTile = page
             .getByTestId('offer-tile')
             .filter({ hasText: 'Mi Instan Kuah Spesial' })
-          await expect(unreachableTile.getByText(copy.beli5, { exact: true })).toBeVisible()
-          await expect(unreachableTile.getByText(copy.maks4, { exact: true })).toBeVisible()
+          await expect(unreachableTile.getByText(beli5, { exact: true })).toBeVisible()
+          await expect(unreachableTile.getByText(maks4, { exact: true })).toBeVisible()
           const unreachableOrdered = await unreachableTile.evaluate(
             (el, texts) => {
               const spans = Array.from(el.querySelectorAll('span'))
@@ -225,7 +233,7 @@ test.describe('Compact product card mode (#1105)', () => {
                 (beli.compareDocumentPosition(maks) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
               )
             },
-            { beli: copy.beli5, maks: copy.maks4 }
+            { beli: beli5, maks: maks4 }
           )
           expect(
             unreachableOrdered,
@@ -276,24 +284,14 @@ test.describe('Compact product card mode (#1105)', () => {
     await seedCardMode(page, 'compact')
 
     for (const locale of LOCALES) {
-      const routes =
-        locale === 'en'
-          ? [
-              { url: '/?fixture=partial-total', heading: 'Biggest discounts' },
-              { url: '/promos?fixture=partial-total', heading: 'Search & Filter Promos' },
-              {
-                url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-                heading: 'Products page 1/1 (4)',
-              },
-            ]
-          : [
-              { url: '/?fixture=partial-total', heading: 'Diskon terbesar' },
-              { url: '/promos?fixture=partial-total', heading: 'Cari & Filter Promo' },
-              {
-                url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-                heading: 'Produk halaman 1/1 (4)',
-              },
-            ]
+      const routes = [
+        { url: '/?fixture=partial-total', heading: copy(locale, 'home.topDiscount') },
+        { url: '/promos?fixture=partial-total', heading: copy(locale, 'promos.title') },
+        {
+          url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+          heading: copy(locale, 'campaigns.tabItems', { page: 1, pages: 1, count: 4 }),
+        },
+      ]
 
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
@@ -303,7 +301,7 @@ test.describe('Compact product card mode (#1105)', () => {
           await expect(page.getByTestId('offer-tile')).toHaveCount(4)
           await expect(page.getByRole('heading', { name: route.heading })).toBeVisible()
 
-          const metrics = await measureOfferRows(page)
+          const metrics = await measureOfferRows(page, locale)
           expect(
             metrics.scrollWidth,
             `overflow on ${route.url} at ${viewport.width} (${locale})`
@@ -333,7 +331,7 @@ test.describe('Compact product card mode (#1105)', () => {
       await expect(page.locator('h1')).toHaveCount(1)
       await expect(page.getByTestId('offer-tile')).toHaveCount(12)
 
-      const metrics = await measureOfferRows(page)
+      const metrics = await measureOfferRows(page, locale)
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
       expect(metrics.trackCounts).toEqual([1])
       expect(metrics.maxHeight).toBeLessThanOrEqual(110)
@@ -411,7 +409,7 @@ test.describe('Compact product card mode (#1105)', () => {
     expect(layout.descriptorInTitleRow).toBe(true)
 
     const tray = tile.locator('[data-swipe-actions]')
-    const addButton = tile.getByRole('button', { name: 'Tambah ke Belanja' })
+    const addButton = tile.getByRole('button', { name: copy('id', 'truth.addToShopping') })
     const tileBox = await tile.boundingBox()
     expect(tileBox).not.toBeNull()
     if (!tileBox) {
@@ -431,13 +429,12 @@ test.describe('Compact product card mode (#1105)', () => {
         return box ? Math.round(tileBox.x + tileBox.width - box.x) : 0
       })
       .toBeGreaterThanOrEqual(88)
-    await expect(addButton).toHaveText('Belanja')
+    await expect(addButton).toHaveText(copy('id', 'truth.addToShoppingShort'))
 
     await addButton.click()
-    await expect(tile.getByRole('button', { name: 'Di Belanja' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    await expect(
+      tile.getByRole('button', { name: copy('id', 'truth.inShopping') })
+    ).toHaveAttribute('aria-pressed', 'true')
     await expect
       .poll(async () =>
         page.evaluate((key) => {
@@ -463,7 +460,7 @@ test.describe('Compact product card mode (#1105)', () => {
     await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
-    const metrics = await measureOfferRows(page)
+    const metrics = await measureOfferRows(page, 'id')
     expect(metrics.trackCounts).toEqual([2])
     expect(metrics.minHeight).toBeGreaterThanOrEqual(250)
     for (const row of metrics.rows) {
@@ -478,17 +475,17 @@ test.describe('Compact product card mode (#1105)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
 
-    const group = page.getByRole('group', { name: 'Tampilan kartu' })
-    const imageButton = group.getByRole('button', { name: 'Dengan gambar' })
-    const compactButton = group.getByRole('button', { name: 'Ringkas' })
+    const group = page.getByRole('group', { name: copy('id', 'profile.cardModeLabel') })
+    const imageButton = group.getByRole('button', { name: copy('id', 'profile.cardModeImage') })
+    const compactButton = group.getByRole('button', { name: copy('id', 'profile.cardModeCompact') })
     await expect(imageButton).toHaveAttribute('aria-pressed', 'true')
     await expect(compactButton).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByText('Berlaku di perangkat ini.')).toHaveCount(0)
-    const cardModeHelp = page.getByRole('button', { name: 'Informasi tampilan kartu' })
+    await expect(page.getByText(copy('id', 'profile.cardModeHint'))).toHaveCount(0)
+    const cardModeHelp = page.getByRole('button', { name: copy('id', 'profile.cardModeHelpAria') })
     await cardModeHelp.click()
-    const helpDialog = page.getByRole('dialog', { name: 'Tampilan kartu' })
+    const helpDialog = page.getByRole('dialog', { name: copy('id', 'profile.cardModeLabel') })
     await expect(helpDialog).toBeVisible()
-    await expect(helpDialog.getByText('Berlaku di perangkat ini.')).toBeVisible()
+    await expect(helpDialog.getByText(copy('id', 'profile.cardModeHint'))).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(helpDialog).toHaveCount(0)
 
@@ -504,14 +501,14 @@ test.describe('Compact product card mode (#1105)', () => {
       'data-card-mode',
       'compact'
     )
-    const compactMetrics = await measureOfferRows(page)
+    const compactMetrics = await measureOfferRows(page, 'id')
     expect(compactMetrics.trackCounts).toEqual([1])
     expect(compactMetrics.rows.every((row) => !row.hasImg && !row.hasPackage)).toBe(true)
 
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'id')
     await page
-      .getByRole('group', { name: 'Tampilan kartu' })
-      .getByRole('button', { name: 'Dengan gambar' })
+      .getByRole('group', { name: copy('id', 'profile.cardModeLabel') })
+      .getByRole('button', { name: copy('id', 'profile.cardModeImage') })
       .click()
     expect(await page.evaluate((key) => window.localStorage.getItem(key), CARD_MODE_KEY)).toBe(
       'image'
@@ -519,24 +516,25 @@ test.describe('Compact product card mode (#1105)', () => {
 
     await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
     expect(await page.getByTestId('offer-tile').first().getAttribute('data-card-mode')).toBeNull()
-    const imageMetrics = await measureOfferRows(page)
+    const imageMetrics = await measureOfferRows(page, 'id')
     expect(imageMetrics.trackCounts).toEqual([2])
 
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'en')
-    const enGroup = page.getByRole('group', { name: 'Card view' })
-    await expect(enGroup.getByRole('button', { name: 'With image' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    await expect(enGroup.getByRole('button', { name: 'Compact' })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    )
-    await expect(page.getByText('Applies on this device.')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Card view information' }).click()
-    const enHelpDialog = page.getByRole('dialog', { name: 'Card view' })
-    await expect(enHelpDialog.getByText('Applies on this device.')).toBeVisible()
-    await enHelpDialog.getByRole('button', { name: 'Close' }).last().click()
+    const enGroup = page.getByRole('group', { name: copy('en', 'profile.cardModeLabel') })
+    await expect(
+      enGroup.getByRole('button', { name: copy('en', 'profile.cardModeImage') })
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      enGroup.getByRole('button', { name: copy('en', 'profile.cardModeCompact') })
+    ).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText(copy('en', 'profile.cardModeHint'))).toHaveCount(0)
+    await page.getByRole('button', { name: copy('en', 'profile.cardModeHelpAria') }).click()
+    const enHelpDialog = page.getByRole('dialog', { name: copy('en', 'profile.cardModeLabel') })
+    await expect(enHelpDialog.getByText(copy('en', 'profile.cardModeHint'))).toBeVisible()
+    await enHelpDialog
+      .getByRole('button', { name: copy('en', 'common.close') })
+      .last()
+      .click()
     await expect(enHelpDialog).toHaveCount(0)
   })
 

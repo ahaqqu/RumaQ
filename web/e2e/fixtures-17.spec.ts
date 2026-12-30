@@ -1,26 +1,38 @@
 import { expect, test } from '@playwright/test'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import { formatWibDate, formatWibDateTime } from '../src/lib/truth-formatters'
 import {
   CAMPAIGN_CURRENT_ID,
   CAMPAIGN_ENDED_ID,
   CAMPAIGN_UPCOMING_ID,
+  E2E_LOCALES,
   REGION_SBY_ID,
   gotoWithLocale,
 } from './helpers'
+import { copy } from './i18n'
+
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 test.describe('Deterministic fixtures truth & edge-state verification (20-key registry)', () => {
   test('1. empty: shows zero-offer empty state and zero demo offers', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=empty', 'id')
-    await expect(page.getByText('Belum ada promo terverifikasi saat ini')).toBeVisible()
-    await expect(page.getByText('Belum ada pemeriksaan selesai').first()).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Tambah ke Belanja' })).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'states.empty.title'))).toBeVisible()
+    await expect(page.getByText(copy('id', 'truth.neverChecked')).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: copy('id', 'truth.addToShopping') })).toHaveCount(
+      0
+    )
   })
 
   test('2. one: shows 1 verified offer and its single store label', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=one', 'id')
     // The hero h1 is the full phrase (#996), not the bare number.
-    await expect(page.getByTestId('home-hero-count')).toHaveText('1 promo')
+    await expect(page.getByTestId('home-hero-count')).toHaveText(
+      `1 ${copy('id', 'home.heroCountUnit')}`
+    )
     await expect(page.getByText('Superindo').first()).toBeVisible()
-    await expect(page.getByText(/Termurah dari/i)).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'truth.cheapestMultiStore', { storeCount: 1 }))
+    ).toHaveCount(0)
   })
 
   test('3. long: wraps long brand and product text without horizontal overflow', async ({
@@ -42,7 +54,9 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure&fixture=missing-image`,
       'id'
     )
-    const sourceLink = page.getByRole('link', { name: /Buka sumber resmi/i }).first()
+    const sourceLink = page
+      .getByRole('link', { name: copy('id', 'common.openOfficialSource') })
+      .first()
     await expect(sourceLink).toBeVisible()
     await expect(sourceLink).toHaveAttribute('rel', /noopener/)
   })
@@ -68,30 +82,41 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
   test('7. member: renders the member price for the active price preference', async ({ page }) => {
     await gotoWithLocale(page, '/promos?fixture=member', 'id')
     await expect(page.getByText('Ultra Milk').first()).toBeVisible()
-    await expect(page.getByText('Member', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('Harga umum')).toHaveCount(0)
-    await expect(page.getByText('Khusus member')).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'home.memberTag'), { exact: true }).first()
+    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'truth.regularPrice'))).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'truth.memberOnly'))).toHaveCount(0)
   })
 
   test('8. multi-buy: displays bundle quantity and derived unit pricing', async ({ page }) => {
     await gotoWithLocale(page, '/promos?fixture=multi-buy', 'id')
     await expect(page.getByText('Indomie').first()).toBeVisible()
-    await expect(page.getByText(/Beli 2/i).first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'home.multiBuyChip', { qty: 2 })).first()).toBeVisible()
   })
 
   test('9. quantity-cap: enforces promo quantity cap and overflow notice in /shopping', async ({
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=quantity-cap', 'id')
-    await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'truth.quantityOverflowShort'), { exact: true })
+    ).toBeVisible()
     await expect(
       page.getByRole('button', {
-        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: copy('id', 'truth.quantityOverflow', {
+          quantity: 4,
+          limit: 2,
+          over: 2,
+          unit: 'pcs',
+        }),
       })
     ).toBeVisible()
     // The proactive Maksimal info chip never renders alongside overflow.
-    await expect(page.getByText('Maksimal 2 barang')).toHaveCount(0)
-    await expect(page.getByText('Maks. 2 pcs/transaksi')).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'truth.maxBuyChip', { limit: 2 }))).toHaveCount(0)
+    await expect(
+      page.getByText(copy('id', 'truth.quantityLimit', { limit: 2, unit: 'pcs' }))
+    ).toHaveCount(0)
   })
 
   test('9b. pwp: shows the PWP chip and minimum-spend warning, then unlocks at the minimum', async ({
@@ -114,40 +139,46 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
   test('multi-buy shortfall/remainder keep bundle copy separate from quantity-limit overflow in id and en (#1167)', async ({
     page,
   }) => {
-    for (const locale of ['id', 'en'] as const) {
+    const productName = 'Indomie Mi Instan Goreng Special 5×85 g'
+    for (const locale of E2E_LOCALES) {
       await gotoWithLocale(page, '/shopping?fixture=multi-buy', locale)
       await page
-        .getByRole('button', {
-          name: locale === 'id' ? /Perkiraan total terverifikasi/ : /Verified estimated subtotal/,
-        })
+        .getByRole('button', { name: copy(locale, 'shopping.verifiedSubtotalLabel') })
         .click()
       const decrease = page.getByRole('button', {
-        name: locale === 'id' ? /Kurangi jumlah Indomie/i : /Decrease quantity Indomie/i,
+        name: `${copy(locale, 'shopping.decreaseQty')} ${productName}`,
       })
       const increase = page.getByRole('button', {
-        name: locale === 'id' ? /Tambah jumlah Indomie/i : /Increase quantity Indomie/i,
+        name: `${copy(locale, 'shopping.increaseQty')} ${productName}`,
       })
-      const bundleLabel =
-        locale === 'id' ? 'Jumlah tidak sesuai beli 2' : "Quantity doesn't match Buy 2"
+      const bundleLabel = copy(locale, 'truth.multiBuyShortfallShort', { qty: 2 })
       const summaryLine = (label: string) =>
-        page.getByText(new RegExp(`Indomie Mi Instan Goreng Special.*: ${label}`))
-      const bundleDetailShortfall =
-        locale === 'id'
-          ? 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.'
-          : "You're buying 1 pcs for the buy-2 promo. The estimated total does not include these 1 pcs because the price outside the bundle or the bundle total is unknown."
-      const bundleDetailRemainder =
-        locale === 'id'
-          ? 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
-          : "You're buying 3 pcs for the buy-2 promo. The estimated total only includes the promo price for 2 pcs. The price of the other 1 pcs outside the bundle is unknown and not included in the total."
-      const limitLabel = locale === 'id' ? 'Jumlah melebihi maksimal' : 'Quantity exceeds the max'
-      const limitDetail =
-        locale === 'id'
-          ? 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.'
-          : "You're buying 4 pcs, which exceeds the promo max of 2 pcs. The estimated total only includes the promo price for 2 pcs. The price of the other 2 pcs is unknown and not included in the total."
+        page.getByText(new RegExp(`Indomie Mi Instan Goreng Special.*: .*${escapeRegex(label)}`))
+      const bundleDetailShortfall = copy(locale, 'truth.multiBuyShortfallDetailNone', {
+        quantity: 1,
+        qty: 2,
+        over: 1,
+        unit: 'pcs',
+      })
+      const bundleDetailRemainder = copy(locale, 'truth.multiBuyShortfallDetailPartial', {
+        quantity: 3,
+        qty: 2,
+        pricedQuantity: 2,
+        over: 1,
+        unit: 'pcs',
+      })
+      const limitLabel = copy(locale, 'truth.quantityOverflowShort')
+      const limitDetail = copy(locale, 'truth.quantityOverflow', {
+        quantity: 4,
+        limit: 2,
+        over: 2,
+        unit: 'pcs',
+      })
 
       // 1 of a Buy 2 bundle: shortfall label in the row + summary, never a limit warning.
       await decrease.click()
-      await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      // Row-scoped: the expanded summary repeats the same label after the product name.
+      await expect(page.locator('li').getByText(bundleLabel)).toBeVisible()
       await expect(summaryLine(bundleLabel)).toBeVisible()
       await expect(page.getByRole('button', { name: bundleDetailShortfall })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
@@ -155,7 +186,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       // 3 of a Buy 2 bundle: one bundle priced, the remainder uses the same bundle label.
       await increase.click()
       await increase.click()
-      await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      await expect(page.locator('li').getByText(bundleLabel)).toBeVisible()
       await expect(summaryLine(bundleLabel)).toBeVisible()
       await expect(page.getByRole('button', { name: bundleDetailRemainder })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
@@ -169,26 +200,50 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
   })
 
   test('10. upcoming: shows upcoming banner on campaign detail', async ({ page }) => {
+    const upcoming = getCatalogFixture('upcoming').campaignDetail.campaign
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_UPCOMING_ID}?fixture=upcoming`, 'id')
-    await expect(page.getByText(/Kampanye ini akan berlaku mulai/i)).toBeVisible()
+    await expect(
+      page.getByText(
+        copy('id', 'states.upcoming.banner', {
+          date: formatWibDate(upcoming.validFrom ?? '', 'id'),
+        })
+      )
+    ).toBeVisible()
   })
 
   test('11. expired: retains ended shopping item marked for recheck and excludes from subtotal', async ({
     page,
   }) => {
+    const expired = getCatalogFixture('expired').campaignDetail.campaign
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_ENDED_ID}?fixture=expired`, 'id')
-    await expect(page.getByText(/Promo ini berakhir pada/i)).toBeVisible()
+    await expect(
+      page.getByText(
+        copy('id', 'states.expired.banner', {
+          date: formatWibDate(expired.validUntilInclusive ?? expired.validUntil ?? '', 'id'),
+        })
+      )
+    ).toBeVisible()
 
     await gotoWithLocale(page, '/shopping?fixture=expired', 'id')
-    await expect(page.getByText('Promo berakhir', { exact: true })).toBeVisible()
-    await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'states.expired.shoppingBadge'), { exact: true })
+    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'common.priceUnavailable')).first()).toBeVisible()
   })
 
   test('12. stale: warns that data is stale and needs recheck', async ({ page }) => {
+    const staleCheckedAt =
+      getCatalogFixture('stale').homeByRegion[FIXTURE_REGION_JKT_ID].scope.lastCheckedAt
     await gotoWithLocale(page, '/?fixture=stale', 'id')
-    await expect(page.getByText(/Data tidak lagi mutakhir/i)).toBeVisible()
+    await expect(
+      page.getByText(
+        copy('id', 'states.stale.banner', {
+          checkedAt: formatWibDateTime(staleCheckedAt ?? '', 'id'),
+        })
+      )
+    ).toBeVisible()
     await gotoWithLocale(page, '/shopping?fixture=stale', 'id')
-    await expect(page.getByText(/Perlu dicek ulang/i).first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.stale.badge')).first()).toBeVisible()
   })
 
   test('13. two-region: scopes to Surabaya-Jawa Timur through the region URL state', async ({
@@ -204,31 +259,39 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
     page,
   }) => {
     await gotoWithLocale(page, '/shopping?fixture=partial-total', 'id')
-    await page.getByRole('button', { name: /Perkiraan total terverifikasi/ }).click()
-    await expect(page.getByText(/\+ 2 barang tanpa harga terverifikasi/i)).toBeVisible()
+    await page.getByRole('button', { name: copy('id', 'shopping.verifiedSubtotalLabel') }).click()
+    await expect(
+      page.getByText(copy('id', 'shopping.partialTotalNote_other', { count: 2 }))
+    ).toBeVisible()
   })
 
   test('15. offline: shows honest offline notice', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=offline', 'id')
-    await expect(page.getByText('Kamu sedang offline').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.offline.title')).first()).toBeVisible()
   })
 
   test('16. error: distinguishes 5xx server error and 429 rate-limit error', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=error', 'id')
-    await expect(page.getByText('Server sedang mengalami gangguan').first()).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.error5xx.title')).first()).toBeVisible()
 
     await gotoWithLocale(page, '/?fixture=error-429', 'id')
-    await expect(page.getByText('Terlalu banyak permintaan').first()).toBeVisible()
-    await expect(page.getByText(/30 detik/i)).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.error429.title')).first()).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'states.error429.retryIn', { seconds: 30 }))
+    ).toBeVisible()
   })
 
   test('17. missing-cost: renders Cost unknown and dash never Rp0/NaN/Infinity', async ({
     page,
   }) => {
     await gotoWithLocale(page, '/admin/review?fixture=missing-cost', 'id')
-    await page.getByRole('tab', { name: 'Publikasi' }).click()
-    await expect(page.getByTestId('admin-provider-cost')).toHaveText('Biaya belum tercatat')
-    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText('—')
+    await page.getByRole('tab', { name: copy('id', 'admin.tabPublication') }).click()
+    await expect(page.getByTestId('admin-provider-cost')).toHaveText(
+      copy('id', 'admin.costUnknown')
+    )
+    await expect(page.getByTestId('admin-cost-per-offer')).toHaveText(
+      copy('id', 'admin.costPerOfferUnavailable')
+    )
     const panelText = await page
       .locator('section[aria-labelledby="admin-publication-summary-heading"]')
       .innerText()
@@ -244,7 +307,11 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=1&bbox=${bbox}`,
       'id'
     )
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/2' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 2 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
       'Minyak Goreng Pouch'
     )
@@ -254,7 +321,11 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=2&bbox=${bbox}`,
       'id'
     )
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 2/2' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 2, pages: 2 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-tile-highlight')).toHaveCount(0)
     await expect(page.getByTestId('brochure-selected-product-panel')).toHaveCount(0)
   })

@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, fixtureCategoryCounts, getCatalogFixture } from '../src/fixtures'
+import { getCatalogCopy } from '../src/features/catalog/catalog-copy'
 import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
+import { copy } from './i18n'
 
 // OFFER_TILE_ONLY: no packshot, one brochure tile (catalog-fixture-data.ts).
 const PRODUCT_TILE_ONLY_ID = '01930000-0000-7000-8000-000000002013'
@@ -101,15 +103,15 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(main.getByRole('link', { name: /RumaQ/i })).toHaveCount(0)
     await expect(main.locator('header img[src*="logo"]')).toHaveCount(0)
 
-    const backButton = main.getByRole('button', { name: 'Beranda' })
+    const backButton = main.getByRole('button', { name: copy('id', 'nav.tabs.home') })
     await expect(backButton).toBeVisible()
-    await expect(main.getByRole('link', { name: 'Promo' })).toHaveCount(0)
+    await expect(main.getByRole('link', { name: copy('id', 'nav.promos') })).toHaveCount(0)
 
     // The detail belongs to Home: Beranda is selected and the Promo tab still
     // points at the Promo list, not the open detail (#1243).
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    const homeLink = nav.getByRole('link', { name: 'Beranda' })
-    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    const homeLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.home') })
+    const promoLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') })
     await expect(homeLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
@@ -142,15 +144,15 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await target.locator('a').first().click()
     await expect(page).toHaveURL(/\/products\/[0-9a-f-]+/)
     const main = page.locator('main')
-    const backButton = main.getByRole('button', { name: 'Promo' })
+    const backButton = main.getByRole('button', { name: copy('id', 'nav.tabs.promos') })
     await expect(backButton).toBeVisible()
-    await expect(main.getByRole('link', { name: 'Promo' })).toHaveCount(0)
+    await expect(main.getByRole('link', { name: copy('id', 'nav.promos') })).toHaveCount(0)
 
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    const promoLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') })
     await expect(promoLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', /^\/promos/)
-    await expect(nav.getByRole('link', { name: 'Beranda' })).not.toHaveAttribute(
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.home') })).not.toHaveAttribute(
       'aria-current',
       'page'
     )
@@ -177,15 +179,15 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const main = page.locator('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    const homeLink = nav.getByRole('link', { name: 'Beranda' })
-    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    const homeLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.home') })
+    const promoLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') })
     await expect(homeLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
     // Back returns to Home and leaves Promo pointing at its list.
-    await main.getByRole('button', { name: 'Beranda' }).click()
+    await main.getByRole('button', { name: copy('id', 'nav.tabs.home') }).click()
     await expect(page).toHaveURL(/fixture=partial-total/)
     expect(new URL(page.url()).pathname).toBe('/')
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
@@ -195,7 +197,9 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     // Tapping Promo opens the Promo list, not the product detail.
     await promoLink.click()
     await expect(page).toHaveURL(/\/promos(?:\?|$)/)
-    await expect(page.getByRole('button', { name: 'Kategori' })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: getCatalogCopy('id').promosCategoryLabel })
+    ).toBeVisible()
     await expect(tiles.first()).toBeVisible()
     await expect(promoLink).toHaveAttribute('aria-current', 'page')
 
@@ -208,7 +212,9 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(promoLink).toHaveAttribute('href', /^\/promos/)
     await promoLink.click()
     await expect(page).toHaveURL(/\/promos(?:\?|$)/)
-    await expect(page.getByRole('button', { name: 'Kategori' })).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: getCatalogCopy('id').promosCategoryLabel })
+    ).toBeVisible()
   })
 
   test('keeps Brosur selected on a product opened from a campaign and returns to campaign state (#1243)', async ({
@@ -234,14 +240,14 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const main = page.locator('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    const brosurLink = nav.getByRole('link', { name: 'Brosur' })
-    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    const brosurLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.flyers') })
+    const promoLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') })
     await expect(brosurLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
-    const backButton = main.getByRole('button', { name: 'Brosur' })
+    const backButton = main.getByRole('button', { name: copy('id', 'nav.tabs.flyers') })
     await expect(backButton).toBeVisible()
     await backButton.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
@@ -249,7 +255,9 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     expect(restored.searchParams.get('view')).toBe('items')
     expect(restored.searchParams.get('page')).toBe('1')
     expect(restored.searchParams.get('fixture')).toBe('partial-total')
-    await expect(page.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
+    await expect(
+      page.getByRole('tab', { name: copy('id', 'campaigns.tabProducts') })
+    ).toHaveAttribute('aria-selected', 'true')
     await expect(brosurLink).toHaveAttribute('aria-current', 'page')
     await expect(brosurLink).toHaveAttribute('href', '/campaigns?fixture=partial-total')
     await expect
@@ -266,11 +274,15 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
+      .getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 1 }) })
     await expect(brochureLink).toBeVisible()
     await brochureLink.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
-    await expect(page.getByRole('heading', { name: 'Brosur asli halaman 1/2' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 2 }),
+      })
+    ).toBeVisible()
     const campaignUrl = new URL(page.url())
     expect(campaignUrl.searchParams.get('fixture')).toBe('paged')
     expect(campaignUrl.searchParams.get('lang')).toBe('id')
@@ -278,7 +290,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     expect(campaignUrl.searchParams.get('page')).toBe('1')
     expect(campaignUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
 
-    const backButton = page.locator('main').getByRole('button', { name: 'Kembali' })
+    const backButton = page.locator('main').getByRole('button', { name: copy('id', 'common.back') })
     await expect(backButton).toBeVisible()
     await backButton.click()
     await expect(page).toHaveURL(new RegExp(`/products/${PAGED_PRODUCT_ID}`))
@@ -288,10 +300,14 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     // A direct campaign load has no in-app history: it links back to /campaigns
     // while keeping the fixture preview param.
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, 'id')
-    const fallback = page.locator('main').getByRole('link', { name: 'Kembali ke daftar brosur' })
+    const fallback = page
+      .locator('main')
+      .getByRole('link', { name: getCatalogCopy('id').backToCampaigns })
     await expect(fallback).toBeVisible()
     await expect(fallback).toHaveAttribute('href', '/campaigns?fixture=paged')
-    await expect(page.locator('main').getByRole('button', { name: 'Kembali' })).toHaveCount(0)
+    await expect(
+      page.locator('main').getByRole('button', { name: copy('id', 'common.back') })
+    ).toHaveCount(0)
   })
 
   test('keeps Belanja selected on a product opened from Watchlist and returns to Watchlist (#1243)', async ({
@@ -331,16 +347,16 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const main = page.locator('main')
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
-    const nav = page.getByRole('navigation', { name: 'Navigasi bawah' })
-    const belanjaLink = nav.getByRole('link', { name: 'Belanja' })
-    const promoLink = nav.getByRole('link', { name: 'Promo' })
+    const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
+    const belanjaLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.shop') })
+    const promoLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') })
     await expect(belanjaLink).toHaveAttribute('aria-current', 'page')
     await expect(belanjaLink).toHaveAttribute('href', '/watchlist')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', '/promos')
 
     const backButton = main.locator('button:has(svg.lucide-arrow-left)')
-    await expect(backButton).toHaveText('Belanja')
+    await expect(backButton).toHaveText(copy('id', 'nav.tabs.shop'))
     await backButton.click()
     await expect(page).toHaveURL(/\/watchlist$/)
     await expect(belanjaLink).toHaveAttribute('aria-current', 'page')
@@ -356,26 +372,31 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(tile).toBeVisible()
     await tile.locator('a').first().click()
     const main = page.locator('main')
-    await expect(main.getByRole('button', { name: 'Beranda' })).toBeVisible()
+    await expect(main.getByRole('button', { name: copy('id', 'nav.tabs.home') })).toBeVisible()
     const productPath = new URL(page.url()).pathname
 
     // A reload keeps the browser history entry (canGoBack), but the in-memory
     // origin is gone, so the control falls back to a generic history back.
     await page.reload({ waitUntil: 'domcontentloaded' })
     await settleAfterReload(page)
-    await expect(main.getByRole('button', { name: 'Kembali' })).toBeVisible()
-    await expect(main.getByRole('button', { name: 'Beranda' })).toHaveCount(0)
-    await main.getByRole('button', { name: 'Kembali' }).click()
+    await expect(main.getByRole('button', { name: copy('id', 'common.back') })).toBeVisible()
+    await expect(main.getByRole('button', { name: copy('id', 'nav.tabs.home') })).toHaveCount(0)
+    await main.getByRole('button', { name: copy('id', 'common.back') }).click()
     await expect(page).toHaveURL(/fixture=partial-total/)
     expect(new URL(page.url()).pathname).toBe('/')
     await expect(page.getByTestId('home-hero-count')).toBeVisible()
 
     // A direct load (fresh document, no earlier in-app entry) links to Promo.
     await gotoWithLocale(page, `${productPath}?fixture=partial-total`, 'id')
-    const promoLink = main.getByRole('link', { name: 'Promo' })
+    const promoLink = main.getByRole('link', { name: copy('id', 'nav.promos') })
     await expect(promoLink).toBeVisible()
     await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
-    await expect(main.getByRole('button', { name: /^(Kembali|Beranda)$/ })).toHaveCount(0)
+    await expect(
+      main.getByRole('button', { name: copy('id', 'common.back'), exact: true })
+    ).toHaveCount(0)
+    await expect(
+      main.getByRole('button', { name: copy('id', 'nav.tabs.home'), exact: true })
+    ).toHaveCount(0)
   })
 
   test('shows the brochure tile as hero and full-width proof when there is no packshot', async ({
@@ -395,11 +416,11 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     expect(decodeURIComponent(heroSrc ?? '')).toContain('T1 tile')
     await expect(main.getByTestId('product-evidence-badge')).toBeVisible()
     await expect(main.getByTestId('product-illustrative-badge')).toHaveCount(0)
-    await expect(main.getByText('Gambar tidak tersedia')).toHaveCount(0)
+    await expect(main.getByText(copy('id', 'common.imageUnavailable'))).toHaveCount(0)
 
     // Bukti brosur: the same tile, full width in its 4:3 frame — the small
     // page crop is not rendered when a tile exists.
-    const proofButton = main.getByRole('button', { name: 'Bukti brosur' })
+    const proofButton = main.getByRole('button', { name: copy('id', 'product.brochureProofTitle') })
     await expect(proofButton).toBeVisible()
     const proofImg = proofButton.locator('img')
     await expect(proofImg).toHaveCount(1)
@@ -420,8 +441,10 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
 
     // One brochure link only ("Buka sumber resmi" retired); store badge uses
     // the Home "Brosur Aktif" pill style.
-    await expect(main.getByText(/Buka sumber resmi/)).toHaveCount(0)
-    await expect(main.getByRole('link', { name: /Lihat brosur/ })).toHaveCount(1)
+    await expect(main.getByText(copy('id', 'common.openOfficialSource'))).toHaveCount(0)
+    await expect(
+      main.getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 1 }) })
+    ).toHaveCount(1)
     await expect(
       page.getByTestId('product-price-section').locator('.rounded-full.border-a1-gold-line-mid')
     ).toContainText('Superindo')
