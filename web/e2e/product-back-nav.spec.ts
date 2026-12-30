@@ -274,7 +274,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
+      .getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 1 }) })
     await expect(brochureLink).toBeVisible()
     await brochureLink.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
@@ -300,7 +300,9 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     // A direct campaign load has no in-app history: it links back to /campaigns
     // while keeping the fixture preview param.
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, 'id')
-    const fallback = page.locator('main').getByRole('link', { name: 'Kembali ke daftar brosur' })
+    const fallback = page
+      .locator('main')
+      .getByRole('link', { name: getCatalogCopy('id').backToCampaigns })
     await expect(fallback).toBeVisible()
     await expect(fallback).toHaveAttribute('href', '/campaigns?fixture=paged')
     await expect(
@@ -389,7 +391,12 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     const promoLink = main.getByRole('link', { name: copy('id', 'nav.promos') })
     await expect(promoLink).toBeVisible()
     await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
-    await expect(main.getByRole('button', { name: /^(Kembali|Beranda)$/ })).toHaveCount(0)
+    await expect(
+      main.getByRole('button', { name: copy('id', 'common.back'), exact: true })
+    ).toHaveCount(0)
+    await expect(
+      main.getByRole('button', { name: copy('id', 'nav.tabs.home'), exact: true })
+    ).toHaveCount(0)
   })
 
   test('shows the brochure tile as hero and full-width proof when there is no packshot', async ({
@@ -434,8 +441,10 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
 
     // One brochure link only ("Buka sumber resmi" retired); store badge uses
     // the Home "Brosur Aktif" pill style.
-    await expect(main.getByText(/Buka sumber resmi/)).toHaveCount(0)
-    await expect(main.getByRole('link', { name: /Lihat brosur/ })).toHaveCount(1)
+    await expect(main.getByText(copy('id', 'common.openOfficialSource'))).toHaveCount(0)
+    await expect(
+      main.getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 1 }) })
+    ).toHaveCount(1)
     await expect(
       page.getByTestId('product-price-section').locator('.rounded-full.border-a1-gold-line-mid')
     ).toContainText('Superindo')

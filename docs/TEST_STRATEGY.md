@@ -29,7 +29,7 @@ Playwright + `@axe-core/playwright` specs live under `web/e2e/` against the buil
 
 Locale coverage: specs loop over `E2E_LOCALES` (`web/e2e/helpers.ts`) — `E2E_LOCALES=id` runs the id lane only; i18n key parity stays unit-tested (`web/src/i18n/parity.test.ts`).
 
-Copy de-pinning: PR-lane specs resolve expected UI copy from the app's own locale catalogs via `copy(locale, 'key')` (`web/e2e/i18n.ts`), so wording edits in `web/src/i18n/locales/*.json` move the DOM and the expectation together and never break e2e. Exact copy stays unit-pinned (`i18n/parity.test.ts`, `WhatsAppExport.test.ts`, `truth-formatters*.test.ts`, `share-payload.test.ts`, `page-titles.test.ts`). For the same reason, locale JSON changes are outside the per-PR e2e scope.
+Copy de-pinning: PR-lane specs resolve catalog-derived UI copy from the app's own locale catalogs via `copy(locale, 'key')` (`web/e2e/i18n.ts`), so wording edits in `web/src/i18n/locales/*.json` move the DOM and copy()-based expectations together. Residual literal copy pins remain — nightly-only specs, removed-wording guards, formatted dates, `catalog-copy.ts` values, and hardcoded export payloads (`WhatsAppExport.ts`) — so a wording edit can still break those assertions; fixture/data strings stay literal by design. Locale JSON changes are outside the per-PR e2e scope because they are skipped as a change class; that skip protects copy()-based assertions only, since a literal pin would still need the nightly lane to catch a wording break. Exact copy stays unit-pinned (`i18n/parity.test.ts`, `WhatsAppExport.test.ts`, `truth-formatters*.test.ts`, `share-payload.test.ts`, `page-titles.test.ts`).
 
 Run a lane locally with the same env vars after building `web/`. Coverage includes:
 

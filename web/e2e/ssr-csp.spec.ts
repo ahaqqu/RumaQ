@@ -6,7 +6,8 @@ import {
   SSR_CSP_PRODUCT_ID,
   SSR_CSP_STREAMING_CAMPAIGN_ID,
 } from './ssr-csp-fixtures'
-import { E2E_LOCALES } from './helpers'
+import { E2E_LOCALES, type E2ELocale } from './helpers'
+import { copy } from './i18n'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
 const SERVER_LISTENING_PATTERN = /RumaQ SSR CSP server listening at (http:\/\/127\.0\.0\.1:\d+)/
@@ -306,29 +307,32 @@ function expectNoBrowserErrors(errors: BrowserErrors, label: string): void {
   expect(errors.httpErrors, `HTTP errors on ${label}: ${errors.httpErrors.join(' | ')}`).toEqual([])
 }
 
+const homeCountHeading = (locale: E2ELocale) =>
+  new RegExp(`\\b\\d+ ${copy(locale, 'home.heroCountUnit')}\\b`)
+
 const SSR_ROUTES = [
   {
     name: '/ (id)',
     path: '/',
-    heading: /\b\d+ promo\b/,
+    heading: homeCountHeading('id'),
     minMainTextLength: 200,
   },
   {
     name: '/?date=… (id)',
     path: '/?date=2026-12-26',
-    heading: /\b\d+ promo\b/,
+    heading: homeCountHeading('id'),
     minMainTextLength: 200,
   },
   {
     name: '/?lang=en',
     path: '/?lang=en',
-    heading: /\b\d+ promos\b/,
+    heading: homeCountHeading('en'),
     minMainTextLength: 200,
   },
   {
     name: '/campaigns',
     path: '/campaigns',
-    heading: /Kampanye & Brosur/,
+    heading: copy('id', 'campaigns.title'),
     minMainTextLength: 200,
   },
   {
@@ -342,7 +346,7 @@ const SSR_ROUTES = [
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
     minMainTextLength: 400,
-    activeTab: /Brosur/,
+    activeTab: copy('id', 'nav.tabs.flyers'),
   },
   {
     name: '/products/:id',
@@ -450,22 +454,28 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
   })
 })
 
-const UNKNOWN_ROUTE_COPY = {
-  id: {
-    title: 'Halaman Tidak Ditemukan — RumaQ',
-    heading: 'Halaman tidak ditemukan',
-    body: 'Tautan yang kamu buka tidak tersedia atau sudah tidak dipublikasikan.',
-    backHome: 'Kembali ke Beranda',
-    tabs: ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil'],
-  },
-  en: {
-    title: 'Page Not Found — RumaQ',
-    heading: 'Page not found',
-    body: 'The link you opened is unavailable or has not been published.',
-    backHome: 'Back to Home',
-    tabs: ['Home', 'Promos', 'Flyers', 'Shop', 'Profile'],
-  },
-} as const
+const NAV_TAB_KEYS = [
+  'nav.tabs.home',
+  'nav.tabs.promos',
+  'nav.tabs.flyers',
+  'nav.tabs.shop',
+  'nav.tabs.profile',
+] as const
+
+function notFoundCopy(locale: E2ELocale) {
+  return {
+    title: copy(locale, 'pageTitles.notFound'),
+    heading: copy(locale, 'common.notFoundTitle'),
+    body: copy(locale, 'common.notFoundBody'),
+    backHome: copy(locale, 'common.backHome'),
+    tabs: NAV_TAB_KEYS.map((key) => copy(locale, key)),
+  }
+}
+
+const UNKNOWN_ROUTE_COPY: Record<E2ELocale, ReturnType<typeof notFoundCopy>> = {
+  id: notFoundCopy('id'),
+  en: notFoundCopy('en'),
+}
 
 const UNKNOWN_ROUTE_CASES = [
   { path: '/zzzz', activeTab: null },
@@ -512,10 +522,19 @@ function expectRawNav(
 // campaign route on the SSR server in a fresh context (never via SPA
 // navigation from /campaigns) and assert the APG tab keyboard model works
 // after hydration at the QA widths and locales.
-const DIRECT_SSR_TAB_COPY = {
-  id: { all: 'Semua', products: 'Produk', brochure: 'Brosur' },
-  en: { all: 'All', products: 'Products', brochure: 'Brochure' },
-} as const
+const DIRECT_SSR_TAB_COPY: Record<E2ELocale, { all: string; products: string; brochure: string }> =
+  {
+    id: {
+      all: copy('id', 'campaigns.tabAll'),
+      products: copy('id', 'campaigns.tabProducts'),
+      brochure: copy('id', 'campaigns.tabBrochureNav'),
+    },
+    en: {
+      all: copy('en', 'campaigns.tabAll'),
+      products: copy('en', 'campaigns.tabProducts'),
+      brochure: copy('en', 'campaigns.tabBrochureNav'),
+    },
+  }
 
 async function pressTabKeyAndExpectDefaultPrevented(
   page: Page,
@@ -764,36 +783,27 @@ test.describe('unknown-route 404 pages (#1122)', () => {
   }
 })
 
-const DETAIL_NOT_FOUND_COPY = {
-  id: {
+function detailNotFoundCopy(locale: E2ELocale) {
+  return {
     product: {
-      title: 'Produk Tidak Ditemukan — RumaQ',
-      heading: 'Produk tidak ditemukan',
-      body: 'Produk ini tidak tersedia atau belum memiliki publikasi terverifikasi.',
-      backHome: 'Kembali ke Beranda',
+      title: copy(locale, 'pageTitles.productNotFound'),
+      heading: copy(locale, 'product.notFoundTitle'),
+      body: copy(locale, 'product.notFoundBody'),
+      backHome: copy(locale, 'common.backHome'),
     },
     campaign: {
-      title: 'Kampanye Tidak Ditemukan — RumaQ',
-      heading: 'Kampanye tidak ditemukan',
-      body: 'Kampanye ini tidak tersedia atau belum pernah dipublikasikan.',
-      backHome: 'Kembali ke Beranda',
+      title: copy(locale, 'pageTitles.campaignNotFound'),
+      heading: copy(locale, 'campaigns.notFoundTitle'),
+      body: copy(locale, 'campaigns.notFoundBody'),
+      backHome: copy(locale, 'common.backHome'),
     },
-  },
-  en: {
-    product: {
-      title: 'Product Not Found — RumaQ',
-      heading: 'Product not found',
-      body: 'This product is unavailable or has no verified publication.',
-      backHome: 'Back to Home',
-    },
-    campaign: {
-      title: 'Campaign Not Found — RumaQ',
-      heading: 'Campaign not found',
-      body: 'This campaign is unavailable or has never been published.',
-      backHome: 'Back to Home',
-    },
-  },
-} as const
+  }
+}
+
+const DETAIL_NOT_FOUND_COPY: Record<E2ELocale, ReturnType<typeof detailNotFoundCopy>> = {
+  id: detailNotFoundCopy('id'),
+  en: detailNotFoundCopy('en'),
+}
 
 const DETAIL_NOT_FOUND_CASES = [
   { kind: 'product', path: '/products/not-a-uuid' },
@@ -839,7 +849,7 @@ test.describe('malformed and missing detail IDs render localized 404s and hydrat
         expect(serverMainText, label).toContain(expected.heading)
         expect(serverMainText, label).toContain(expected.body)
         expect(serverMainText, label).toContain(expected.backHome)
-        expect(serverMainText, label).not.toMatch(/sedang mengalami gangguan|ran into an error/i)
+        expect(serverMainText, label).not.toContain(copy(locale, 'states.error5xx.title'))
         expect(serverMainText, label).not.toContain('01a2ffff-ffff-7fff-bfff-ffffffffffff')
         expect(serverMainText, label).not.toContain('11111111-1111-1111-1111-111111111111')
         expect(serverMainText, label).not.toContain('not-a-uuid')
@@ -866,13 +876,21 @@ test.describe('malformed and missing detail IDs render localized 404s and hydrat
 })
 
 const STATIC_ROUTES = [
-  { path: '/promos', heading: /Cari & Filter Promo/, title: 'Cari & Filter Promo — RumaQ' },
+  {
+    path: '/promos',
+    heading: copy('id', 'promos.title'),
+    title: copy('id', 'pageTitles.promos'),
+  },
   {
     path: '/privacy',
-    heading: /Kebijakan Privasi & Transparansi Data/,
-    title: 'Kebijakan Privasi — RumaQ',
+    heading: copy('id', 'privacy.title'),
+    title: copy('id', 'pageTitles.privacy'),
   },
-  { path: '/credits', heading: /Kredit & Atribusi/, title: 'Kredit & Atribusi — RumaQ' },
+  {
+    path: '/credits',
+    heading: copy('id', 'credits.title'),
+    title: copy('id', 'pageTitles.credits'),
+  },
 ] as const
 
 test.describe('static, CSR and API responses keep the nonce-less static CSP (#1116)', () => {
@@ -897,12 +915,12 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
       expect(atDcl.hiddenSuspenseContents, route.path).toBe(0)
       expect(atDcl.pendingTemplates, route.path).toBe(0)
       expect(atDcl.h1s, route.path).toHaveLength(1)
-      expect(atDcl.mainH1, route.path).toMatch(route.heading)
+      expect(atDcl.mainH1, route.path).toBe(route.heading)
       expect(atDcl.mainTextLength, route.path).toBeGreaterThan(100)
 
       await waitForHydration(page)
       const after = await snapshotDom(page)
-      expect(after.mainH1, route.path).toMatch(route.heading)
+      expect(after.mainH1, route.path).toBe(route.heading)
       expect(after.hiddenSuspenseContents, route.path).toBe(0)
       expect(await page.title(), route.path).toBe(route.title)
       expectNoBrowserErrors(errors, route.path)
@@ -917,14 +935,15 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
     const rawHtml = await response!.text()
     expect(executableInlineScriptNonces(rawHtml)).toEqual([])
     expect(rawHtml).not.toContain('nonce=')
-    expect(rawHtml).toContain('<title>Favorit &amp; Pantauan — RumaQ</title>')
+    const watchlistTitle = copy('id', 'pageTitles.watchlist')
+    expect(rawHtml).toContain(`<title>${watchlistTitle.replaceAll('&', '&amp;')}</title>`)
 
     await waitForHydration(page)
     const after = await snapshotDom(page)
-    expect(after.mainH1).toBe('Favorit & Pantauan')
+    expect(after.mainH1).toBe(copy('id', 'watchlist.title'))
     expect(after.h1s).toHaveLength(1)
     expect(after.hiddenSuspenseContents).toBe(0)
-    expect(await page.title()).toBe('Favorit & Pantauan — RumaQ')
+    expect(await page.title()).toBe(watchlistTitle)
     expectNoBrowserErrors(errors, '/watchlist')
   })
 
@@ -933,14 +952,15 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
       {
         path: `/products/${SSR_CSP_PRODUCT_ID}`,
         id: SSR_CSP_PRODUCT_ID,
-        title: 'Minyak Goreng Pouch — RumaQ',
+        name: 'Minyak Goreng Pouch',
       },
       {
         path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
         id: SSR_CSP_CAMPAIGN_ID,
-        title: 'Katalog Mingguan Superindo — RumaQ',
+        name: 'Katalog Mingguan Superindo',
       },
     ] as const) {
+      const title = copy(locale, 'pageTitles.withName', { name: detail.name })
       // Each detail case gets a fresh context so the previously registered PWA
       // service worker cannot answer the navigation from the CSR shell fallback
       // before the first SSR document is observed.
@@ -955,11 +975,11 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
         })
         expect(response?.status(), label).toBe(200)
         const rawHtml = await response!.text()
-        expect(rawHtml, label).toContain(`<title>${detail.title.replaceAll('&', '&amp;')}</title>`)
+        expect(rawHtml, label).toContain(`<title>${title.replaceAll('&', '&amp;')}</title>`)
         expect(rawHtml, label).not.toContain(`<title>${detail.id}`)
 
         await waitForHydration(page)
-        expect(await page.title(), label).toBe(detail.title)
+        expect(await page.title(), label).toBe(title)
         expect(await page.title(), label).not.toContain(detail.id)
         expectNoBrowserErrors(errors, label)
       })

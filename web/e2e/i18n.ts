@@ -42,11 +42,14 @@ function resolveKey(catalog: unknown, key: string): unknown {
  * Resolves a UI copy string from the app's own locale catalogs at test
  * runtime (owner decision 2026-12-30: e2e pins behavior, units pin copy).
  *
- * Specs assert the i18n KEY a surface renders instead of a hardcoded literal,
- * so wording edits in `src/i18n/locales/*.json` move the DOM and the
- * expectation together and cannot break the suite. A missing key or var
- * throws here — loud, never a false pass. Key parity between locales stays
- * unit-tested (`src/i18n/parity.test.ts`).
+ * Specs using `copy()` assert the i18n KEY a surface renders instead of a
+ * hardcoded literal, so wording edits in `src/i18n/locales/*.json` move the
+ * DOM and the expectation together for those assertions. Residual literal
+ * copy pins elsewhere (nightly-only specs, removed-wording guards, formatted
+ * dates, `catalog-copy.ts` values, export payloads) can still break on
+ * wording edits; fixture/data strings stay literal by design. A missing key
+ * or var throws here — loud, never a false pass. Key parity between locales
+ * stays unit-tested (`src/i18n/parity.test.ts`).
  *
  * Plural keys are not resolved: pass the exact `key_one` / `key_other` leaf
  * the locale renders (`id` has only `_other`).

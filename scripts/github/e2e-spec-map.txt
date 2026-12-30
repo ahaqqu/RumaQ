@@ -17,13 +17,17 @@
 #
 # Skipped change classes (never select a spec):
 #   - web/src unit tests (*.test.ts, *.test.tsx)
-#   - web/src/i18n/locales/*.json — PR-lane e2e assertions resolve copy from
-#     these files at runtime (web/e2e/i18n.ts) and key parity is unit-tested
-#     (i18n/parity.test.ts), so wording edits cannot drift from assertions.
-#     Nightly-only specs still pin copy; a wording edit may redden the nightly.
+#   - web/src/i18n/locales/*.json — PR-lane e2e assertions resolve catalog-
+#     derived UI copy from these files at runtime (web/e2e/i18n.ts) and key
+#     parity is unit-tested (i18n/parity.test.ts), so wording edits move
+#     copy()-based expectations together. Residual literal copy pins still
+#     break on a wording edit (nightly-only specs, removed-wording guards,
+#     formatted dates, catalog-copy.ts values, WhatsAppExport payloads);
+#     fixture/data strings stay literal by design. The locale-JSON skip
+#     protects copy()-based assertions only.
 #   - web/e2e/*.spec.ts files that are NOT rows here (nightly-only specs:
-#     a11y-wcag, responsive-matrix, keyboard-focus, c1-screenshots, a1-*,
-#     shopping-custom-unit)
+#     a11y-wcag, responsive-matrix, keyboard-focus, c1-screenshots,
+#     a1-campaigns, a1-home, a1-personal, a1-promos, shopping-custom-unit)
 #   - paths outside web/ that the web-qa gate's skippable-paths table
 #     (scripts/github/skippable-paths.txt, target unit/web) says cannot reach
 #     web-qa: docs, Markdown, skills, the rest of server/, android

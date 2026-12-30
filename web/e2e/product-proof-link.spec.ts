@@ -119,7 +119,7 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /Lihat brosur \(Halaman 5\)/i })
+      .getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 5 }) })
     await expect(brochureLink).toBeVisible()
     const href = new URL((await brochureLink.getAttribute('href')) ?? '', 'http://localhost')
     expect(href.pathname).toBe(`/campaigns/${campaignId}`)
@@ -160,14 +160,18 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /View brochure \(Page 5\)/i })
+      .getByRole('link', { name: copy('en', 'product.viewBrochureEvidence', { page: 5 }) })
     await expect(brochureLink).toBeVisible()
     const href = new URL((await brochureLink.getAttribute('href')) ?? '', 'http://localhost')
     expect(href.searchParams.get('page')).toBe('5')
     expect(href.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
 
     await brochureLink.click()
-    await expect(page.getByRole('heading', { name: 'Original brochure page 5/17' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', {
+        name: copy('en', 'campaigns.brochureHeading', { page: 5, pages: 17 }),
+      })
+    ).toBeVisible()
     await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
       'Minyak Goreng Pouch'
     )
@@ -184,7 +188,7 @@ test.describe('Product proof link uses the evidence page (#1119)', () => {
 
     const brochureLink = page
       .locator('main')
-      .getByRole('link', { name: /Lihat brosur \(Halaman 1\)/i })
+      .getByRole('link', { name: copy('id', 'product.viewBrochureEvidence', { page: 1 }) })
     await expect(brochureLink).toBeVisible()
     const href = new URL((await brochureLink.getAttribute('href')) ?? '', 'http://localhost')
     expect(href.searchParams.get('page')).toBe('1')

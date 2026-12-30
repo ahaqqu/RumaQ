@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { formatCategorySlugLabel } from '../src/features/catalog/catalog-copy'
 import { gotoWithLocale, seedSignedInHint } from './helpers'
 import { copy } from './i18n'
 
@@ -416,7 +417,7 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
 
     await gotoWithLocale(page, '/admin/review', 'id')
 
-    const extractionTab = page.getByRole('tab', { name: /Ekstraksi/i })
+    const extractionTab = page.getByRole('tab', { name: copy('id', 'admin.tabExtraction') })
     await expect(extractionTab).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('live-admin-bbox-crop')).toBeVisible()
 
@@ -426,7 +427,7 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     await expect(
       page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
     ).toHaveCount(0)
-    await expect(page.getByRole('link', { name: /Kembali ke Beranda/i })).toBeVisible()
+    await expect(page.getByRole('link', { name: copy('id', 'common.backHome') })).toBeVisible()
 
     // Axe WCAG 2.2 AA check on live /admin/review (Extraction)
     const extAxe = await new AxeBuilder({ page })
@@ -443,21 +444,28 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
         extractionPostFired = true
       }
     })
-    const reextractModeBtn = page.getByRole('button', { name: /Minta ekstraksi ulang/i })
+    const reextractModeBtn = page.getByRole('button', { name: copy('id', 'admin.actionReextract') })
     await reextractModeBtn.click()
     await expect(reextractModeBtn).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('submit-request-reextract')).toBeVisible()
     expect(extractionPostFired).toBe(false)
-    await page.getByRole('button', { name: /Terima & simpan ubin/i }).click()
+    await page.getByRole('button', { name: copy('id', 'admin.actionAcceptTile') }).click()
     await expect(page.getByTestId('submit-accept-tile')).toBeVisible()
 
     // Keyboard ArrowRight switches from Extraction -> Identity
     await extractionTab.focus()
     await page.keyboard.press('ArrowRight')
-    const identityTab = page.getByRole('tab', { name: /Identitas/i })
+    const identityTab = page.getByRole('tab', { name: copy('id', 'admin.tabIdentity') })
     await expect(identityTab).toBeFocused()
     await expect(identityTab).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('button', { name: /Gunakan saran: Minyak Goreng/i })).toBeVisible()
+    await expect(
+      page.getByRole('button', {
+        name: copy('id', 'admin.acceptSuggestedCategoryChip', {
+          slug: formatCategorySlugLabel('minyak-goreng', 'id'),
+          pct: 92,
+        }),
+      })
+    ).toBeVisible()
 
     // App-matched candidate photo card dimensions (>= 180 x 135), illustrative overlay, fit toggle & lightbox
     const cand1 = page.getByTestId(`image-candidate-${IMG_CAND_1}`)
@@ -472,20 +480,23 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     await expect(cand2.getByTestId('illustrative-photo-badge')).toBeVisible()
 
     // Toggle preview fit between App card view (4:3) and Full photo (uncropped)
-    await page.getByRole('button', { name: /Foto penuh \(utuh\)/i }).click()
+    await page.getByRole('button', { name: copy('id', 'admin.imagePreviewFullPhoto') }).click()
     await expect(cand1Img).toHaveCSS('object-fit', 'contain')
-    await page.getByRole('button', { name: /Tampilan kartu app \(4:3\)/i }).click()
+    await page.getByRole('button', { name: copy('id', 'admin.imagePreviewAppCard') }).click()
     await expect(cand1Img).toHaveCSS('object-fit', 'cover')
 
     // Click to enlarge opens ModalDialog lightbox and passes axe
-    await page.getByRole('button', { name: /Perbesar foto dari open_food_facts/i }).click()
+    await page
+      .getByRole('button', {
+        name: copy('id', 'admin.inspectPhotoAction', { source: 'open_food_facts' }),
+      })
+      .click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('400 × 400')
-    await expect(dialog.getByRole('link', { name: /Buka sumber resmi/i })).toHaveAttribute(
-      'href',
-      'https://world.openfoodfacts.org/product/1'
-    )
+    await expect(
+      dialog.getByRole('link', { name: copy('id', 'common.openOfficialSource') })
+    ).toHaveAttribute('href', 'https://world.openfoodfacts.org/product/1')
     const lightboxAxe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
       .analyze()
@@ -514,8 +525,10 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
     ).toEqual([])
 
     // Switch to Publication tab and verify Unknown cost (never $0.00)
-    await page.getByRole('tab', { name: /Publikasi/i }).click()
-    await expect(page.getByTestId('live-admin-provider-cost')).toContainText(/Unknown/i)
+    await page.getByRole('tab', { name: copy('id', 'admin.tabPublication') }).click()
+    await expect(page.getByTestId('live-admin-provider-cost')).toContainText(
+      copy('id', 'admin.costUnknownUsd')
+    )
     await expect(page.getByTestId('live-admin-provider-cost')).not.toContainText(/\$0\.00/)
   })
 
@@ -1048,7 +1061,9 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
       copy('id', 'admin.suggestedSplitTitle', { count: 2 })
     )
     await expect(page.getByTestId('identity-category-multimodal-badge')).toBeVisible()
-    await expect(page.getByLabel(/Nama produk kanonik/i)).toHaveValue('Pants Boy & Girl')
+    await expect(page.getByLabel(copy('id', 'admin.identityNameLabel'))).toHaveValue(
+      'Pants Boy & Girl'
+    )
 
     // Axe WCAG 2.2 AA check on Perlu Perhatian workbench with split suggestion card
     const workbenchAxe = await new AxeBuilder({ page })
@@ -1105,7 +1120,7 @@ test.describe('Live /admin/review a11y, keyboard navigation & workbench smoke', 
 
     await page.goto(`/admin/review?revisionId=${REV_ID}`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByText('403')).toBeVisible()
-    await expect(page.getByText(/Akses terbatas untuk admin/i)).toBeVisible()
+    await expect(page.getByText(copy('id', 'admin.accessDeniedTitle'))).toBeVisible()
     await expect(page.getByTestId('admin-revision-filter')).toHaveCount(0)
   })
 

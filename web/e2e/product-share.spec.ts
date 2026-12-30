@@ -275,7 +275,10 @@ test.describe('Share via native Web Share API (#1139)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`, 'en')
 
-    const button = page.getByRole('button', { name: 'Share campaign', exact: true })
+    const button = page.getByRole('button', {
+      name: copy('en', 'share.buttonCampaign'),
+      exact: true,
+    })
     await expect(button).toBeVisible()
     await button.click()
 

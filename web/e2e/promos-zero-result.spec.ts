@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { FIXTURE_STORE_JKT_ID } from '../src/fixtures/catalog-fixtures'
+import { formatWibDate, formatWibDateRange } from '../src/lib/truth-formatters'
 import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
 import { copy } from './i18n'
 
@@ -23,27 +24,59 @@ const COPY: Record<
   {
     queryOnly: string
     filtersOnly: string
-    dateOnly: RegExp
+    dateOnly: string
     queryFilters: string
-    queryDate: RegExp
+    queryDate: string
   }
 > = {
   id: {
-    queryOnly: 'Tidak ada promo untuk “zzzzqqq”. Cek ejaannya atau coba kata kunci lain.',
-    filtersOnly: 'Tidak ada promo cocok dengan filter yang dipilih.',
-    dateOnly:
-      /Tidak ada promo yang berlaku pada .* 20 Des 2026\. Promo berlaku 21 Nov – 16 Des 2026\./,
-    queryFilters: 'Tidak ada promo cocok untuk “zzz” dengan filter yang dipilih.',
-    queryDate: /Tidak ada promo untuk “zzz” yang berlaku pada .* 1 Des 2026\./,
+    queryOnly: copy('id', 'states.noFilterResult.bodyQueryOnly', { query: 'zzzzqqq' }),
+    filtersOnly: copy('id', 'states.noFilterResult.bodyNoQuery'),
+    dateOnly: copy('id', 'states.noFilterResult.bodyDateOnly', {
+      when: formatWibDate('2026-12-20', 'id'),
+      window: formatWibDateRange('2026-11-21', '2026-12-16', 'id'),
+    }),
+    queryFilters: copy('id', 'states.noFilterResult.bodyWithQuery', { query: 'zzz' }),
+    queryDate: copy('id', 'states.noFilterResult.bodyQueryAndDate', {
+      query: 'zzz',
+      when: formatWibDate('2026-12-01', 'id'),
+    }),
   },
   en: {
-    queryOnly: 'No promos for “zzzzqqq”. Check the spelling or try another keyword.',
-    filtersOnly: 'No promos match the selected filters.',
-    dateOnly: /No promos run on .* 20 Dec 2026\. Promos run 21 Nov – 16 Dec 2026\./,
-    queryFilters: 'No promos match “zzz” with the selected filters.',
-    queryDate: /No promos for “zzz” running on .* 1 Dec 2026\./,
+    queryOnly: copy('en', 'states.noFilterResult.bodyQueryOnly', { query: 'zzzzqqq' }),
+    filtersOnly: copy('en', 'states.noFilterResult.bodyNoQuery'),
+    dateOnly: copy('en', 'states.noFilterResult.bodyDateOnly', {
+      when: formatWibDate('2026-12-20', 'en'),
+      window: formatWibDateRange('2026-11-21', '2026-12-16', 'en'),
+    }),
+    queryFilters: copy('en', 'states.noFilterResult.bodyWithQuery', { query: 'zzz' }),
+    queryDate: copy('en', 'states.noFilterResult.bodyQueryAndDate', {
+      query: 'zzz',
+      when: formatWibDate('2026-12-01', 'en'),
+    }),
   },
 }
+
+const resultCountBase = (locale: E2ELocale, shown: number, total: number) =>
+  copy(
+    locale,
+    locale === 'en' && total === 1
+      ? 'promos.resultCount.base_one'
+      : 'promos.resultCount.base_other',
+    { shown, total }
+  )
+
+const suggestionLabel = (locale: E2ELocale, label: string, count: number) =>
+  copy(locale, 'promos.suggestions.itemAriaLabel', {
+    label,
+    countText: copy(
+      locale,
+      locale === 'en' && count === 1
+        ? 'promos.suggestions.count_one'
+        : 'promos.suggestions.count_other',
+      { count }
+    ),
+  })
 
 const FIXTURE_STATES = [
   { name: 'query-only', path: '/promos?fixture=one&q=zzzzqqq', copyKey: 'queryOnly' },
@@ -206,24 +239,23 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
         await expect(categoryGroup.getByRole('button')).toHaveCount(3)
         await expect(
           keywordGroup.getByRole('button', {
-            name: copy(locale, 'promos.suggestions.itemAriaLabel', {
-              label: 'Tisu',
-              countText: copy(locale, 'promos.suggestions.count_other', { count: 7 }),
-            }),
+            name: suggestionLabel(locale, 'Tisu', 7),
           })
         ).toBeVisible()
         await expect(
           keywordGroup.getByRole('button', {
-            name: locale === 'id' ? 'Keripik, 1 promo' : 'Keripik, 1 promo',
+            name: suggestionLabel(locale, 'Keripik', 1),
           })
         ).toBeVisible()
         await expect(
           categoryGroup.getByRole('button', {
-            name: locale === 'id' ? 'Camilan, 9 promo' : 'Snacks, 9 promos',
+            name: suggestionLabel(locale, copy(locale, 'promos.categories.camilan'), 9),
           })
         ).toBeVisible()
         await expect(
-          categoryGroup.getByRole('button', { name: /Sembako|Pantry Staples/ })
+          categoryGroup.getByRole('button', {
+            name: new RegExp(`^${copy(locale, 'promos.categories.sembako')},`),
+          })
         ).toHaveCount(0)
         const undersized = await page
           .locator('section[role="status"] button')
@@ -255,18 +287,14 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
 
         // Count line: default, query clause and date clause.
         await gotoWithLocale(page, '/promos?fixture=partial-total', locale)
-        await expect(
-          page.getByText(locale === 'id' ? 'Menampilkan 4 dari 4 promo' : 'Showing 4 of 4 promos')
-        ).toBeVisible()
+        await expect(page.getByText(resultCountBase(locale, 4, 4))).toBeVisible()
         await expectNoOverflowAndCompactPanel(page, `default [${locale} ${viewport.label}]`, false)
         await capture(page, viewport.label, locale, 'promos-default')
 
         await gotoWithLocale(page, '/promos?fixture=partial-total&q=indomie', locale)
         await expect(
           page.getByText(
-            locale === 'id'
-              ? 'Menampilkan 1 dari 1 promo untuk “indomie”'
-              : 'Showing 1 of 1 promo for “indomie”'
+            `${resultCountBase(locale, 1, 1)} ${copy(locale, 'promos.resultCount.queryClause', { query: 'indomie' })}`
           )
         ).toBeVisible()
         await capture(page, viewport.label, locale, 'count-query')
@@ -274,9 +302,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
         await gotoWithLocale(page, '/promos?fixture=partial-total&date=2026-12-01', locale)
         await expect(
           page.getByText(
-            locale === 'id'
-              ? /^Menampilkan 4 dari 4 promo pada .* 1 Des 2026\.?$/
-              : /^Showing 4 of 4 promos on .* 1 Dec 2026\.?$/
+            `${resultCountBase(locale, 4, 4)} ${copy(locale, 'promos.resultCount.dateClause', { date: formatWibDate('2026-12-01', locale) })}`
           )
         ).toBeVisible()
         await capture(page, viewport.label, locale, 'count-date')
@@ -299,10 +325,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     })
     await keywordGroup
       .getByRole('button', {
-        name: copy('id', 'promos.suggestions.itemAriaLabel', {
-          label: 'Tisu',
-          countText: copy('id', 'promos.suggestions.count_other', { count: 7 }),
-        }),
+        name: suggestionLabel('id', 'Tisu', 7),
       })
       .click()
     await expect(page).toHaveURL(/[?&]q=tisue(&|$)/)
@@ -320,10 +343,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     })
     await categoryGroup
       .getByRole('button', {
-        name: copy('id', 'promos.suggestions.itemAriaLabel', {
-          label: 'Camilan',
-          countText: copy('id', 'promos.suggestions.count_other', { count: 9 }),
-        }),
+        name: suggestionLabel('id', copy('id', 'promos.categories.camilan'), 9),
       })
       .click()
     await expect(page).toHaveURL(/[?&]category=camilan(&|$)/)

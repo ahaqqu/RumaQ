@@ -8,14 +8,14 @@ type SsrLocale = 'id' | 'en'
 const PRERENDER_ROUTES = [
   {
     path: '/promos',
-    heading: { id: /Cari & Filter Promo/, en: /Search & Filter Promos/ },
+    headingKey: 'promos.title',
     // A1 wave 2 (#1162): the prerendered Promo explorer renders inside the
     // same dark A1 stage/canvas as Home, and hydration keeps it.
     darkShell: true,
   },
   {
     path: '/privacy',
-    heading: { id: /Kebijakan Privasi/, en: /Privacy & Data Transparency/ },
+    headingKey: 'privacy.title',
     // A1 wave 4 (#1164): public utilities join the dark A1 stage/canvas.
     darkShell: true,
   },
@@ -111,7 +111,7 @@ test.describe('SSR hydration (#1034)', () => {
         expect(dom.rootPreloadCount).toBe(0)
         expect(dom.bodyPreloadCount).toBe(0)
         expect(dom.rootChildCount).toBeGreaterThan(0)
-        expect(dom.heading).toMatch(route.heading[locale])
+        expect(dom.heading).toBe(copy(locale, route.headingKey))
         expect(dom.darkShell).toBe(route.darkShell)
         await expect(page.locator('main#main-content')).toBeVisible()
 
@@ -161,20 +161,21 @@ test.describe('SSR hydration (#1034)', () => {
       const removeChipCount = await page
         .locator('.a1-slab button[aria-label]')
         .evaluateAll(
-          (buttons) =>
-            buttons.filter((button) =>
-              /Hapus filter|Remove filter/.test(button.getAttribute('aria-label') ?? '')
-            ).length
+          (buttons, expectedLabel) =>
+            buttons.filter((button) => button.getAttribute('aria-label') === expectedLabel).length,
+          copy(locale, 'promos.chips.remove', { name: 'zzzzqqq' })
         )
       // Category is shown by the dropdown, so only the q filter owns a
       // removable chip (owner refinement 2026-12-27).
       expect(removeChipCount).toBe(1)
       const categoryLabel = getCatalogCopy(locale).promosCategoryLabel
       const categoryTrigger = page.getByRole('button', { name: categoryLabel })
-      await expect(categoryTrigger).toContainText(locale === 'id' ? 'Lainnya' : 'Others')
+      await expect(categoryTrigger).toContainText(copy(locale, 'promos.categories.lainnya'))
       await expect(
         page.getByRole('button', {
-          name: locale === 'id' ? 'Hapus filter Lainnya' : 'Remove filter Others',
+          name: copy(locale, 'promos.chips.remove', {
+            name: copy(locale, 'promos.categories.lainnya'),
+          }),
         })
       ).toHaveCount(0)
       expect(monitor.pageErrors).toEqual([])

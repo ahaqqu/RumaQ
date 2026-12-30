@@ -512,7 +512,7 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     await page.getByRole('button', { name: copy('id', 'pantry.addCta') }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    await dialog.getByLabel(/Nama barang/i).fill('Kopi Bubuk')
+    await dialog.getByLabel(copy('id', 'pantry.modal.nameLabel')).fill('Kopi Bubuk')
     await dialog.getByRole('button', { name: copy('id', 'pantry.modal.saveCreate') }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Kopi Bubuk' })).toBeVisible()
@@ -522,7 +522,9 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
       .getByTestId('pantry-item-p-created')
       .getByRole('button', { name: copy('id', 'pantry.card.markConsumed') })
       .click()
-    await expect(page.getByRole('status')).toHaveText(/Kopi Bubuk ditandai habis/i)
+    await expect(page.getByRole('status')).toHaveText(
+      copy('id', 'pantry.announce.consumed', { name: 'Kopi Bubuk' })
+    )
 
     // Delete item via modal
     await page
@@ -537,7 +539,9 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
       .getByRole('dialog')
       .getByRole('button', { name: copy('id', 'pantry.deleteModal.confirm') })
       .click()
-    await expect(page.getByRole('status')).toHaveText(/Kopi Bubuk dihapus dari Stok Dapur/i)
+    await expect(page.getByRole('status')).toHaveText(
+      copy('id', 'pantry.announce.deleted', { name: 'Kopi Bubuk' })
+    )
 
     // Audit SW Cache Storage BEFORE sign-out: zero /account/* or /household/*
     const auditCaches = async () =>

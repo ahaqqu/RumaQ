@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
+import {
+  CAMPAIGN_CURRENT_ID,
+  E2E_LOCALES,
+  GUEST_STORE_KEY,
+  gotoWithLocale,
+  type E2ELocale,
+} from './helpers'
 import { copy } from './i18n'
 
 const CARD_MODE_KEY = 'rumaq:card-mode'
@@ -26,72 +32,73 @@ async function seedCardMode(page: Page, mode: 'image' | 'compact'): Promise<void
  * Measures the visible OfferTile list: row heights, grid tracks, touch targets, the
  * 12px type floor, add-pill geometry, and how many rows fit above the fixed tab bar.
  */
-async function measureOfferRows(page: Page) {
-  return page.evaluate(() => {
-    const nav = document.querySelector(
-      'nav[aria-label="Navigasi bawah"], nav[aria-label="Bottom navigation"]'
-    )
-    const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight
-    const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="offer-tile"]'))
-    const grid = tiles[0]?.parentElement ?? null
-    const gridStyle = grid ? window.getComputedStyle(grid) : null
-    const rowGap = gridStyle ? parseFloat(gridStyle.rowGap) || 0 : 0
-    const gridTop = grid ? grid.getBoundingClientRect().top : 0
+async function measureOfferRows(page: Page, locale: E2ELocale) {
+  return page.evaluate(
+    (navLabel) => {
+      const nav = document.querySelector(`nav[aria-label="${navLabel}"]`)
+      const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight
+      const tiles = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="offer-tile"]'))
+      const grid = tiles[0]?.parentElement ?? null
+      const gridStyle = grid ? window.getComputedStyle(grid) : null
+      const rowGap = gridStyle ? parseFloat(gridStyle.rowGap) || 0 : 0
+      const gridTop = grid ? grid.getBoundingClientRect().top : 0
 
-    const rows = tiles.map((tile) => {
-      const rect = tile.getBoundingClientRect()
-      const button = tile.querySelector('button')
-      const buttonRect = button ? button.getBoundingClientRect() : null
-      const fontSizes: number[] = []
-      for (const el of Array.from(tile.querySelectorAll('*'))) {
-        const hasText = Array.from(el.childNodes).some(
-          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0
-        )
-        if (hasText) {
-          fontSizes.push(parseFloat(window.getComputedStyle(el).fontSize))
+      const rows = tiles.map((tile) => {
+        const rect = tile.getBoundingClientRect()
+        const button = tile.querySelector('button')
+        const buttonRect = button ? button.getBoundingClientRect() : null
+        const fontSizes: number[] = []
+        for (const el of Array.from(tile.querySelectorAll('*'))) {
+          const hasText = Array.from(el.childNodes).some(
+            (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim().length > 0
+          )
+          if (hasText) {
+            fontSizes.push(parseFloat(window.getComputedStyle(el).fontSize))
+          }
         }
-      }
-      return {
-        height: rect.height,
-        width: rect.width,
-        mode: tile.getAttribute('data-card-mode'),
-        hasImg: Boolean(tile.querySelector('img')),
-        hasPackage: Boolean(tile.querySelector('svg.lucide-package')),
-        buttonWidth: buttonRect?.width ?? 0,
-        buttonHeight: buttonRect?.height ?? 0,
-        minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
-        fullyVisible: rect.top >= 0 && rect.bottom <= navTop,
-      }
-    })
+        return {
+          height: rect.height,
+          width: rect.width,
+          mode: tile.getAttribute('data-card-mode'),
+          hasImg: Boolean(tile.querySelector('img')),
+          hasPackage: Boolean(tile.querySelector('svg.lucide-package')),
+          buttonWidth: buttonRect?.width ?? 0,
+          buttonHeight: buttonRect?.height ?? 0,
+          minFontSize: fontSizes.length > 0 ? Math.min(...fontSizes) : 12,
+          fullyVisible: rect.top >= 0 && rect.bottom <= navTop,
+        }
+      })
 
-    const trackCounts = Array.from(
-      new Set(
-        tiles.map((tile) => {
-          const parent = tile.parentElement
-          if (!parent) return 0
-          return window.getComputedStyle(parent).gridTemplateColumns.trim().split(/\s+/).length
-        })
+      const trackCounts = Array.from(
+        new Set(
+          tiles.map((tile) => {
+            const parent = tile.parentElement
+            if (!parent) return 0
+            return window.getComputedStyle(parent).gridTemplateColumns.trim().split(/\s+/).length
+          })
+        )
       )
-    )
 
-    const heights = rows.map((row) => row.height)
-    const maxHeight = heights.length > 0 ? Math.max(...heights) : 0
-    const availableHeight = Math.max(0, navTop - gridTop)
-    const capacityWithGap =
-      maxHeight > 0 ? Math.floor((availableHeight + rowGap) / (maxHeight + rowGap)) : 0
+      const heights = rows.map((row) => row.height)
+      const maxHeight = heights.length > 0 ? Math.max(...heights) : 0
+      const availableHeight = Math.max(0, navTop - gridTop)
+      const capacityWithGap =
+        maxHeight > 0 ? Math.floor((availableHeight + rowGap) / (maxHeight + rowGap)) : 0
 
-    return {
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      rows,
-      trackCounts,
-      rowGap,
-      maxHeight,
-      minHeight: heights.length > 0 ? Math.min(...heights) : 0,
-      visibleCount: rows.filter((row) => row.fullyVisible).length,
-      capacityWithGap,
-    }
-  })
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        rows,
+        trackCounts,
+        rowGap,
+        maxHeight,
+        minHeight: heights.length > 0 ? Math.min(...heights) : 0,
+        visibleCount: rows.filter((row) => row.fullyVisible).length,
+        capacityWithGap,
+      }
+    },
+    copy(locale, 'nav.mobileNavLabel')
+  )
 }
 
 test.describe('Compact product card mode (#1105)', () => {
@@ -108,7 +115,7 @@ test.describe('Compact product card mode (#1105)', () => {
         await expect(page.locator('h1')).toHaveCount(1)
         await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
-        const metrics = await measureOfferRows(page)
+        const metrics = await measureOfferRows(page, locale)
         expect(
           metrics.scrollWidth,
           `overflow at ${viewport.width} (${locale})`
@@ -277,24 +284,14 @@ test.describe('Compact product card mode (#1105)', () => {
     await seedCardMode(page, 'compact')
 
     for (const locale of LOCALES) {
-      const routes =
-        locale === 'en'
-          ? [
-              { url: '/?fixture=partial-total', heading: 'Biggest discounts' },
-              { url: '/promos?fixture=partial-total', heading: 'Search & Filter Promos' },
-              {
-                url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-                heading: 'Products page 1/1 (4)',
-              },
-            ]
-          : [
-              { url: '/?fixture=partial-total', heading: 'Diskon terbesar' },
-              { url: '/promos?fixture=partial-total', heading: 'Cari & Filter Promo' },
-              {
-                url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-                heading: 'Produk halaman 1/1 (4)',
-              },
-            ]
+      const routes = [
+        { url: '/?fixture=partial-total', heading: copy(locale, 'home.topDiscount') },
+        { url: '/promos?fixture=partial-total', heading: copy(locale, 'promos.title') },
+        {
+          url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+          heading: copy(locale, 'campaigns.tabItems', { page: 1, pages: 1, count: 4 }),
+        },
+      ]
 
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
@@ -304,7 +301,7 @@ test.describe('Compact product card mode (#1105)', () => {
           await expect(page.getByTestId('offer-tile')).toHaveCount(4)
           await expect(page.getByRole('heading', { name: route.heading })).toBeVisible()
 
-          const metrics = await measureOfferRows(page)
+          const metrics = await measureOfferRows(page, locale)
           expect(
             metrics.scrollWidth,
             `overflow on ${route.url} at ${viewport.width} (${locale})`
@@ -334,7 +331,7 @@ test.describe('Compact product card mode (#1105)', () => {
       await expect(page.locator('h1')).toHaveCount(1)
       await expect(page.getByTestId('offer-tile')).toHaveCount(12)
 
-      const metrics = await measureOfferRows(page)
+      const metrics = await measureOfferRows(page, locale)
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
       expect(metrics.trackCounts).toEqual([1])
       expect(metrics.maxHeight).toBeLessThanOrEqual(110)
@@ -463,7 +460,7 @@ test.describe('Compact product card mode (#1105)', () => {
     await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
-    const metrics = await measureOfferRows(page)
+    const metrics = await measureOfferRows(page, 'id')
     expect(metrics.trackCounts).toEqual([2])
     expect(metrics.minHeight).toBeGreaterThanOrEqual(250)
     for (const row of metrics.rows) {
@@ -504,7 +501,7 @@ test.describe('Compact product card mode (#1105)', () => {
       'data-card-mode',
       'compact'
     )
-    const compactMetrics = await measureOfferRows(page)
+    const compactMetrics = await measureOfferRows(page, 'id')
     expect(compactMetrics.trackCounts).toEqual([1])
     expect(compactMetrics.rows.every((row) => !row.hasImg && !row.hasPackage)).toBe(true)
 
@@ -519,24 +516,25 @@ test.describe('Compact product card mode (#1105)', () => {
 
     await gotoWithLocale(page, '/promos?fixture=partial-total', 'id')
     expect(await page.getByTestId('offer-tile').first().getAttribute('data-card-mode')).toBeNull()
-    const imageMetrics = await measureOfferRows(page)
+    const imageMetrics = await measureOfferRows(page, 'id')
     expect(imageMetrics.trackCounts).toEqual([2])
 
     await gotoWithLocale(page, '/profile?fixture=partial-total', 'en')
-    const enGroup = page.getByRole('group', { name: 'Card view' })
-    await expect(enGroup.getByRole('button', { name: 'With image' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    await expect(enGroup.getByRole('button', { name: 'Compact' })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    )
-    await expect(page.getByText('Applies on this device.')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Card view information' }).click()
-    const enHelpDialog = page.getByRole('dialog', { name: 'Card view' })
-    await expect(enHelpDialog.getByText('Applies on this device.')).toBeVisible()
-    await enHelpDialog.getByRole('button', { name: 'Close' }).last().click()
+    const enGroup = page.getByRole('group', { name: copy('en', 'profile.cardModeLabel') })
+    await expect(
+      enGroup.getByRole('button', { name: copy('en', 'profile.cardModeImage') })
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      enGroup.getByRole('button', { name: copy('en', 'profile.cardModeCompact') })
+    ).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText(copy('en', 'profile.cardModeHint'))).toHaveCount(0)
+    await page.getByRole('button', { name: copy('en', 'profile.cardModeHelpAria') }).click()
+    const enHelpDialog = page.getByRole('dialog', { name: copy('en', 'profile.cardModeLabel') })
+    await expect(enHelpDialog.getByText(copy('en', 'profile.cardModeHint'))).toBeVisible()
+    await enHelpDialog
+      .getByRole('button', { name: copy('en', 'common.close') })
+      .last()
+      .click()
     await expect(enHelpDialog).toHaveCount(0)
   })
 

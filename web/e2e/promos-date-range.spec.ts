@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import { getCatalogCopy } from '../src/features/catalog/catalog-copy'
 import { formatWibDate, formatWibDateRange } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
@@ -24,75 +25,62 @@ const RANGE_TO = '2026-12-04'
 const EMPTY_FROM = '2026-12-12'
 const EMPTY_TO = '2026-12-20'
 
-const COPY: Record<
-  E2ELocale,
-  {
-    pickDate: string
-    modalTitle: string
-    descSingle: string
-    descRange: string
-    modeLabel: string
-    modeSingle: string
-    modeRange: string
-    applySingle: string
-    applyRange: string
-    clear: string
-    today: string
-    next7: string
-    summaryEmpty: string
-    nextMonth: string
-    prevMonth: string
-    countRangeSuffix: string
-    searchSubmit: string
-    homeHeading: string
+const copyFor = (locale: E2ELocale) => {
+  const catalog = getCatalogCopy(locale)
+  return {
+    pickDate: copy(locale, 'promos.pickDate'),
+    modalTitle: catalog.promosDateModalTitle,
+    descSingle: catalog.promosDateModalDesc,
+    descRange: catalog.promosDateModalDescRange,
+    modeLabel: catalog.promosDateModeLabel,
+    modeSingle: catalog.promosDateModeSingle,
+    modeRange: catalog.promosDateModeRange,
+    applySingle: catalog.promosApplyDate,
+    applyRange: catalog.promosDateApplyRange,
+    clear: catalog.promosClearDate,
+    today: catalog.promosToday,
+    next7: catalog.promosDatePresetNext7,
+    summaryEmpty: catalog.promosDateRangeSummaryEmpty,
+    summaryStart: catalog.promosDateRangeSummaryStart,
+    summaryComplete: catalog.promosDateRangeSummaryComplete,
+    nextMonth: catalog.promosNextMonth,
+    prevMonth: catalog.promosPrevMonth,
+    searchSubmit: copy(locale, 'nav.searchSubmit'),
+    homeHeading: copy(locale, 'nav.tabs.home'),
   }
-> = {
-  id: {
-    pickDate: 'Pilih tanggal',
-    modalTitle: 'Pilih tanggal berlaku',
-    descSingle: 'Tampilkan promo yang aktif pada tanggal WIB tertentu.',
-    descRange: 'Tampilkan promo yang berlaku di rentang tanggal WIB.',
-    modeLabel: 'Mode tanggal',
-    modeSingle: 'Satu tanggal',
-    modeRange: 'Rentang tanggal',
-    applySingle: 'Terapkan tanggal',
-    applyRange: 'Terapkan rentang',
-    clear: 'Semua promo aktif',
-    today: 'Hari ini',
-    next7: '7 hari ke depan',
-    summaryEmpty: 'Pilih tanggal mulai.',
-    nextMonth: 'Bulan berikutnya',
-    prevMonth: 'Bulan sebelumnya',
-    countRangeSuffix: `pada ${formatWibDateRange(RANGE_FROM, RANGE_TO, 'id')}`,
-    searchSubmit: 'Cari',
-    homeHeading: 'Beranda',
-  },
-  en: {
-    pickDate: 'Pick a date',
-    modalTitle: 'Pick valid date',
-    descSingle: 'Show promos active on a specific WIB calendar date.',
-    descRange: 'Show promos running across a range of WIB dates.',
-    modeLabel: 'Date mode',
-    modeSingle: 'Single date',
-    modeRange: 'Date range',
-    applySingle: 'Apply date',
-    applyRange: 'Apply range',
-    clear: 'All active promos',
-    today: 'Today',
-    next7: 'Next 7 days',
-    summaryEmpty: 'Pick a start date.',
-    nextMonth: 'Next month',
-    prevMonth: 'Previous month',
-    countRangeSuffix: `in ${formatWibDateRange(RANGE_FROM, RANGE_TO, 'en')}`,
-    searchSubmit: 'Search',
-    homeHeading: 'Home',
-  },
 }
 
-const dayButton = (page: Page, iso: string, locale: E2ELocale) =>
-  page.getByRole('button', {
-    name: new RegExp(`^${formatWibDate(iso, locale)}( \\((Hari ini|Today)\\))?$`),
+const COPY: Record<E2ELocale, ReturnType<typeof copyFor>> = {
+  id: copyFor('id'),
+  en: copyFor('en'),
+}
+
+const resultCountBase = (locale: E2ELocale, shown: number, total: number) =>
+  copy(
+    locale,
+    locale === 'en' && total === 1
+      ? 'promos.resultCount.base_one'
+      : 'promos.resultCount.base_other',
+    { shown, total }
+  )
+
+const countLine = (locale: E2ELocale, filters: { query?: string; range?: string } = {}) => {
+  const parts = [resultCountBase(locale, 1, 1)]
+  if (filters.query !== undefined) {
+    parts.push(copy(locale, 'promos.resultCount.queryClause', { query: filters.query }))
+  }
+  if (filters.range !== undefined) {
+    parts.push(copy(locale, 'promos.resultCount.rangeClause', { range: filters.range }))
+  }
+  return parts.join(' ')
+}
+
+const dayButton = (page: Page, iso: string, locale: E2ELocale) => {
+  const todayLabel = getCatalogCopy(locale).promosToday.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return page.getByRole('button', {
+    name: new RegExp(`^${formatWibDate(iso, locale)}( \\(${todayLabel}\\))?$`),
   })
+}
 
 async function capture(
   page: Page,
@@ -263,9 +251,7 @@ test.describe('Promos date-range mode (#1140)', () => {
         // Start selected: berry endpoint, live summary, apply still disabled.
         await dayButton(page, RANGE_FROM, locale).click()
         await expect(dialog.getByRole('status')).toHaveText(
-          locale === 'id'
-            ? `Mulai ${formatWibDate(RANGE_FROM, 'id')}. Pilih tanggal selesai.`
-            : `Start ${formatWibDate(RANGE_FROM, 'en')}. Pick an end date.`
+          ui.summaryStart(formatWibDate(RANGE_FROM, locale))
         )
         await expect(applyRange).toBeDisabled()
         const startCell = dayButton(page, RANGE_FROM, locale)
@@ -283,9 +269,7 @@ test.describe('Promos date-range mode (#1140)', () => {
         ).toBeVisible()
         await dayButton(page, RANGE_TO, locale).click()
         await expect(dialog.getByRole('status')).toHaveText(
-          locale === 'id'
-            ? `Rentang dipilih: ${formatWibDateRange(RANGE_FROM, RANGE_TO, 'id')}`
-            : `Selected range: ${formatWibDateRange(RANGE_FROM, RANGE_TO, 'en')}`
+          ui.summaryComplete(formatWibDateRange(RANGE_FROM, RANGE_TO, locale))
         )
         await expect(applyRange).toBeEnabled()
         await expect(applyRange).not.toHaveAttribute('aria-disabled')
@@ -323,18 +307,12 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expect(trigger).toBeVisible()
         await expect(trigger).toHaveClass(/min-h-\[44px\]/)
         const chip = page.getByRole('button', {
-          name: locale === 'id' ? `Hapus filter ${fullRange}` : `Remove filter ${fullRange}`,
+          name: copy(locale, 'promos.chips.remove', { name: fullRange }),
         })
         await expect(chip).toBeVisible()
         await expect(chip).toHaveClass(/h-11/)
         await expect(chip).toHaveClass(/w-11/)
-        await expect(
-          page.getByText(
-            locale === 'id'
-              ? `Menampilkan 1 dari 1 promo ${ui.countRangeSuffix}`
-              : `Showing 1 of 1 promo ${ui.countRangeSuffix}`
-          )
-        ).toBeVisible()
+        await expect(page.getByText(countLine(locale, { range: fullRange }))).toBeVisible()
         await expectNoHorizontalOverflow(page, `range applied ${labelRoot}`)
         await expectTouchTargets44(page, `range applied ${labelRoot}`)
         await expectZeroCriticalOrSerious(page, `range applied ${labelRoot}`)
@@ -350,17 +328,15 @@ test.describe('Promos date-range mode (#1140)', () => {
         const emptyWindow = formatWibDateRange('2026-11-21', '2026-12-16', locale)
         await expect(
           page.getByText(
-            locale === 'id'
-              ? `Tidak ada promo yang berlaku pada ${emptyFullRange}. Promo berlaku ${emptyWindow}.`
-              : `No promos run on ${emptyFullRange}. Promos run ${emptyWindow}.`
+            copy(locale, 'states.noFilterResult.bodyDateOnly', {
+              when: emptyFullRange,
+              window: emptyWindow,
+            })
           )
         ).toBeVisible()
         await expect(
           page.getByRole('button', {
-            name:
-              locale === 'id'
-                ? `Hapus filter ${emptyFullRange}`
-                : `Remove filter ${emptyFullRange}`,
+            name: copy(locale, 'promos.chips.remove', { name: emptyFullRange }),
           })
         ).toBeVisible()
         await expectNoHorizontalOverflow(page, `range zero ${labelRoot}`)
@@ -473,12 +449,14 @@ test.describe('Promos date-range mode (#1140)', () => {
     const fullRange = formatWibDateRange(RANGE_FROM, RANGE_TO, 'id')
     const rangeTrigger = page.getByRole('button', { name: compactRange, exact: true })
     await expect(rangeTrigger).toBeVisible()
-    await expect(page.getByRole('button', { name: `Hapus filter ${fullRange}` })).toBeVisible()
-    await expect(page.getByText(`Menampilkan 1 dari 1 promo pada ${fullRange}`)).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: copy('id', 'promos.chips.remove', { name: fullRange }) })
+    ).toBeVisible()
+    await expect(page.getByText(countLine('id', { range: fullRange }))).toBeVisible()
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: compactRange, exact: true })).toBeVisible()
-    await expect(page.getByText(`Menampilkan 1 dari 1 promo pada ${fullRange}`)).toBeVisible()
+    await expect(page.getByText(countLine('id', { range: fullRange }))).toBeVisible()
     await page.getByRole('button', { name: compactRange, exact: true }).click()
     const reopened = page.getByRole('dialog')
     await expect(reopened.getByRole('radio', { name: COPY.id.modeRange })).toHaveAttribute(
@@ -499,7 +477,7 @@ test.describe('Promos date-range mode (#1140)', () => {
     expect(search.get('date')).toBe(RANGE_FROM)
     expect(search.get('dateTo')).toBe(RANGE_TO)
     await expect(
-      page.getByText(`Menampilkan 1 dari 1 promo untuk “minyak” pada ${fullRange}`)
+      page.getByText(countLine('id', { query: 'minyak', range: fullRange }))
     ).toBeVisible()
     await page.getByRole('button', { name: copy('id', 'nav.clearSearch') }).click()
     await expect(page).not.toHaveURL(/[?&]q=/)

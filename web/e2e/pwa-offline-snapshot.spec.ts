@@ -7,6 +7,7 @@ import { PUBLIC_SNAPSHOT_STORAGE_KEY, nextWibMidnightAfter } from '../src/lib/pw
 import { formatWibShortDateTime } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
+import { copy } from './i18n'
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w4-1130-preview')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -323,8 +324,6 @@ const COPY: Record<
   E2ELocale,
   {
     offlineTitle: string
-    bannerBodyPrefix: string
-    lastSavedPrefix: string
     neverSaved: string
     retry: string
     checking: string
@@ -332,22 +331,18 @@ const COPY: Record<
   }
 > = {
   id: {
-    offlineTitle: 'Kamu sedang offline',
-    bannerBodyPrefix: 'Data promo yang tampil adalah simpanan perangkat pada',
-    lastSavedPrefix: 'Terakhir tersimpan:',
-    neverSaved: 'Belum ada data promo tersimpan di perangkat ini.',
-    retry: 'Coba lagi',
-    checking: 'Memeriksa koneksi…',
-    loadMore: 'Muat lebih banyak',
+    offlineTitle: copy('id', 'states.offline.title'),
+    neverSaved: copy('id', 'pwa.snapshot.neverSaved'),
+    retry: copy('id', 'common.retry'),
+    checking: copy('id', 'pwa.snapshot.checking'),
+    loadMore: copy('id', 'common.loadMore'),
   },
   en: {
-    offlineTitle: "You're offline",
-    bannerBodyPrefix: 'The promo data shown was saved on this device at',
-    lastSavedPrefix: 'Last saved:',
-    neverSaved: 'No saved promo data on this device yet.',
-    retry: 'Try again',
-    checking: 'Checking connection…',
-    loadMore: 'Load more',
+    offlineTitle: copy('en', 'states.offline.title'),
+    neverSaved: copy('en', 'pwa.snapshot.neverSaved'),
+    retry: copy('en', 'common.retry'),
+    checking: copy('en', 'pwa.snapshot.checking'),
+    loadMore: copy('en', 'common.loadMore'),
   },
 }
 
@@ -557,7 +552,9 @@ test.describe('PWA offline public snapshot (#1130, #1141)', () => {
     const banner = page.getByTestId('offline-snapshot-banner')
     await expect(banner).toBeVisible()
     await expect(banner.getByRole('heading', { level: 2 })).toHaveText(COPY.id.offlineTitle)
-    await expect(banner).toContainText(COPY.id.bannerBodyPrefix)
+    await expect(banner).toContainText(
+      copy('id', 'pwa.snapshot.bannerBody', { savedAt: expectedSavedLabel })
+    )
     await expect(banner).toContainText(expectedSavedLabel)
     await expect(page.getByTestId('offer-tile').first()).toBeVisible()
     expect(await page.evaluate(() => navigator.onLine)).toBe(false)
@@ -786,7 +783,9 @@ test.describe('PWA offline public snapshot (#1130, #1141)', () => {
         const homeBanner = page.getByTestId('offline-snapshot-banner')
         await expect(homeBanner).toBeVisible()
         await expect(homeBanner).toContainText(freshSavedText)
-        await expect(homeBanner).toContainText(COPY[locale].bannerBodyPrefix)
+        await expect(homeBanner).toContainText(
+          copy(locale, 'pwa.snapshot.bannerBody', { savedAt: freshSavedText })
+        )
         await expect(page.getByTestId('offer-tile').first()).toBeVisible()
         await expectBannerLayout(page, 'home', viewport, locale, `home snapshot ${labelRoot}`)
         await expectNoHorizontalOverflow(page, `home snapshot ${labelRoot}`)
@@ -799,7 +798,9 @@ test.describe('PWA offline public snapshot (#1130, #1141)', () => {
         const promosBanner = page.getByTestId('offline-snapshot-banner')
         await expect(promosBanner).toBeVisible()
         await expect(promosBanner).toContainText(freshSavedText)
-        await expect(promosBanner).toContainText(COPY[locale].bannerBodyPrefix)
+        await expect(promosBanner).toContainText(
+          copy(locale, 'pwa.snapshot.bannerBody', { savedAt: freshSavedText })
+        )
         await expect(page.getByTestId('offer-tile').first()).toBeVisible()
         await expect(page.getByRole('button', { name: COPY[locale].loadMore })).toHaveCount(0)
         await expectBannerLayout(page, 'promos', viewport, locale, `promos snapshot ${labelRoot}`)
@@ -840,7 +841,9 @@ test.describe('PWA offline public snapshot (#1130, #1141)', () => {
         await expect(panel).toBeVisible()
         await expect(panel.getByRole('heading', { level: 2 })).toHaveText(COPY[locale].offlineTitle)
         const lastSaved = page.getByTestId('offline-last-saved')
-        await expect(lastSaved).toContainText(COPY[locale].lastSavedPrefix)
+        await expect(lastSaved).toContainText(
+          copy(locale, 'pwa.snapshot.lastSaved', { savedAt: agedSavedText })
+        )
         await expect(lastSaved).toContainText(agedSavedText)
         await expect(page.getByTestId('offline-snapshot-banner')).toHaveCount(0)
         await expect(page.getByTestId('offer-tile')).toHaveCount(0)

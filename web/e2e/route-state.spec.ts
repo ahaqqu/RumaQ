@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { getCatalogCopy } from '../src/features/catalog/catalog-copy'
+import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import { formatWibDateTime } from '../src/lib/truth-formatters'
 import { CAMPAIGN_CURRENT_ID, REGION_JKT_ID, REGION_SBY_ID, gotoWithLocale } from './helpers'
 import { copy } from './i18n'
 
@@ -214,12 +216,17 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
+    const staleCheckedAt =
+      getCatalogFixture('stale').homeByRegion[FIXTURE_REGION_JKT_ID].scope.lastCheckedAt
+    const staleBanner = copy('id', 'states.stale.banner', {
+      checkedAt: formatWibDateTime(staleCheckedAt ?? '', 'id'),
+    })
     await gotoWithLocale(page, '/?fixture=stale', 'id')
-    await expect(page.getByText(/Data tidak lagi mutakhir/i)).toBeVisible()
+    await expect(page.getByText(staleBanner)).toBeVisible()
     await expect(page.getByTestId('offer-tile')).toHaveCount(0)
 
     await commitSameRouteHistory(page, 'replace', '/?fixture=partial-total')
-    await expect(page.getByText(/Data tidak lagi mutakhir/i)).toHaveCount(0)
+    await expect(page.getByText(staleBanner)).toHaveCount(0)
     await expect(page.getByTestId('home-hero-count')).toHaveText(
       `4 ${copy('id', 'home.heroCountUnit')}`
     )
@@ -236,7 +243,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
       `4 ${copy('id', 'home.heroCountUnit')}`
     )
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
-    await expect(page.getByText(/Data tidak lagi mutakhir/i)).toHaveCount(0)
+    await expect(page.getByText(staleBanner)).toHaveCount(0)
   })
 
   test('rejects impossible calendar dates and normalizes legacy from/to on Home', async ({
