@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { describeRoute, resolver, validator } from 'hono-openapi'
 import * as v from 'valibot'
+import { getPublicMarketBenchmarks } from '../../core/market-benchmarks'
 import {
   getPublicCampaignById,
   getPublicCampaignPageOffers,
@@ -34,6 +35,7 @@ import {
   campaignsQuerySchema,
   homeQuerySchema,
   idPathParamSchema,
+  marketBenchmarksQuerySchema,
   metaQuerySchema,
   notFoundErrorSchema,
   offerIdParamSchema,
@@ -44,6 +46,7 @@ import {
   publicCampaignPageOffersResponseSchema,
   publicCampaignsResponseSchema,
   publicHomeResponseSchema,
+  publicMarketBenchmarksResponseSchema,
   publicMetaResponseSchema,
   publicOffersResponseSchema,
   publicProductDetailResponseSchema,
@@ -537,10 +540,37 @@ export function publicRoutes({
   )
 
   app.get(
+    '/api/v1/market-benchmarks',
+    describeRoute({
+      description:
+        'Jabodetabek official pasar price benchmarks (PIHPS Bank Indonesia & Info Pangan Jakarta), including 7-day medians, wholesale leading indicators, regulatory HET/HAP ceilings, and explicit Acuan DKI Jakarta fallback metadata for Bodetabek cities.',
+      responses: {
+        200: {
+          description:
+            'Market benchmarks for the requested Jabodetabek area and effective Jakarta date.',
+          content: {
+            'application/json': { schema: resolver(publicMarketBenchmarksResponseSchema) },
+          },
+        },
+        400: badRequestResponse('Invalid query parameters.'),
+      },
+    }),
+    validator('query', marketBenchmarksQuerySchema, validationHook),
+    async (c) => {
+      const query = c.req.valid('query')
+      const envelope = await getPublicMarketBenchmarks(requireSql(sql), {
+        area: query.area,
+        asOf: query.asOf,
+      })
+      return respondCachedJson(c, envelope)
+    }
+  )
+
+  app.get(
     '/api/v1/products/:id',
     describeRoute({
       description:
-        'Public canonical product detail with all current offers across overlapping campaigns and expired/withdrawn direct-link status.',
+        'Public canonical product detail with all current offers across overlapping campaigns, expired/withdrawn direct-link status, and optional unit-scaled pasar market benchmark.',
       responses: {
         200: {
           description: 'Product detail.',
@@ -558,6 +588,7 @@ export function publicRoutes({
       const envelope = await getPublicProductById(requireSql(sql), {
         productId: params.id,
         regionId: query.regionId,
+        area: query.area,
         asOf: query.asOf,
         publicEvidenceBaseUrl,
       })

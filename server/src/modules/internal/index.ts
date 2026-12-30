@@ -17,6 +17,7 @@ import { digestsEqual, sha256Hex } from '../../platform/crypto'
 import type { StoragePort } from '../../platform/storage/port'
 import { mountDiscoveryRoutes } from './discovery-routes'
 import { errorResponse } from './helpers'
+import { mountMarketBenchmarkRoutes } from './market-benchmarks-routes'
 import { mountPhase5Routes } from './phase5-routes'
 
 export interface InternalDeps {
@@ -218,6 +219,10 @@ export function internalRoutes(deps: InternalDeps | undefined): Hono<InternalEnv
     deps === undefined ? undefined : { sql: deps.sql, storage: deps.storage }
   )
   mountPhase5Routes(app, deps === undefined ? undefined : { sql: deps.sql, storage: deps.storage })
+  mountMarketBenchmarkRoutes(
+    app,
+    deps === undefined ? undefined : { sql: deps.sql, storage: deps.storage }
+  )
 
   return app
 }

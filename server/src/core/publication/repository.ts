@@ -1,5 +1,6 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
+import { resolveProductMarketBenchmarksTx, type JabodetabekAreaCode } from '../market-benchmarks'
 import { extractNonPromoManifestFields } from '../non-promo-flags'
 import {
   buildEvidenceUrl,
@@ -1061,6 +1062,15 @@ async function readVersionClock(
                 from app.source_tiles st where st.tile_sha256 is not null), '0') as tile_ver,
       coalesce((select max(updated_at)::text || ':' || sum(version)::text
                 from app.products), '0') as prod_ver,
+      coalesce(
+        (select max(ingested_at)::text || ':' || count(*)::text
+         from app.market_benchmarks where sanity_status = 'accepted'),
+        '0'
+      ) || '|' || coalesce(
+        (select count(*)::text || ':' || max(created_at)::text
+         from app.commodity_product_links),
+        '0'
+      ) as bench_ver,
       (coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta')::date::text as jakarta_date,
       coalesce(
         ${asOfDate}::date,
@@ -1074,6 +1084,7 @@ async function readVersionClock(
     vis_ver: string
     tile_ver: string
     prod_ver: string
+    bench_ver: string
     jakarta_date: string
     effective_as_of: string
     next_transition: Date
@@ -1083,6 +1094,7 @@ async function readVersionClock(
     visVer: r.vis_ver,
     tileVer: r.tile_ver,
     prodVer: r.prod_ver,
+    benchVer: r.bench_ver,
     jakartaDate: r.jakarta_date,
     effectiveAsOf: r.effective_as_of,
     nextTransitionAt: new Date(r.next_transition).toISOString(),
@@ -2477,6 +2489,7 @@ export async function getPublicProductById(
   input: {
     productId: string
     regionId?: string
+    area?: JabodetabekAreaCode
     asOf?: string
     now?: Date
     publicEvidenceBaseUrl?: string | null
@@ -2592,7 +2605,15 @@ export async function getPublicProductById(
       }
     }
 
-    const scopeStats = await readScopeStats(tx, regionId)
+    const areaCode: JabodetabekAreaCode = input.area ?? 'dki-jakarta'
+    const [scopeStats, benchmarkMap] = await Promise.all([
+      readScopeStats(tx, regionId),
+      resolveProductMarketBenchmarksTx(tx, {
+        productIds: [input.productId],
+        areaCode,
+        effectiveAsOf: clock.effectiveAsOf,
+      }),
+    ])
     const product: PublicProductSummary = {
       id: prodRow.id,
       name: prodRow.name,
@@ -2616,6 +2637,7 @@ export async function getPublicProductById(
       product,
       currentOffers,
       lastKnownValidUntilInclusive,
+      marketBenchmark: benchmarkMap.get(input.productId) ?? null,
       meta: {
         asOf: clock.effectiveAsOf,
         nextTransitionAt: clock.nextTransitionAt,
@@ -2625,7 +2647,11 @@ export async function getPublicProductById(
     const etag = computePublicationEtag(
       clock,
       `GET:/api/v1/products/${input.productId}`,
-      { regionId, asOf: input.asOf ?? null },
+      {
+        regionId,
+        asOf: input.asOf ?? null,
+        ...(input.area !== undefined ? { area: input.area } : {}),
+      },
       input.publicEvidenceBaseUrl
     )
     return { data, etag, nextTransitionAt: clock.nextTransitionAt }

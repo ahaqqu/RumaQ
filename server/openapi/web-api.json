@@ -4807,10 +4807,374 @@
         ]
       }
     },
+    "/api/v1/market-benchmarks": {
+      "get": {
+        "operationId": "getApiV1MarketBenchmarks",
+        "description": "Jabodetabek official pasar price benchmarks (PIHPS Bank Indonesia & Info Pangan Jakarta), including 7-day medians, wholesale leading indicators, regulatory HET/HAP ceilings, and explicit Acuan DKI Jakarta fallback metadata for Bodetabek cities.",
+        "responses": {
+          "200": {
+            "description": "Market benchmarks for the requested Jabodetabek area and effective Jakarta date.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "area": {
+                      "enum": [
+                        "dki-jakarta",
+                        "kota-depok",
+                        "kota-bekasi",
+                        "kota-bogor",
+                        "kota-tangerang"
+                      ],
+                      "type": "string"
+                    },
+                    "asOfDate": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "latestObservedDate": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "freshness": {
+                      "enum": [
+                        "fresh",
+                        "holiday_gap",
+                        "stale"
+                      ],
+                      "type": "string"
+                    },
+                    "nextTransitionAt": {
+                      "type": "string"
+                    },
+                    "commodities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                          },
+                          "slug": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80,
+                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                          },
+                          "displayNameId": {
+                            "type": "string"
+                          },
+                          "displayNameEn": {
+                            "type": "string"
+                          },
+                          "categoryGroup": {
+                            "enum": [
+                              "beras",
+                              "minyak_gula",
+                              "bumbu_sayur",
+                              "protein",
+                              "energi_lain"
+                            ],
+                            "type": "string"
+                          },
+                          "baseUnit": {
+                            "enum": [
+                              "kg",
+                              "L",
+                              "ekor",
+                              "butir",
+                              "tabung"
+                            ],
+                            "type": "string"
+                          },
+                          "sortOrder": {
+                            "type": "number"
+                          },
+                          "retail": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "priceIdr": {
+                                    "type": "number"
+                                  },
+                                  "prevPriceIdr": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "observedDate": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                  },
+                                  "sourceCode": {
+                                    "enum": [
+                                      "pihps_bi",
+                                      "info_pangan_jakarta",
+                                      "sp2kp_kemendag"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "median7dIdr": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "delta7dPct": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "isFallbackArea": {
+                                    "type": "boolean"
+                                  },
+                                  "observedAreaCode": {
+                                    "enum": [
+                                      "dki-jakarta",
+                                      "kota-depok",
+                                      "kota-bekasi",
+                                      "kota-bogor",
+                                      "kota-tangerang"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "priceIdr",
+                                  "prevPriceIdr",
+                                  "observedDate",
+                                  "sourceCode",
+                                  "median7dIdr",
+                                  "delta7dPct",
+                                  "isFallbackArea",
+                                  "observedAreaCode"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "wholesale": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "priceIdr": {
+                                    "type": "number"
+                                  },
+                                  "observedDate": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                  },
+                                  "retailSpreadPct": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "delta7dPct": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "priceIdr",
+                                  "observedDate",
+                                  "retailSpreadPct",
+                                  "delta7dPct"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "regulation": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "hetIdr": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "hapMinIdr": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "hapMaxIdr": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "regulationRef": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "hetIdr",
+                                  "hapMinIdr",
+                                  "hapMaxIdr",
+                                  "regulationRef"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "slug",
+                          "displayNameId",
+                          "displayNameEn",
+                          "categoryGroup",
+                          "baseUnit",
+                          "sortOrder",
+                          "retail",
+                          "wholesale",
+                          "regulation"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "area",
+                    "asOfDate",
+                    "latestObservedDate",
+                    "freshness",
+                    "nextTransitionAt",
+                    "commodities"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "area",
+            "schema": {
+              "enum": [
+                "dki-jakarta",
+                "kota-depok",
+                "kota-bekasi",
+                "kota-bogor",
+                "kota-tangerang"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/products/{id}": {
       "get": {
         "operationId": "getApiV1ProductsById",
-        "description": "Public canonical product detail with all current offers across overlapping campaigns and expired/withdrawn direct-link status.",
+        "description": "Public canonical product detail with all current offers across overlapping campaigns, expired/withdrawn direct-link status, and optional unit-scaled pasar market benchmark.",
         "responses": {
           "200": {
             "description": "Product detail.",
@@ -5365,6 +5729,146 @@
                         }
                       ]
                     },
+                    "marketBenchmark": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "commoditySlug": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                            },
+                            "commodityNameId": {
+                              "type": "string"
+                            },
+                            "commodityNameEn": {
+                              "type": "string"
+                            },
+                            "baseUnit": {
+                              "enum": [
+                                "kg",
+                                "L",
+                                "ekor",
+                                "butir",
+                                "tabung"
+                              ],
+                              "type": "string"
+                            },
+                            "unitMultiplier": {
+                              "type": "number"
+                            },
+                            "scaledRetailPriceIdr": {
+                              "type": "number"
+                            },
+                            "baseRetailPriceIdr": {
+                              "type": "number"
+                            },
+                            "observedDate": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "sourceCode": {
+                              "enum": [
+                                "pihps_bi",
+                                "info_pangan_jakarta",
+                                "sp2kp_kemendag"
+                              ],
+                              "type": "string"
+                            },
+                            "isFallbackArea": {
+                              "type": "boolean"
+                            },
+                            "observedAreaCode": {
+                              "enum": [
+                                "dki-jakarta",
+                                "kota-depok",
+                                "kota-bekasi",
+                                "kota-bogor",
+                                "kota-tangerang"
+                              ],
+                              "type": "string"
+                            },
+                            "regulation": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "hetIdr": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "hapMinIdr": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "hapMaxIdr": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "regulationRef": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "hetIdr",
+                                    "hapMinIdr",
+                                    "hapMaxIdr",
+                                    "regulationRef"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "commoditySlug",
+                            "commodityNameId",
+                            "commodityNameEn",
+                            "baseUnit",
+                            "unitMultiplier",
+                            "scaledRetailPriceIdr",
+                            "baseRetailPriceIdr",
+                            "observedDate",
+                            "sourceCode",
+                            "isFallbackArea",
+                            "observedAreaCode",
+                            "regulation"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "meta": {
                       "type": "object",
                       "properties": {
@@ -5466,6 +5970,20 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "area",
+            "schema": {
+              "enum": [
+                "dki-jakarta",
+                "kota-depok",
+                "kota-bekasi",
+                "kota-bogor",
+                "kota-tangerang"
+              ],
+              "type": "string"
             }
           },
           {

@@ -140,6 +140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market-benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Jabodetabek official pasar price benchmarks (PIHPS Bank Indonesia & Info Pangan Jakarta), including 7-day medians, wholesale leading indicators, regulatory HET/HAP ceilings, and explicit Acuan DKI Jakarta fallback metadata for Bodetabek cities. */
+        get: operations["getApiV1MarketBenchmarks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{id}": {
         parameters: {
             query?: never;
@@ -147,7 +164,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Public canonical product detail with all current offers across overlapping campaigns and expired/withdrawn direct-link status. */
+        /** @description Public canonical product detail with all current offers across overlapping campaigns, expired/withdrawn direct-link status, and optional unit-scaled pasar market benchmark. */
         get: operations["getApiV1ProductsById"];
         put?: never;
         post?: never;
@@ -2225,10 +2242,92 @@ export interface operations {
             };
         };
     };
+    getApiV1MarketBenchmarks: {
+        parameters: {
+            query?: {
+                area?: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                asOf?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Market benchmarks for the requested Jabodetabek area and effective Jakarta date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        area: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                        asOfDate: string;
+                        latestObservedDate: string | null;
+                        /** @enum {string} */
+                        freshness: "fresh" | "holiday_gap" | "stale";
+                        nextTransitionAt: string;
+                        commodities: {
+                            id: string;
+                            slug: string;
+                            displayNameId: string;
+                            displayNameEn: string;
+                            /** @enum {string} */
+                            categoryGroup: "beras" | "minyak_gula" | "bumbu_sayur" | "protein" | "energi_lain";
+                            /** @enum {string} */
+                            baseUnit: "kg" | "L" | "ekor" | "butir" | "tabung";
+                            sortOrder: number;
+                            retail: {
+                                priceIdr: number;
+                                prevPriceIdr: number | null;
+                                observedDate: string;
+                                /** @enum {string} */
+                                sourceCode: "pihps_bi" | "info_pangan_jakarta" | "sp2kp_kemendag";
+                                median7dIdr: number | null;
+                                delta7dPct: number | null;
+                                isFallbackArea: boolean;
+                                /** @enum {string} */
+                                observedAreaCode: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                            } | null;
+                            wholesale: {
+                                priceIdr: number;
+                                observedDate: string;
+                                retailSpreadPct: number | null;
+                                delta7dPct: number | null;
+                            } | null;
+                            regulation: {
+                                hetIdr: number | null;
+                                hapMinIdr: number | null;
+                                hapMaxIdr: number | null;
+                                regulationRef: string | null;
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid query parameters. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        issues?: {
+                            path?: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
     getApiV1ProductsById: {
         parameters: {
             query?: {
                 regionId?: string;
+                area?: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
                 asOf?: string;
             };
             header?: never;
@@ -2328,6 +2427,28 @@ export interface operations {
                             decidedAt: string | null;
                         }[];
                         lastKnownValidUntilInclusive: string | null;
+                        marketBenchmark?: {
+                            commoditySlug: string;
+                            commodityNameId: string;
+                            commodityNameEn: string;
+                            /** @enum {string} */
+                            baseUnit: "kg" | "L" | "ekor" | "butir" | "tabung";
+                            unitMultiplier: number;
+                            scaledRetailPriceIdr: number;
+                            baseRetailPriceIdr: number;
+                            observedDate: string;
+                            /** @enum {string} */
+                            sourceCode: "pihps_bi" | "info_pangan_jakarta" | "sp2kp_kemendag";
+                            isFallbackArea: boolean;
+                            /** @enum {string} */
+                            observedAreaCode: "dki-jakarta" | "kota-depok" | "kota-bekasi" | "kota-bogor" | "kota-tangerang";
+                            regulation: {
+                                hetIdr: number | null;
+                                hapMinIdr: number | null;
+                                hapMaxIdr: number | null;
+                                regulationRef: string | null;
+                            } | null;
+                        } | null;
                         meta: {
                             asOf: string;
                             nextTransitionAt: string;

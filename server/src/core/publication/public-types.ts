@@ -1,3 +1,5 @@
+import type { JabodetabekAreaCode, PublicProductMarketBenchmark } from '../market-benchmarks'
+
 export type OfferSort = 'ending_soon' | 'newest' | 'price_asc' | 'price_desc' | 'relevance'
 export type CampaignStatusFilter = 'current' | 'upcoming' | 'ended' | 'all'
 export type PublicCampaignStatus = 'current' | 'upcoming' | 'ended' | 'withdrawn'
@@ -255,6 +257,7 @@ export interface PublicProductDetailResponse {
   product: PublicProductSummary
   currentOffers: PublicOffer[]
   lastKnownValidUntilInclusive: string | null
+  marketBenchmark?: PublicProductMarketBenchmark | null
   meta: {
     asOf: string
     nextTransitionAt: string
@@ -335,10 +338,13 @@ export interface VersionClock {
   visVer: string
   tileVer: string
   prodVer: string
+  benchVer: string
   jakartaDate: string
   effectiveAsOf: string
   nextTransitionAt: string
 }
+
+export type { JabodetabekAreaCode, PublicProductMarketBenchmark }
 
 export type RawHydratedOfferRow = {
   offer_id: string
