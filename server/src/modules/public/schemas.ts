@@ -1,4 +1,9 @@
 import * as v from 'valibot'
+import {
+  jabodetabekAreaCodeSchema,
+  publicMarketBenchmarksResponseSchema,
+  publicProductMarketBenchmarkSchema,
+} from '../../contract'
 import { isStrictIsoDate } from '../../core/publication'
 
 export const strictDateSchema = v.pipe(
@@ -78,8 +83,16 @@ export const campaignPageOffersQuerySchema = v.object({
 
 export const productDetailQuerySchema = v.object({
   regionId: v.optional(uuidSchema),
+  area: v.optional(jabodetabekAreaCodeSchema),
   asOf: v.optional(strictDateSchema),
 })
+
+export const marketBenchmarksQuerySchema = v.object({
+  area: v.optional(jabodetabekAreaCodeSchema),
+  asOf: v.optional(strictDateSchema),
+})
+
+export { publicMarketBenchmarksResponseSchema, publicProductMarketBenchmarkSchema }
 
 export const badRequestErrorSchema = v.object({
   error: v.string(),
@@ -337,6 +350,7 @@ export const publicProductDetailResponseSchema = v.object({
   product: publicProductSummarySchema,
   currentOffers: v.array(publicOfferSchema),
   lastKnownValidUntilInclusive: v.nullable(v.string()),
+  marketBenchmark: v.optional(v.nullable(publicProductMarketBenchmarkSchema)),
   meta: v.object({
     asOf: v.string(),
     nextTransitionAt: v.string(),

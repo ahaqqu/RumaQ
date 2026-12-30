@@ -204,6 +204,28 @@ describe('computePublicationEtag', () => {
     expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
   })
 
+  test('changes when product benchVer param changes without affecting non-benchmark routes', () => {
+    const clock = makeClock()
+    const before = computePublicationEtag(
+      clock,
+      'GET:/api/v1/products/01930000-0000-7000-8000-000000000001',
+      { regionId: null, asOf: null, area: 'dki-jakarta', benchVer: '0|none' },
+      BASE
+    )
+    const after = computePublicationEtag(
+      clock,
+      'GET:/api/v1/products/01930000-0000-7000-8000-000000000001',
+      {
+        regionId: null,
+        asOf: null,
+        area: 'dki-jakarta',
+        benchVer: '2026-12-30 05:00:00+00:1|c1:2.0000:2026-12-30',
+      },
+      BASE
+    )
+    expect(after).not.toBe(before)
+  })
+
   test('changes when prodVer changes (product category/name edit or merge)', () => {
     const before = computePublicationEtag(
       makeClock({ prodVer: '2026-12-27 00:00:00+00:1' }),

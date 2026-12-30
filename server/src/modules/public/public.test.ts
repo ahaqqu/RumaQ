@@ -38,6 +38,7 @@ import {
   resolvePublicOffersByIds,
   resolvePublicProductsByIds,
 } from '../../core/publication'
+import { ingestMarketBenchmarks, shiftIsoDate } from '../../core/market-benchmarks'
 import { openReviewTask } from '../../core/review'
 import { getStoreSource, setSourceVisibility } from '../../core/sources'
 import { withTenant } from '../../platform/db'
@@ -2856,5 +2857,197 @@ describePg('public offers search contract (#999)', () => {
       { headers: { 'if-none-match': rangeEtag as string } }
     )
     expect(staleValidator.status).toBe(200)
+  })
+
+  test('GET /api/v1/market-benchmarks and enriched GET /api/v1/products/:id?area= serve ETag-cached benchmarks under rumaq_readonly while keeping /api/v1/offers lean', async () => {
+    const db = pgDb()
+    const readonlyApp = buildWebApiApp({
+      log: createLogger({ level: 'error', service: 'public-api-ro-test' }),
+      ready: readyOk,
+      sql: db.readonly,
+      provider: stubProvider,
+      redirectUri: 'https://rumaq.test/account/callback',
+    })
+
+    const [todayRow] = await db.app`
+      select (now() at time zone 'Asia/Jakarta')::date::text as today_wib`
+    const todayWib = (todayRow as { today_wib: string }).today_wib
+
+    const src = await makeSource(db, { publicVisibility: 'public' })
+    const oilProd = await makeProduct(db, {
+      name: 'Minyak Goreng MinyakKita Pouch',
+      sizeLabel: '2L',
+      categorySlug: 'minyak-goreng',
+    })
+    await db.app`
+      update app.products
+      set size_value = 2000, size_unit = 'ml'
+      where id = ${oilProd.productId}::uuid`
+    const offer = await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: oilProd.productId,
+      validDuring: { lower: shiftIsoDate(todayWib, -3), upper: shiftIsoDate(todayWib, 4) },
+      offerSeed: 901,
+    })
+
+    await ingestMarketBenchmarks(db.app, {
+      idempotencyKey: 'public-bench-test-1',
+      route: '/internal/v1/market-benchmarks/ingest',
+      body: {
+        sourceRunRef: 'public-test',
+        observations: [
+          {
+            sourceCode: 'info_pangan_jakarta',
+            commoditySlug: 'minyakita',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: todayWib,
+            priceIdr: 15900,
+            prevPriceIdr: 15700,
+            sourceRawMinIdr: 2000,
+            sourceRawMaxIdr: 450000,
+            sourceUrl: 'https://infopangan.jakarta.go.id/api2/v1/public/master-data/commodities',
+          },
+          {
+            sourceCode: 'pihps_bi',
+            commoditySlug: 'bawang-merah',
+            areaCode: 'kota-depok',
+            marketTier: 'market_retail',
+            observedDate: todayWib,
+            priceIdr: 42000,
+            prevPriceIdr: null,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah',
+          },
+        ],
+      },
+    })
+
+    // Invalid area ('nasional') fails schema validation with 400 no-store.
+    const badArea = await readonlyApp.request(
+      'http://rumaq.test/api/v1/market-benchmarks?area=nasional'
+    )
+    expect(badArea.status).toBe(400)
+    expect(badArea.headers.get('cache-control')).toBe('no-store')
+
+    // Valid Bodetabek query under rumaq_readonly returns ETag + <= 60s s-maxage + fallback metadata.
+    const depokRes = await readonlyApp.request(
+      `http://rumaq.test/api/v1/market-benchmarks?area=kota-depok&asOf=${todayWib}`
+    )
+    expect(depokRes.status).toBe(200)
+    const cc = depokRes.headers.get('cache-control') ?? ''
+    expect(cc).toMatch(/^public, max-age=\d+, s-maxage=\d+/)
+    const etag = depokRes.headers.get('etag')
+    expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
+
+    const depokBody = (await depokRes.json()) as {
+      area: string
+      freshness: string
+      commodities: Array<{
+        slug: string
+        retail: {
+          priceIdr: number
+          isFallbackArea: boolean
+          observedAreaCode: string
+        } | null
+        wholesale: unknown
+      }>
+    }
+    expect(depokBody.area).toBe('kota-depok')
+    expect(depokBody.freshness).toBe('fresh')
+    expect(JSON.stringify(depokBody)).not.toContain('sourceRawMinIdr')
+    expect(JSON.stringify(depokBody)).not.toContain('sourceRawMaxIdr')
+
+    const minyakita = depokBody.commodities.find((c) => c.slug === 'minyakita')!
+    expect(minyakita.retail?.isFallbackArea).toBe(true)
+    expect(minyakita.retail?.observedAreaCode).toBe('dki-jakarta')
+    expect(minyakita.retail?.priceIdr).toBe(15900)
+    expect(minyakita.wholesale).toBeNull()
+
+    const notModified = await readonlyApp.request(
+      `http://rumaq.test/api/v1/market-benchmarks?area=kota-depok&asOf=${todayWib}`,
+      { headers: { 'if-none-match': etag! } }
+    )
+    expect(notModified.status).toBe(304)
+
+    // Product detail is enriched with unit-scaled marketBenchmark & area-aware ETag.
+    const prodDki = await readonlyApp.request(
+      `http://rumaq.test/api/v1/products/${oilProd.productId}?asOf=${todayWib}`
+    )
+    const prodDkiExplicit = await readonlyApp.request(
+      `http://rumaq.test/api/v1/products/${oilProd.productId}?area=dki-jakarta&asOf=${todayWib}`
+    )
+    const prodDepok = await readonlyApp.request(
+      `http://rumaq.test/api/v1/products/${oilProd.productId}?area=kota-depok&asOf=${todayWib}`
+    )
+    expect(prodDki.status).toBe(200)
+    expect(prodDkiExplicit.status).toBe(200)
+    expect(prodDepok.status).toBe(200)
+    expect(prodDkiExplicit.headers.get('etag')).toBe(prodDki.headers.get('etag'))
+    expect(prodDepok.headers.get('etag')).not.toBe(prodDki.headers.get('etag'))
+
+    const prodDepokBody = (await prodDepok.json()) as {
+      marketBenchmark?: {
+        commoditySlug: string
+        unitMultiplier: number
+        scaledRetailPriceIdr: number
+        isFallbackArea: boolean
+        observedAreaCode: string
+      } | null
+    }
+    expect(prodDepokBody.marketBenchmark?.commoditySlug).toBe('minyakita')
+    expect(prodDepokBody.marketBenchmark?.unitMultiplier).toBe(2)
+    expect(prodDepokBody.marketBenchmark?.scaledRetailPriceIdr).toBe(31800)
+    expect(prodDepokBody.marketBenchmark?.isFallbackArea).toBe(true)
+    expect(prodDepokBody.marketBenchmark?.observedAreaCode).toBe('dki-jakarta')
+
+    // GET /api/v1/offers stays lean, does NOT attach marketBenchmark, and its ETag
+    // does NOT churn when market benchmarks update (B1).
+    const offersRes = await readonlyApp.request(
+      `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=${todayWib}`
+    )
+    expect(offersRes.status).toBe(200)
+    const offersEtagBefore = offersRes.headers.get('etag')
+    const prodEtagBefore = prodDki.headers.get('etag')
+    const offersBody = (await offersRes.json()) as {
+      items: Array<Record<string, unknown>>
+    }
+    const targetOffer = offersBody.items.find((o) => o.offerId === offer.offerId)!
+    expect(targetOffer).toBeDefined()
+    expect('marketBenchmark' in targetOffer).toBe(false)
+
+    await ingestMarketBenchmarks(db.app, {
+      idempotencyKey: 'public-bench-test-2',
+      route: '/internal/v1/market-benchmarks/ingest',
+      body: {
+        sourceRunRef: 'public-test-price-bump',
+        observations: [
+          {
+            sourceCode: 'info_pangan_jakarta',
+            commoditySlug: 'minyakita',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: todayWib,
+            priceIdr: 16100,
+            prevPriceIdr: 15900,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://infopangan.jakarta.go.id/api2/v1/public/master-data/commodities',
+          },
+        ],
+      },
+    })
+
+    const offersAfter = await readonlyApp.request(
+      `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=${todayWib}`
+    )
+    expect(offersAfter.headers.get('etag')).toBe(offersEtagBefore)
+
+    const prodAfter = await readonlyApp.request(
+      `http://rumaq.test/api/v1/products/${oilProd.productId}?asOf=${todayWib}`
+    )
+    expect(prodAfter.headers.get('etag')).not.toBe(prodEtagBefore)
   })
 })

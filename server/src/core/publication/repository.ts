@@ -1,5 +1,10 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
+import {
+  readProductBenchmarkVersionTx,
+  resolveProductMarketBenchmarksTx,
+  type JabodetabekAreaCode,
+} from '../market-benchmarks'
 import { extractNonPromoManifestFields } from '../non-promo-flags'
 import {
   buildEvidenceUrl,
@@ -2477,6 +2482,7 @@ export async function getPublicProductById(
   input: {
     productId: string
     regionId?: string
+    area?: JabodetabekAreaCode
     asOf?: string
     now?: Date
     publicEvidenceBaseUrl?: string | null
@@ -2592,7 +2598,16 @@ export async function getPublicProductById(
       }
     }
 
-    const scopeStats = await readScopeStats(tx, regionId)
+    const areaCode: JabodetabekAreaCode = input.area ?? 'dki-jakarta'
+    const [scopeStats, benchmarkMap, benchVer] = await Promise.all([
+      readScopeStats(tx, regionId),
+      resolveProductMarketBenchmarksTx(tx, {
+        productIds: [input.productId],
+        areaCode,
+        effectiveAsOf: clock.effectiveAsOf,
+      }),
+      readProductBenchmarkVersionTx(tx, input.productId),
+    ])
     const product: PublicProductSummary = {
       id: prodRow.id,
       name: prodRow.name,
@@ -2616,6 +2631,7 @@ export async function getPublicProductById(
       product,
       currentOffers,
       lastKnownValidUntilInclusive,
+      marketBenchmark: benchmarkMap.get(input.productId) ?? null,
       meta: {
         asOf: clock.effectiveAsOf,
         nextTransitionAt: clock.nextTransitionAt,
@@ -2625,7 +2641,12 @@ export async function getPublicProductById(
     const etag = computePublicationEtag(
       clock,
       `GET:/api/v1/products/${input.productId}`,
-      { regionId, asOf: input.asOf ?? null },
+      {
+        regionId,
+        asOf: input.asOf ?? null,
+        area: areaCode,
+        benchVer,
+      },
       input.publicEvidenceBaseUrl
     )
     return { data, etag, nextTransitionAt: clock.nextTransitionAt }

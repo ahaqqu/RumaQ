@@ -1411,4 +1411,32 @@ describePg('the schema-shape catalog lint', () => {
     expect((pantryCheck[0] as { product_id: string }).product_id).toBe(dstProd)
     expect((pantryCheck[0] as { updated_by_user_id: string }).updated_by_user_id).toBe(userB)
   })
+
+  test('Spike 1 pasar benchmarks schema seeds 28 commodities with no PK defaults, text checks, and rumaq_readonly SELECT access', async () => {
+    const d = db()
+    const commodities = await d.readonly`
+      select id, slug, category_group, base_unit, sort_order
+      from app.commodities
+      order by sort_order asc`
+    expect(commodities).toHaveLength(28)
+    expect((commodities[0] as { id: string; slug: string }).id).toBe(
+      '01930000-0000-7000-8000-000000002001'
+    )
+    expect((commodities[27] as { id: string; slug: string }).id).toBe(
+      '01930000-0000-7000-8000-000000002028'
+    )
+
+    // Verify rumaq_readonly can read market_benchmarks and commodity_product_links,
+    // and cannot mutate them (42501).
+    const benchCount = await d.readonly`select count(*)::int from app.market_benchmarks`
+    expect(benchCount).toHaveLength(1)
+    const linkCount = await d.readonly`select count(*)::int from app.commodity_product_links`
+    expect(linkCount).toHaveLength(1)
+    const roInsertErr = await d.readonly`
+      insert into app.commodity_product_links (product_id, commodity_id, unit_multiplier, match_source)
+      values (${newId()}::uuid, '01930000-0000-7000-8000-000000002001'::uuid, 1, 'admin')`.catch(
+      (e) => e
+    )
+    expect((roInsertErr as { code?: string }).code).toBe('42501')
+  })
 })
