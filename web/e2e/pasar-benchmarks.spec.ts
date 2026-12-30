@@ -161,7 +161,7 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, 'id')
+    await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=one`, 'id')
 
     const panel = page.getByTestId('product-market-benchmark-panel')
     await expect(panel).toBeVisible()

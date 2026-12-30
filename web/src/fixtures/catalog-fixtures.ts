@@ -151,6 +151,7 @@ function buildStandardSet(opts: {
   campaigns: PublicCampaignSummaryDto[]
   campaignDetail?: PublicCampaignDetailDto
   productDetail?: PublicProductDetailDto
+  productMarketBenchmark?: PublicProductDetailDto['marketBenchmark']
   marketBenchmarksByArea?: Record<JabodetabekAreaCode, PublicMarketBenchmarksDto>
   shoppingItems?: ShoppingSummaryInput[]
   lastCheckedAt?: string | null
@@ -159,8 +160,6 @@ function buildStandardSet(opts: {
   const checked = opts.lastCheckedAt !== undefined ? opts.lastCheckedAt : LAST_CHECKED_AT
   const primaryOffer = opts.offers[0] ?? OFFER_SANIA
   const primaryCampaign = opts.campaigns[0] ?? CAMPAIGN_CURRENT
-  const defaultProductBenchmark =
-    primaryOffer.product.id === OFFER_SANIA.product.id ? FIXTURE_SANIA_MARKET_BENCHMARK : null
   return {
     meta: buildMeta(false, checked),
     homeByRegion: {
@@ -187,7 +186,7 @@ function buildStandardSet(opts: {
       product: primaryOffer.product,
       currentOffers: opts.offers.length > 0 ? [primaryOffer] : [],
       lastKnownValidUntilInclusive: primaryOffer.validUntilInclusive,
-      marketBenchmark: defaultProductBenchmark,
+      marketBenchmark: opts.productMarketBenchmark ?? null,
       meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
     },
     marketBenchmarksByArea:
@@ -230,6 +229,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
       return buildStandardSet({
         offers: [OFFER_SANIA],
         campaigns: [{ ...CAMPAIGN_CURRENT, verifiedOfferCount: 1 }],
+        productMarketBenchmark: FIXTURE_SANIA_MARKET_BENCHMARK,
       })
 
     case 'long': {
@@ -522,7 +522,6 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           product: OFFER_SANIA.product,
           currentOffers: [OFFER_SANIA, OFFER_SANIA_INDOMARET],
           lastKnownValidUntilInclusive: OFFER_SANIA.validUntilInclusive,
-          marketBenchmark: FIXTURE_SANIA_MARKET_BENCHMARK,
           meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 3 },
         },
         marketBenchmarksByArea: buildMarketBenchmarksByArea(),
