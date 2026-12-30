@@ -70,7 +70,10 @@ function matchSlugPrefix(storeName: string, slug: string): string | null {
     const wordCompact = words[index].toLowerCase().replace(/[^a-z0-9]+/g, '')
     accumulated += wordCompact
     if (accumulated === slugCompact) {
-      return words.slice(0, index + 1).join(' ')
+      return words
+        .slice(0, index + 1)
+        .join(' ')
+        .replace(/[^\p{L}\p{N}]+$/u, '')
     }
     if (accumulated.length >= slugCompact.length || !slugCompact.startsWith(accumulated)) {
       return null
@@ -81,11 +84,15 @@ function matchSlugPrefix(storeName: string, slug: string): string | null {
 
 /**
  * Store chip label: the retailer only (`retailerName`), never a branch/region
- * `storeName` such as `Superindo (Jabodetabek-Palembang)` or `Superindo Surabaya`,
- * and never character-truncated with an ellipsis (owner refinement 2026-12-30).
- * When `retailerName` is missing it derives the retailer from `retailerSlug`
- * (preserving the matching `storeName` prefix, or humanizing the slug), else
- * strips trailing parenthetical/separator/branch suffixes from `storeName`.
+ * `storeName`, and never character-truncated with an ellipsis (owner refinement
+ * 2026-12-30). When `retailerName` is missing it derives the retailer from
+ * `retailerSlug` (preserving the matching `storeName` prefix, or humanizing the
+ * slug), else strips only explicit trailing location suffixes from `storeName`:
+ * parentheticals (`Superindo (Jabodetabek-Palembang)`), dash/dot separators
+ * (`Superindo - Jakarta`, `Superindo · Jakarta`) or a comma-separated location
+ * (`Superindo, Jakarta`). A bare multi-word `storeName` is kept intact, because
+ * a space-separated suffix cannot be told apart from a legitimate retailer name
+ * (`Super Indo`, `Hijrah Meatshop`).
  */
 export function storeChipLabel(input: {
   retailerSlug?: string | null
@@ -115,13 +122,12 @@ export function storeChipLabel(input: {
   if (withoutParenthetical !== rawStore && withoutParenthetical.length > 0) {
     return withoutParenthetical
   }
-  const withoutSeparator = rawStore.replace(/\s+[-–—·,]\s+.*$/g, '').trim()
+  const withoutSeparator = rawStore
+    .replace(/\s*,\s*.*$/, '')
+    .replace(/\s+[-–—·]\s+.*$/, '')
+    .trim()
   if (withoutSeparator !== rawStore && withoutSeparator.length > 0) {
     return withoutSeparator
-  }
-  const words = rawStore.split(/\s+/)
-  if (words.length > 1) {
-    return words.slice(0, -1).join(' ')
   }
   return rawStore
 }

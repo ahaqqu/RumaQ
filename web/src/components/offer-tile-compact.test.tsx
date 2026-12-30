@@ -570,16 +570,27 @@ describe('OfferTile compact card mode (#1105)', () => {
     second.unmount()
 
     // Missing retailerName falls back to a retailer-only label: slug prefix or
-    // location-stripped storeName, never a branch/region label.
+    // explicit parenthetical/separator location suffixes stripped from storeName.
     expect(storeChipLabel({ storeName: 'Superindo (Jabodetabek-Palembang)' })).toBe('Superindo')
-    expect(storeChipLabel({ storeName: 'Superindo Surabaya' })).toBe('Superindo')
     expect(storeChipLabel({ storeName: 'Superindo - Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo – Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo — Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo · Jakarta' })).toBe('Superindo')
+    expect(storeChipLabel({ storeName: 'Superindo, Jakarta' })).toBe('Superindo')
     expect(storeChipLabel({ storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)' })).toBe(
       'Hijrah Meatshop'
     )
+    expect(storeChipLabel({ storeName: 'Hijrah Meatshop' })).toBe('Hijrah Meatshop')
+    expect(storeChipLabel({ storeName: 'Super Indo' })).toBe('Super Indo')
+    // A bare space-separated suffix cannot be told apart from a legitimate
+    // multi-word retailer name without a slug, so every word is kept.
+    expect(storeChipLabel({ storeName: 'Superindo Surabaya' })).toBe('Superindo Surabaya')
     expect(storeChipLabel({ storeName: 'Indomaret' })).toBe('Indomaret')
     // Slug present: match the storeName prefix (including multi-word slug) or humanize.
     expect(storeChipLabel({ storeName: 'Superindo Surabaya', retailerSlug: 'superindo' })).toBe(
+      'Superindo'
+    )
+    expect(storeChipLabel({ storeName: 'Superindo, Jakarta', retailerSlug: 'superindo' })).toBe(
       'Superindo'
     )
     expect(storeChipLabel({ storeName: 'Super Indo Surabaya', retailerSlug: 'super-indo' })).toBe(
