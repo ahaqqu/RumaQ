@@ -28,6 +28,7 @@ describe('offer-conditions', () => {
       bundle: { quantity: 2, basis: 'bundle-total' },
       memberRequired: false,
       quantityLimit: null,
+      pwpMinSpendIdr: null,
     })
     expect(deriveOfferConditionChips(facts, { isMember: true })).toEqual([
       { kind: 'bundle', quantity: 2 },
@@ -106,6 +107,7 @@ describe('offer-conditions', () => {
       bundle: null,
       memberRequired: false,
       quantityLimit: 4,
+      pwpMinSpendIdr: null,
     }
     expect(deriveOfferConditionChips(facts, { isMember: true })).toEqual([
       { kind: 'limit', limit: 4 },
@@ -116,6 +118,29 @@ describe('offer-conditions', () => {
     expect(
       deriveOfferConditionChips({ ...facts, quantityLimit: null }, { isMember: true })
     ).toEqual([])
+  })
+
+  it('replaces Maks N with a PWP chip on cards for PWP offers', () => {
+    const facts = deriveOfferConditionFacts({
+      ...bundleTotalOffer,
+      quantityLimit: 14,
+      pwpMinSpendIdr: 120000,
+    })
+    expect(facts.pwpMinSpendIdr).toBe(120000)
+    expect(deriveOfferConditionChips(facts, { isMember: true })).toEqual([
+      { kind: 'bundle', quantity: 2 },
+      { kind: 'pwp' },
+    ])
+    expect(deriveOfferConditionChips({ ...facts, pwpMinSpendIdr: 0 }, { isMember: true })).toEqual([
+      { kind: 'bundle', quantity: 2 },
+      { kind: 'pwp' },
+    ])
+    expect(
+      deriveOfferConditionChips({ ...facts, pwpMinSpendIdr: null }, { isMember: true })
+    ).toEqual([
+      { kind: 'bundle', quantity: 2 },
+      { kind: 'limit', limit: 14 },
+    ])
   })
 
   it('has no bundle UI when multiBuyQuantity is null or below 2', () => {

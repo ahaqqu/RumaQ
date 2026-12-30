@@ -30,8 +30,10 @@ export interface ConditionBadgesProps {
 }
 
 /**
- * Renders separate shelf and member price rows alongside explicit multi-buy, quantity-limit,
- * and verified discount badges without collapsing distinct pricing conditions.
+ * Renders separate shelf and member price rows alongside explicit multi-buy,
+ * quantity-limit, PWP and verified discount badges without collapsing distinct
+ * pricing conditions. A PWP offer combines PWP, minimum spend and maximum
+ * quantity in one badge and suppresses the standalone limit chip.
  */
 export function ConditionBadges({
   prices,
@@ -158,7 +160,7 @@ export function ConditionBadges({
           )
         ) : null}
 
-        {quantityLimit !== null && quantityLimit >= 1 ? (
+        {pwpMinSpendIdr === null && quantityLimit !== null && quantityLimit >= 1 ? (
           <span className="inline-flex max-w-full flex-wrap items-center rounded-2xl bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink">
             {t('truth.quantityLimit', { limit: quantityLimit, unit: 'pcs' })}
           </span>
@@ -175,6 +177,11 @@ export function ConditionBadges({
                 {` · ${t('truth.pwpMinSpend', {
                   amount: `Rp ${formatIdr(pwpMinSpendIdr, resolvedLocale)}`,
                 })}`}
+              </span>
+            ) : null}
+            {quantityLimit !== null && quantityLimit >= 1 ? (
+              <span className="font-semibold">
+                {` · ${t('truth.quantityLimit', { limit: quantityLimit, unit: 'pcs' })}`}
               </span>
             ) : null}
           </span>

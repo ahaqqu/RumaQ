@@ -7,11 +7,12 @@ export interface OfferConditionChipProps {
 }
 
 /**
- * One card condition chip: `Khusus member`, `Beli N`/`Min. beli N` and
- * `Maks N` all reuse the quiet fact chip, in that fixed order on every card
- * surface (Member → Beli N → Maks, owner refinement 2026-12-30; the inline
- * `Member` tag renders before these chips). Per-unit pricing is a
- * product-page concern (`ConditionBadges`), never a card chip.
+ * One card condition chip: `Khusus member`, `Beli N`/`Min. beli N`, `PWP`
+ * or `Maks N` all reuse the quiet fact chip, in that fixed order on every
+ * card surface (Member → Beli N → PWP/Maks, owner refinement 2026-12-30; the
+ * inline `Member` tag renders before these chips). Per-unit pricing and PWP
+ * minimum/maximum detail are product-page concerns (`ConditionBadges`), never
+ * card chips.
  */
 export function OfferConditionChip({ chip }: OfferConditionChipProps) {
   const { t } = useTranslation()
@@ -24,7 +25,9 @@ export function OfferConditionChip({ chip }: OfferConditionChipProps) {
           ? t('home.multiBuyMinChip', { qty: chip.quantity })
           : chip.kind === 'member-only'
             ? t('truth.memberOnly')
-            : t('truth.quantityLimitShort', { limit: chip.limit, unit: 'pcs' })}
+            : chip.kind === 'pwp'
+              ? t('truth.pwpBadgeShort')
+              : t('truth.quantityLimitShort', { limit: chip.limit, unit: 'pcs' })}
     </span>
   )
 }
