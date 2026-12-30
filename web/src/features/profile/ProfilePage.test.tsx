@@ -249,7 +249,7 @@ describe('ProfilePage', () => {
     // The shared-device clear trigger now sits on its own row inside the
     // Privasi & Atribusi panel (owner refinement 2026-12-30), not on the canvas.
     const clearLocalButton = screen.getByRole('button', {
-      name: /Hapus data lokal perangkat ini/i,
+      name: /Hapus data perangkat ini/i,
     })
     expect(clearLocalButton).toHaveClass(
       'min-h-[44px]',
@@ -282,7 +282,7 @@ describe('ProfilePage', () => {
         'Tindakan ini akan menghapus 1 pantauan, 1 barang daftar belanja, serta preferensi tersimpan di perangkat ini.'
       )
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data perangkat ini/i }))
 
     await waitFor(() => {
       expect(readGuestStore().watchlistItems).toHaveLength(0)
@@ -294,7 +294,7 @@ describe('ProfilePage', () => {
       expect(screen.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true')
     })
     expectDevicePreferencesCleared()
-    expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
+    expect(screen.getByText('Data perangkat ini telah dihapus.')).toBeInTheDocument()
   })
 
   it('uses English singular counted copy in the clear-local modal (#1314)', async () => {
@@ -312,7 +312,7 @@ describe('ProfilePage', () => {
     })
 
     await renderProfile('/profile', 'en')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear local device data' }))
+    fireEvent.click(screen.getByRole('button', { name: "Clear this device's data" }))
     expect(
       screen.getByText(
         "This will delete 1 watched item, 1 shopping item, and this device's saved preferences."
@@ -1578,9 +1578,9 @@ describe('ProfilePage', () => {
       expect(screen.getByText('device@rumaq.test')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Logout & hapus data perangkat ini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout dan hapus data perangkat ini' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout & hapus' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout dan hapus' }))
 
     await waitFor(() => {
       expect(loggedOut).toBe(true)
@@ -1709,9 +1709,9 @@ describe('ProfilePage', () => {
       expect(screen.getByText('exp2@rumaq.test')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Logout & hapus data perangkat ini' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout dan hapus data perangkat ini' }))
     const cancelBtn = screen.getByRole('button', { name: /Batal/i })
-    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout & hapus' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout dan hapus' }))
 
     await waitFor(() => {
       expect(cancelBtn).toBeDisabled()
@@ -1771,7 +1771,7 @@ describe('ProfilePage', () => {
     )
 
     const pendingClearButton = screen.getByRole('button', {
-      name: /Hapus data lokal perangkat ini/i,
+      name: 'Hapus data perangkat ini',
     })
     expect(pendingClearButton).toHaveClass(
       'min-h-[44px]',
@@ -1781,7 +1781,7 @@ describe('ProfilePage', () => {
     )
     fireEvent.click(pendingClearButton)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data perangkat ini/i }))
 
     await waitFor(() => {
       expect(readGuestStore().watchlistItems).toHaveLength(0)
@@ -1793,13 +1793,13 @@ describe('ProfilePage', () => {
       expect(screen.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true')
     })
     expectDevicePreferencesCleared()
-    expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
+    expect(screen.getByText('Data perangkat ini telah dihapus.')).toBeInTheDocument()
     // Signed-in session and account settings stay intact.
     expect(hasSignedInHint()).toBe(true)
     expect(screen.getByText('pending@rumaq.test')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Akun' })).toBeInTheDocument()
     expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
-    expect(screen.queryByText('Ada data lokal di perangkat ini')).not.toBeInTheDocument()
+    expect(screen.queryByText('Ada data di perangkat ini')).not.toBeInTheDocument()
     expect(patchCalls).toHaveLength(0)
   })
 })

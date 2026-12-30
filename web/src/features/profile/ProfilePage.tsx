@@ -113,11 +113,11 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         kind: 'info',
         text: clearGuestData
           ? locale === 'en'
-            ? "Logged out and cleared this device's local data."
-            : 'Berhasil logout dan menghapus data lokal perangkat ini.'
+            ? "Logged out and cleared this device's data."
+            : 'Berhasil logout dan menghapus data perangkat ini.'
           : locale === 'en'
-            ? 'Logged out. Switched back to local Guest Mode.'
-            : 'Berhasil logout. Kembali ke Mode Tamu lokal.',
+            ? 'Logged out.'
+            : 'Berhasil logout.',
       })
     },
     onError: () => {
@@ -248,8 +248,8 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       kind: 'info',
       text:
         locale === 'en'
-          ? 'Local device data has been cleared.'
-          : 'Data lokal perangkat ini telah dihapus.',
+          ? "This device's data has been cleared."
+          : 'Data perangkat ini telah dihapus.',
     })
   }
 
@@ -340,15 +340,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.signOut')}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={logoutMutation.isPending}
-                  onClick={() => setSignOutClearOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('profile.signOutClearLocal')}</span>
-                </button>
               </div>
             </div>
           </section>
@@ -373,14 +364,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.importLocalCta')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setClearLocalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('profile.clearLocalCta')}</span>
                 </button>
               </div>
             </section>
@@ -621,8 +604,11 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               <span>{t('profile.exportAccountCta')}</span>
             </button>
           ) : null}
-          {/* Guest local-data hygiene sits under the export row. Clears only
-              this device's localStorage — server data is never touched. */}
+          {/* Destructive data removal is the last row of the Privacy section
+              (owner refinement 2026-12-30): parked away from the daily
+              controls so it is never tapped by accident. Signed-in users keep
+              the clear-without-logout path (#1249) next to the combined
+              log-out-and-clear; guests get the device-only clear. */}
           {!isSignedIn ? (
             <button
               type="button"
@@ -632,7 +618,27 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               <span>{t('profile.clearLocalCta')}</span>
             </button>
-          ) : null}
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setClearLocalOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>{t('profile.clearLocalCta')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={logoutMutation.isPending}
+                onClick={() => setSignOutClearOpen(true)}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>{t('profile.signOutClearLocal')}</span>
+              </button>
+            </>
+          )}
         </div>
       </section>
 
@@ -668,7 +674,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         </div>
       </ModalDialog>
 
-      {/* Shared-device sign out & clear local data confirmation modal */}
+      {/* Shared-device log out and clear device data confirmation modal */}
       <ModalDialog
         tone="a1"
         open={signOutClearOpen}
@@ -702,7 +708,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         </div>
       </ModalDialog>
 
-      {/* Clear local data confirmation modal */}
+      {/* Clear device data confirmation modal */}
       <ModalDialog
         tone="a1"
         open={clearLocalOpen}
