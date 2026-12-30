@@ -76,3 +76,17 @@ export function clearLastPersonalTabRoute(): void {
 export function useLastPersonalTabRoute(): PersonalTabRoute {
   return useSyncExternalStore(subscribe, readLastPersonalTabRoute, () => DEFAULT_ROUTE)
 }
+
+/**
+ * Resolves the Belanja tab destination for a remembered personal segment.
+ * `/household/pantry` is the optional Stok segment: when Stok is not visible
+ * for the current visitor (#1319), fall back to `/shopping` instead of
+ * pointing the tab at a hidden route that would bounce (or fail offline,
+ * where `/household` is denied by the navigation fallback).
+ */
+export function resolvePersonalTabDestination(
+  route: PersonalTabRoute,
+  isStokVisible: boolean
+): PersonalTabRoute {
+  return route === '/household/pantry' && !isStokVisible ? '/shopping' : route
+}

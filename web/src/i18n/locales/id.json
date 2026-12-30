@@ -1095,10 +1095,7 @@
     "errorPurge": "Gagal menghapus data modul. Periksa kata konfirmasi lalu coba lagi.",
     "errorConflict": "Status modul berubah di sesi lain (409). Status terbaru dimuat ulang.",
     "errorForbidden": "Hanya pemilik atau admin rumah tangga yang dapat melakukan tindakan ini.",
-    "guestGuardBody": "Login untuk membuka modul rumah tangga keluargamu. Tidak ada data rumah tangga yang dimuat pada Mode Tamu.",
-    "disabledGuardTitle": "Belum ada modul rumah tangga aktif",
-    "disabledGuardBody": "Aktifkan modul opsional di pengaturan Profil untuk membuka halaman ini.",
-    "disabledGuardCta": "Buka Pengaturan Modul",
+    "moduleSettingsCta": "Buka Pengaturan Modul",
     "modules": {
       "pantry": {
         "title": "Stok Dapur",
@@ -1111,13 +1108,9 @@
   "pantry": {
     "title": "Stok Dapur",
     "subtitle": "Pantau stok bahan di rumah, tanggal kedaluwarsa WIB, dan tambahkan cepat ke daftar belanja keluargamu.",
-    "guestGuardBody": "Login untuk mencatat dan memantau stok dapur keluargamu. Mode Tamu tidak menyimpan data rumah tangga.",
     "shortcutHome": "Stok",
     "addCta": "Tambah Barang",
     "loading": "Memuat stok dapur…",
-    "disabledTitle": "Stok Dapur sedang nonaktif",
-    "disabledBody": "Aktifkan modul Stok Dapur di pengaturan Profil untuk melihat atau mencatat stok rumah. Tidak ada data stok yang dimuat saat nonaktif.",
-    "disabledCta": "Buka Pengaturan Modul",
     "summary": {
       "label": "Ringkasan stok dapur",
       "active": "Aktif",
@@ -1229,7 +1222,6 @@
       "updateFailed": "Gagal memperbarui stok. Coba lagi.",
       "conflict": "Barang ini diubah dari sesi lain (409). Daftar stok terbaru dimuat ulang.",
       "limitExceeded": "Batas maksimum 500 barang di Stok Dapur telah tercapai. Hapus barang lama terlebih dahulu.",
-      "moduleDisabled": "Modul Stok Dapur sedang nonaktif. Aktifkan kembali di Profil.",
       "shoppingListMissing": "Daftar belanja belum tersedia. Buka halaman Belanja terlebih dahulu lalu coba lagi.",
       "shoppingAddFailed": "Gagal menambahkan ke Daftar Belanja. Coba lagi."
     }

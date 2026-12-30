@@ -8,6 +8,7 @@ RumaQ v2 is an Indonesian-first supermarket promo comparison, brochure evidence 
 
 - **Evidence-first public truth.** Every published offer links back to its original brochure page and bounding box. Unverified or held tiles never publish silently.
 - **Guest-first UX.** Home, Promo Explorer, Brochure Viewer, Watchlist, and Shopping List work immediately without signing in. Personal cloud sync and optional household modules (starting with Pantry) require explicit opt-in via AutQ OIDC.
+- **Hidden, not gated (optional household modules).** When the shopper is signed out or an optional household module (e.g. Pantry/Stok) is disabled, its tab/segment/shortcut and feature entry points are hidden and its routes redirect away (`/household/pantry` → `/shopping`; `/household` → `/profile` for guests or `/profile#household-modules` when no module is enabled) — never rendered as a locked, disabled, or guest guard screen with a CTA. Module enablement lives only in Profile → household modules. Pending or errored auth/household state keeps the entry point hidden, and guests emit zero `/account/*` requests.
 - **Strict isolation.** Public catalog reads run under a read-only PostgreSQL role with zero access to `private.*`. Personal and household tables enforce Row-Level Security (RLS) inside PostgreSQL.
 - **Manual deploys & declarative host config.** Host configuration lives exclusively in [`ahaqqu/vps`](https://github.com/ahaqqu/vps) under `rumaq/`. Server deploys are manually dispatched (`confirm=rumaq-app`).
 

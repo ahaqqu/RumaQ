@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
 import { getCatalogFixture } from '../../fixtures/catalog-fixtures'
 import { createI18nInstance } from '../../i18n'
-import type { HouseholdOverviewDto } from '../../lib/household-queries'
+import { householdQueryKey, type HouseholdOverviewDto } from '../../lib/household-queries'
 import type { PantryItemDto, PantryListResponseDto } from '../../lib/pantry-queries'
 import { createWebQueryClient } from '../../lib/public-queries'
 import { clearSignedInHint, setSignedInHint } from '../../lib/session-hint'
@@ -127,7 +127,7 @@ async function renderPantry(locale: 'id' | 'en' = 'id') {
       </I18nextProvider>
     </QueryClientProvider>
   )
-  return { ...rendered, queryClient }
+  return { ...rendered, queryClient, router }
 }
 
 async function renderHome(locale: 'id' | 'en' = 'id') {
@@ -158,39 +158,6 @@ describe('PantryPage (M8.2 Web)', () => {
     window.localStorage.clear()
     window.sessionStorage.clear()
     clearSignedInHint()
-  })
-
-  it('renders disabled guard with zero /account/household/pantry/* fetches when module is off (P1=A)', async () => {
-    setSignedInHint()
-    let pantryCalls = 0
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ user_id: 'u-1', email: 'keluarga@rumaq.test', roles: ['user'] })
-      }
-      if (url.includes('/account/household/pantry/')) {
-        pantryCalls += 1
-        return jsonResponse({ error: 'module_disabled' }, 403)
-      }
-      if (url.includes('/account/household')) {
-        return jsonResponse(makeHouseholdOverview(false))
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    const { container } = await renderPantry('id')
-
-    await waitFor(() => {
-      expect(screen.getByText('Stok Dapur sedang nonaktif')).toBeInTheDocument()
-    })
-    expect(screen.getByRole('link', { name: /Buka Pengaturan Modul/i })).toHaveAttribute(
-      'href',
-      '/profile#household-modules'
-    )
-    expect(pantryCalls).toBe(0)
-
-    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
-    expect(results.violations).toEqual([])
   })
 
   it('renders all 5 P3=B two-tier WIB expiry badge states with icon + explicit text and passes axe-core', async () => {
@@ -574,7 +541,7 @@ describe('PantryPage (M8.2 Web)', () => {
     })
   })
 
-  it('evicts cached pantry queries and invalidates household on 403 module_disabled', async () => {
+  it('evicts cached pantry queries, invalidates household, and redirects on 403 module_disabled', async () => {
     setSignedInHint()
     let pantryEnabled = true
 
@@ -603,8 +570,9 @@ describe('PantryPage (M8.2 Web)', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    const { queryClient } = await renderPantry('id')
+    const { queryClient, router } = await renderPantry('id')
     const removeSpy = vi.spyOn(queryClient, 'removeQueries')
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
     await waitFor(() => {
       expect(screen.getByText('Susu UHT Full Cream')).toBeInTheDocument()
@@ -613,9 +581,12 @@ describe('PantryPage (M8.2 Web)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tandai Habis' }))
 
     await waitFor(() => {
-      expect(screen.getByText('Stok Dapur sedang nonaktif')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/shopping')
     })
     expect(removeSpy).toHaveBeenCalledWith({ queryKey: ['account', 'pantry'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['account', 'household'] })
+    expect(screen.queryByText('Stok Dapur sedang nonaktif')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka Pengaturan Modul/i })).not.toBeInTheDocument()
   })
 
   it('displays stored generic pcs as barang in Indonesian pantry UI while keeping the raw unit in the edit input', async () => {
@@ -977,5 +948,39 @@ describe('HomePage conditional Pantry shortcut (P1=A & #1073)', () => {
     expect(link).toHaveClass('a1-gold-cta', 'shrink-0', 'text-a1-espresso')
     expect(link.closest('[aria-labelledby="home-hero-heading"]')).not.toBeNull()
     expect(link.querySelector('.lucide-package')).not.toBeNull()
+  })
+
+  it('hides the shortcut on Home when signed in but Pantry is disabled', async () => {
+    setSignedInHint()
+    const fixture = getCatalogFixture('one')
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({ user_id: 'u-1', email: 'keluarga@rumaq.test', roles: ['user'] })
+      }
+      if (url.includes('/account/household')) {
+        return jsonResponse(makeHouseholdOverview(false))
+      }
+      if (url.includes('/account/lists')) {
+        return jsonResponse(DEFAULT_LISTS_RESPONSE)
+      }
+      if (url.includes('/account/watchlists')) {
+        return jsonResponse({ watchlists: [] })
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(fixture.meta)
+      }
+      if (url.includes('/api/v1/home')) {
+        return jsonResponse(fixture.homeByRegion.all ?? Object.values(fixture.homeByRegion)[0])
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const { queryClient } = await renderHome('id')
+    await waitFor(() => {
+      expect(screen.getByTestId('home-hero-count')).toBeInTheDocument()
+      expect(queryClient.getQueryState(householdQueryKey)?.status).toBe('success')
+    })
+    expect(screen.queryByRole('link', { name: 'Stok' })).not.toBeInTheDocument()
   })
 })

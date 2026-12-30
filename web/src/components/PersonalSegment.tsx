@@ -3,6 +3,7 @@ import { SearchPreservingLink as Link } from './SearchPreservingLink'
 import { Heart, Package, ShoppingBag, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/cn'
+import { useHouseholdOverview } from '../lib/household-queries'
 import { resolvePersonalTabRoute, type PersonalTabRoute } from './nav-tabs'
 
 interface PersonalSegmentDefinition {
@@ -11,31 +12,48 @@ interface PersonalSegmentDefinition {
   Icon: LucideIcon
 }
 
-/** The three Belanja segments in display order. */
+/** The always-visible Belanja segments in display order. */
 const PERSONAL_SEGMENTS: readonly PersonalSegmentDefinition[] = [
   { to: '/shopping', labelKey: 'shopping.segmentShopping', Icon: ShoppingBag },
   { to: '/watchlist', labelKey: 'shopping.segmentFavorites', Icon: Heart },
-  { to: '/household/pantry', labelKey: 'shopping.segmentPantry', Icon: Package },
 ]
+
+/** Optional Stok/Pantry segment, hidden unless signed in with the module on (#1319). */
+const STOK_SEGMENT: PersonalSegmentDefinition = {
+  to: '/household/pantry',
+  labelKey: 'shopping.segmentPantry',
+  Icon: Package,
+}
 
 /**
  * `Belanja | Favorit | Stok` segmented control at the top of the personal tab
  * (#997; Stok joined as the third segment on 2026-12-27; decorative icons
- * added in #1250). The three cells are links, not tabs: `/watchlist` and
- * `/household/pantry` are routes, so switching segments navigates and the
- * selected cell carries `aria-current="page"`. In A1 wave 4 (#1164) the
- * segment is a dark espresso glass rail with a gold hairline; the selected
- * cell uses the berry selected-state gradient with white content. Both this
- * segment and the list switcher are labelled groups of pressed buttons/links
- * (no tablist on the page). Icons stay `aria-hidden` so each link's accessible
- * name is just its label.
+ * added in #1250). Stok is an optional household module entry point: it is
+ * hidden for guests, while auth/household are pending or errored, and whenever
+ * the Pantry module is off (hidden, not gated — #1319), switching the rail to
+ * `grid-cols-2` for `Belanja | Favorit`. The cells are links, not tabs:
+ * `/watchlist` and `/household/pantry` are routes, so switching segments
+ * navigates and the selected cell carries `aria-current="page"`. In A1 wave 4
+ * (#1164) the segment is a dark espresso glass rail with a gold hairline; the
+ * selected cell uses the berry selected-state gradient with white content.
+ * Both this segment and the list switcher are labelled groups of pressed
+ * buttons/links (no tablist on the page). Icons stay `aria-hidden` so each
+ * link's accessible name is just its label.
  */
 export function PersonalSegment() {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  // PersonalSegment renders on the three personal routes only; default to
-  // Belanja for any unexpected path so the group always has a selected cell.
-  const activeRoute = resolvePersonalTabRoute(pathname) ?? '/shopping'
+  const { isModuleEnabled } = useHouseholdOverview()
+  const showStok = isModuleEnabled('pantry')
+  const segments = showStok ? [...PERSONAL_SEGMENTS, STOK_SEGMENT] : PERSONAL_SEGMENTS
+  // PersonalSegment renders on the personal routes only; default to Belanja for
+  // any unexpected path, including a hidden Stok route during its redirect, so
+  // the group always has a selected cell.
+  const resolvedRoute = resolvePersonalTabRoute(pathname)
+  const activeRoute =
+    resolvedRoute === '/household/pantry' && !showStok
+      ? '/shopping'
+      : (resolvedRoute ?? '/shopping')
 
   const segmentClass = (selected: boolean) =>
     cn(
@@ -51,9 +69,12 @@ export function PersonalSegment() {
     <div
       role="group"
       aria-label={t('shopping.segmentGroupLabel')}
-      className="grid grid-cols-3 gap-2 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark p-1.5 shadow-[var(--a1-shadow-card)]"
+      className={cn(
+        'grid gap-2 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark p-1.5 shadow-[var(--a1-shadow-card)]',
+        showStok ? 'grid-cols-3' : 'grid-cols-2'
+      )}
     >
-      {PERSONAL_SEGMENTS.map(({ to, labelKey, Icon }) => {
+      {segments.map(({ to, labelKey, Icon }) => {
         const selected = activeRoute === to
         return (
           <Link

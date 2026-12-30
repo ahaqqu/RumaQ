@@ -1108,10 +1108,7 @@
     "errorPurge": "Failed to delete module data. Please verify the confirmation word and try again.",
     "errorConflict": "Module status changed on another session (409). Reloaded latest status.",
     "errorForbidden": "Only household owners or admins can perform this action.",
-    "guestGuardBody": "Log in to open your household modules. No household data is loaded in Guest Mode.",
-    "disabledGuardTitle": "No household modules are active",
-    "disabledGuardBody": "Enable an optional module in your Profile settings to open this page.",
-    "disabledGuardCta": "Open Module Settings",
+    "moduleSettingsCta": "Open Module Settings",
     "modules": {
       "pantry": {
         "title": "Pantry",
@@ -1124,13 +1121,9 @@
   "pantry": {
     "title": "Pantry",
     "subtitle": "Track household stock, WIB expiration dates, and send low items straight to your shopping list.",
-    "guestGuardBody": "Log in to track your household's pantry. Guest Mode stores no household data.",
     "shortcutHome": "Pantry",
     "addCta": "Add Item",
     "loading": "Loading pantry…",
-    "disabledTitle": "Pantry is turned off",
-    "disabledBody": "Enable the Pantry module in Profile settings to view or add household items. No pantry data is loaded while it is off.",
-    "disabledCta": "Open Module Settings",
     "summary": {
       "label": "Pantry summary",
       "active": "Active",
@@ -1246,7 +1239,6 @@
       "updateFailed": "Could not update stock. Please try again.",
       "conflict": "This item changed in another session (409). Reloaded the latest list.",
       "limitExceeded": "The 500-item pantry limit has been reached. Remove old items first.",
-      "moduleDisabled": "The Pantry module is turned off. Re-enable it in Profile.",
       "shoppingListMissing": "Your shopping list is not ready yet. Open Shopping first and try again.",
       "shoppingAddFailed": "Could not add item to Shopping List. Please try again."
     }
