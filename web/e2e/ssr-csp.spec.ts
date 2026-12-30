@@ -554,7 +554,7 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
       }) => {
         const errors = monitorPage(page)
         const label = `direct SSR campaign ${width}px (${locale})`
-        const copy = DIRECT_SSR_TAB_COPY[locale]
+        const labels = DIRECT_SSR_TAB_COPY[locale]
         await page.setViewportSize({ width, height: width >= 1440 ? 900 : 844 })
 
         const search = locale === 'en' ? '?lang=en' : ''
@@ -566,13 +566,13 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
 
         await waitForHydration(page)
 
-        const allTab = page.getByRole('tab', { name: copy.all, exact: true })
-        const productsTab = page.getByRole('tab', { name: copy.products, exact: true })
-        const brochureTab = page.getByRole('tab', { name: copy.brochure, exact: true })
+        const allTab = page.getByRole('tab', { name: labels.all, exact: true })
+        const productsTab = page.getByRole('tab', { name: labels.products, exact: true })
+        const brochureTab = page.getByRole('tab', { name: labels.brochure, exact: true })
         await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
         await expect(productsTab, label).toHaveAttribute('tabindex', '0')
         await expect(allTab, label).toHaveAttribute('tabindex', '-1')
-        await expect(page.getByRole('tabpanel', { name: copy.products }), label).toBeVisible()
+        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
 
         await productsTab.focus()
         await expect(productsTab, label).toBeFocused()
@@ -582,14 +582,14 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
         await expect(brochureTab, label).toHaveAttribute('tabindex', '0')
         await expect(productsTab, label).toHaveAttribute('tabindex', '-1')
         await expect(page, label).toHaveURL(/[?&]view=brochure(?:&|$)/)
-        await expect(page.getByRole('tabpanel', { name: copy.brochure }), label).toBeVisible()
+        await expect(page.getByRole('tabpanel', { name: labels.brochure }), label).toBeVisible()
 
         // Home jumps to the first tab, End to the last.
         await pressTabKeyAndExpectDefaultPrevented(page, 'Home')
         await expect(allTab, label).toBeFocused()
         await expect(allTab, label).toHaveAttribute('aria-selected', 'true')
         await expect(page, label).toHaveURL(/[?&]view=all(?:&|$)/)
-        await expect(page.getByRole('tabpanel', { name: copy.all }), label).toBeVisible()
+        await expect(page.getByRole('tabpanel', { name: labels.all }), label).toBeVisible()
 
         await pressTabKeyAndExpectDefaultPrevented(page, 'End')
         await expect(brochureTab, label).toBeFocused()
@@ -609,7 +609,7 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
         await expect(productsTab, label).toBeFocused()
         await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
         await expect(page, label).not.toHaveURL(/[?&]view=/)
-        await expect(page.getByRole('tabpanel', { name: copy.products }), label).toBeVisible()
+        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
 
         expectNoBrowserErrors(errors, label)
       })

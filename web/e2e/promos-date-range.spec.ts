@@ -6,7 +6,7 @@ import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { formatWibDate, formatWibDateRange } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
 import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
-import { copy as copyText } from './i18n'
+import { copy } from './i18n'
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w3-1140-preview')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -218,7 +218,7 @@ test.describe('Promos date-range mode (#1140)', () => {
       test(`range modal flow, evidence, a11y and overflow at ${viewport.label} (${locale})`, async ({
         page,
       }) => {
-        const copy = COPY[locale]
+        const ui = COPY[locale]
         const labelRoot = `${viewport.label} ${locale}`
         await page.setViewportSize({ width: viewport.width, height: viewport.height })
         const pageErrors: string[] = []
@@ -228,18 +228,18 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expect(page.getByText('Sania Minyak Goreng Pouch')).toBeVisible()
 
         // Open in single mode (window first month: November 2026).
-        await page.getByRole('button', { name: copy.pickDate, exact: true }).click()
+        await page.getByRole('button', { name: ui.pickDate, exact: true }).click()
         const dialog = page.getByRole('dialog')
         await expect(dialog).toBeVisible()
-        await expect(dialog.getByRole('heading', { name: copy.modalTitle })).toBeVisible()
-        await expect(dialog).toHaveAccessibleDescription(copy.descSingle)
-        const singleRadio = dialog.getByRole('radio', { name: copy.modeSingle })
-        const rangeRadio = dialog.getByRole('radio', { name: copy.modeRange })
+        await expect(dialog.getByRole('heading', { name: ui.modalTitle })).toBeVisible()
+        await expect(dialog).toHaveAccessibleDescription(ui.descSingle)
+        const singleRadio = dialog.getByRole('radio', { name: ui.modeSingle })
+        const rangeRadio = dialog.getByRole('radio', { name: ui.modeRange })
         await expect(singleRadio).toHaveAttribute('aria-checked', 'true')
         await expect(rangeRadio).toHaveAttribute('aria-checked', 'false')
-        await expect(dialog.getByRole('button', { name: copy.applySingle })).toBeVisible()
-        await expect(dialog.getByRole('button', { name: copy.applyRange })).toHaveCount(0)
-        await expect(dialog.getByRole('radiogroup', { name: copy.modeLabel })).toBeVisible()
+        await expect(dialog.getByRole('button', { name: ui.applySingle })).toBeVisible()
+        await expect(dialog.getByRole('button', { name: ui.applyRange })).toHaveCount(0)
+        await expect(dialog.getByRole('radiogroup', { name: ui.modeLabel })).toBeVisible()
         await expect(dialog.getByText('November 2026')).toBeVisible()
         await expectNoHorizontalOverflow(page, `single modal ${labelRoot}`)
         await expectNoSub12pxTextInDialog(page, `single modal ${labelRoot}`)
@@ -251,9 +251,9 @@ test.describe('Promos date-range mode (#1140)', () => {
         await rangeRadio.click()
         await expect(rangeRadio).toHaveAttribute('aria-checked', 'true')
         await expect(singleRadio).toHaveAttribute('aria-checked', 'false')
-        await expect(dialog).toHaveAccessibleDescription(copy.descRange)
-        await expect(dialog.getByRole('status')).toHaveText(copy.summaryEmpty)
-        const applyRange = dialog.getByRole('button', { name: copy.applyRange })
+        await expect(dialog).toHaveAccessibleDescription(ui.descRange)
+        await expect(dialog.getByRole('status')).toHaveText(ui.summaryEmpty)
+        const applyRange = dialog.getByRole('button', { name: ui.applyRange })
         await expect(applyRange).toBeDisabled()
         await expect(applyRange).toHaveAttribute('aria-disabled', 'true')
         await expectNoHorizontalOverflow(page, `range empty modal ${labelRoot}`)
@@ -277,7 +277,7 @@ test.describe('Promos date-range mode (#1140)', () => {
         await capture(page, viewport.label, locale, 'range-start-selected')
 
         // Complete across the month boundary: December interior gold, Dec 4 berry.
-        await dialog.getByRole('button', { name: copy.nextMonth }).click()
+        await dialog.getByRole('button', { name: ui.nextMonth }).click()
         await expect(
           dialog.getByText(locale === 'id' ? 'Desember 2026' : 'December 2026')
         ).toBeVisible()
@@ -306,7 +306,7 @@ test.describe('Promos date-range mode (#1140)', () => {
         await capture(page, viewport.label, locale, 'range-cross-month-end')
 
         // The shaded range spans back into November too (cross-month start).
-        await dialog.getByRole('button', { name: copy.prevMonth }).click()
+        await dialog.getByRole('button', { name: ui.prevMonth }).click()
         await expect(dialog.getByText('November 2026')).toBeVisible()
         await expect(dayButton(page, '2026-11-29', locale)).toHaveClass(/bg-a1-gold-wash-14/)
         await expect(dayButton(page, '2026-11-30', locale)).toHaveClass(/bg-a1-gold-wash-14/)
@@ -331,8 +331,8 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expect(
           page.getByText(
             locale === 'id'
-              ? `Menampilkan 1 dari 1 promo ${copy.countRangeSuffix}`
-              : `Showing 1 of 1 promo ${copy.countRangeSuffix}`
+              ? `Menampilkan 1 dari 1 promo ${ui.countRangeSuffix}`
+              : `Showing 1 of 1 promo ${ui.countRangeSuffix}`
           )
         ).toBeVisible()
         await expectNoHorizontalOverflow(page, `range applied ${labelRoot}`)
@@ -369,18 +369,18 @@ test.describe('Promos date-range mode (#1140)', () => {
 
         // Home shares the modal but stays single-date only.
         await gotoWithLocale(page, '/?fixture=one', locale)
-        await expect(page.getByRole('button', { name: copy.pickDate, exact: true })).toBeVisible()
-        await page.getByRole('button', { name: copy.pickDate, exact: true }).click()
+        await expect(page.getByRole('button', { name: ui.pickDate, exact: true })).toBeVisible()
+        await page.getByRole('button', { name: ui.pickDate, exact: true }).click()
         const homeDialog = page.getByRole('dialog')
         await expect(homeDialog).toBeVisible()
         await expect(homeDialog.getByRole('radiogroup')).toHaveCount(0)
-        await expect(homeDialog.getByRole('button', { name: copy.modeSingle })).toHaveCount(0)
-        await expect(homeDialog.getByRole('button', { name: copy.modeRange })).toHaveCount(0)
-        await expect(homeDialog.getByRole('button', { name: copy.applyRange })).toHaveCount(0)
-        await expect(homeDialog.getByRole('button', { name: copy.applySingle })).toBeVisible()
-        await expect(homeDialog.getByRole('button', { name: copy.next7 })).toHaveCount(0)
+        await expect(homeDialog.getByRole('button', { name: ui.modeSingle })).toHaveCount(0)
+        await expect(homeDialog.getByRole('button', { name: ui.modeRange })).toHaveCount(0)
+        await expect(homeDialog.getByRole('button', { name: ui.applyRange })).toHaveCount(0)
+        await expect(homeDialog.getByRole('button', { name: ui.applySingle })).toBeVisible()
+        await expect(homeDialog.getByRole('button', { name: ui.next7 })).toHaveCount(0)
         const homeFooterPosition = await homeDialog
-          .getByRole('button', { name: copy.applySingle })
+          .getByRole('button', { name: ui.applySingle })
           .locator('..')
           .evaluate((el) => window.getComputedStyle(el).position)
         expect(homeFooterPosition, `Home footer should not be sticky at ${labelRoot}`).not.toBe(
@@ -404,24 +404,24 @@ test.describe('Promos date-range mode (#1140)', () => {
       { label: '360', width: 360, height: 640 },
       { label: '390', width: 390, height: 640 },
     ] as const) {
-      const copy = COPY.id
+      const ui = COPY.id
       const label = `${viewport.label}x${viewport.height}`
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await gotoWithLocale(page, '/promos?fixture=one', 'id')
-      await page.getByRole('button', { name: copy.pickDate, exact: true }).click()
+      await page.getByRole('button', { name: ui.pickDate, exact: true }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('radio', { name: copy.modeRange }).click()
-      await expectStickyFooterReachable(page, copy.applyRange, label)
+      await dialog.getByRole('radio', { name: ui.modeRange }).click()
+      await expectStickyFooterReachable(page, ui.applyRange, label)
       await expectNoHorizontalOverflow(page, `short modal ${label}`)
       await expectTouchTargets44(page, `short modal ${label}`)
       await capture(page, viewport.label, 'id', 'range-modal-short')
 
       await dayButton(page, RANGE_FROM, 'id').click()
-      await dialog.getByRole('button', { name: copy.nextMonth }).click()
+      await dialog.getByRole('button', { name: ui.nextMonth }).click()
       await dayButton(page, RANGE_TO, 'id').click()
-      const applyRange = dialog.getByRole('button', { name: copy.applyRange })
+      const applyRange = dialog.getByRole('button', { name: ui.applyRange })
       await expect(applyRange).toBeEnabled()
-      await expectStickyFooterReachable(page, copy.applyRange, `short complete ${label}`)
+      await expectStickyFooterReachable(page, ui.applyRange, `short complete ${label}`)
       await expectNoHorizontalOverflow(page, `short complete ${label}`)
       await applyRange.click()
       await expect(dialog).toHaveCount(0)
@@ -433,18 +433,18 @@ test.describe('Promos date-range mode (#1140)', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    const copy = COPY.id
+    const ui = COPY.id
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(String(error?.message ?? error)))
 
     await gotoWithLocale(page, '/promos?fixture=one', 'id')
-    const trigger = page.getByRole('button', { name: copy.pickDate, exact: true })
+    const trigger = page.getByRole('button', { name: ui.pickDate, exact: true })
     await trigger.focus()
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    const singleRadio = dialog.getByRole('radio', { name: copy.modeSingle })
-    const rangeRadio = dialog.getByRole('radio', { name: copy.modeRange })
+    const singleRadio = dialog.getByRole('radio', { name: ui.modeSingle })
+    const rangeRadio = dialog.getByRole('radio', { name: ui.modeRange })
     await singleRadio.focus()
     await expect(singleRadio).toHaveAttribute('tabindex', '0')
     await expect(rangeRadio).toHaveAttribute('tabindex', '-1')
@@ -493,7 +493,7 @@ test.describe('Promos date-range mode (#1140)', () => {
     // Search submit keeps the range; clearing q keeps the range.
     const input = page.locator('#global-search-input')
     await input.fill('minyak')
-    await page.getByRole('button', { name: copy.searchSubmit, exact: true }).click()
+    await page.getByRole('button', { name: ui.searchSubmit, exact: true }).click()
     await expect(page).toHaveURL(/[?&]q=minyak(&|$)/)
     let search = new URL(page.url()).searchParams
     expect(search.get('date')).toBe(RANGE_FROM)
@@ -501,7 +501,7 @@ test.describe('Promos date-range mode (#1140)', () => {
     await expect(
       page.getByText(`Menampilkan 1 dari 1 promo untuk “minyak” pada ${fullRange}`)
     ).toBeVisible()
-    await page.getByRole('button', { name: copyText('id', 'nav.clearSearch') }).click()
+    await page.getByRole('button', { name: copy('id', 'nav.clearSearch') }).click()
     await expect(page).not.toHaveURL(/[?&]q=/)
     search = new URL(page.url()).searchParams
     expect(search.get('date')).toBe(RANGE_FROM)

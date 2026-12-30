@@ -177,8 +177,8 @@ async function expectShareSheet(
   expected: SharePayload,
   beforeClose?: () => Promise<void>
 ): Promise<void> {
-  const copy = copyFor(locale)
-  const dialog = page.getByRole('dialog', { name: copy.sheetTitle })
+  const labels = copyFor(locale)
+  const dialog = page.getByRole('dialog', { name: labels.sheetTitle })
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveClass(/a1-panel/)
 
@@ -187,7 +187,7 @@ async function expectShareSheet(
   // Exact href equality against the real builder: encoding, text and URL.
   expect(await waLink.getAttribute('href')).toBe(buildWhatsAppShareUrl(expected))
 
-  const urlInput = dialog.getByLabel(copy.urlLabel)
+  const urlInput = dialog.getByLabel(labels.urlLabel)
   await expect(urlInput).toHaveValue(expected.url)
   await expect(urlInput).toHaveAttribute('readonly', '')
 
@@ -199,9 +199,9 @@ async function expectShareSheet(
   await expect(dialog.getByRole('status')).not.toHaveText('')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expected.url)
 
-  await expectNoOverflow(page, `${copy.sheetTitle} dialog (${locale})`)
-  await expectNoUndersizedTargets(page, `${copy.sheetTitle} dialog (${locale})`)
-  await expectNoCriticalOrSerious(page, `${copy.sheetTitle} dialog (${locale})`)
+  await expectNoOverflow(page, `${labels.sheetTitle} dialog (${locale})`)
+  await expectNoUndersizedTargets(page, `${labels.sheetTitle} dialog (${locale})`)
+  await expectNoCriticalOrSerious(page, `${labels.sheetTitle} dialog (${locale})`)
 
   if (beforeClose) {
     await beforeClose()
@@ -328,8 +328,8 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=partial-total`, locale)
 
-        const copy = copyFor(locale)
-        const button = page.getByRole('button', { name: copy.productButton, exact: true })
+        const labels = copyFor(locale)
+        const button = page.getByRole('button', { name: labels.productButton, exact: true })
         await expect(button).toBeVisible()
         await expect(button).toHaveClass(/a1-secondary-cta/)
         const box = await button.boundingBox()
@@ -357,9 +357,9 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
           locale
         )
 
-        const copy = copyFor(locale)
+        const labels = copyFor(locale)
         const header = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
-        const button = header.getByRole('button', { name: copy.campaignButton, exact: true })
+        const button = header.getByRole('button', { name: labels.campaignButton, exact: true })
         await expect(button).toBeVisible()
         await expect(button).toHaveClass(/a1-secondary-cta/)
         const box = await button.boundingBox()

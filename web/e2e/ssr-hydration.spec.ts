@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { getCatalogCopy } from '../src/features/catalog/catalog-copy'
 import { E2E_LOCALES } from './helpers'
 import { copy } from './i18n'
 
@@ -168,7 +169,7 @@ test.describe('SSR hydration (#1034)', () => {
       // Category is shown by the dropdown, so only the q filter owns a
       // removable chip (owner refinement 2026-12-27).
       expect(removeChipCount).toBe(1)
-      const categoryLabel = copy(locale, 'admin.compactColCategory')
+      const categoryLabel = getCatalogCopy(locale).promosCategoryLabel
       const categoryTrigger = page.getByRole('button', { name: categoryLabel })
       await expect(categoryTrigger).toContainText(locale === 'id' ? 'Lainnya' : 'Others')
       await expect(
@@ -197,12 +198,11 @@ test.describe('SSR hydration (#1034)', () => {
     verify: (page: Page, locale: SsrLocale) => Promise<void>
   }
 
-  const noMatchText = (locale: SsrLocale) =>
-    locale === 'id' ? 'Tidak ada promo yang cocok' : 'No matching promos'
+  const noMatchText = (locale: SsrLocale) => copy(locale, 'states.noFilterResult.title')
   const removeFilterName = (locale: SsrLocale, label: string) =>
-    locale === 'id' ? `Hapus filter ${label}` : `Remove filter ${label}`
+    copy(locale, 'promos.chips.remove', { name: label })
   const sortLabel = (locale: SsrLocale) => copy(locale, 'promos.sortLabel')
-  const categoryLabel = (locale: SsrLocale) => copy(locale, 'admin.compactColCategory')
+  const categoryLabel = (locale: SsrLocale) => getCatalogCopy(locale).promosCategoryLabel
 
   const DATE_CASES = [
     {

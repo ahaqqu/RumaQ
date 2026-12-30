@@ -206,7 +206,10 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
         await expect(categoryGroup.getByRole('button')).toHaveCount(3)
         await expect(
           keywordGroup.getByRole('button', {
-            name: copy(locale, 'promos.suggestions.count_other', { count: 'Tisu, 7' }),
+            name: copy(locale, 'promos.suggestions.itemAriaLabel', {
+              label: 'Tisu',
+              countText: copy(locale, 'promos.suggestions.count_other', { count: 7 }),
+            }),
           })
         ).toBeVisible()
         await expect(
@@ -296,7 +299,10 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     })
     await keywordGroup
       .getByRole('button', {
-        name: copy('id', 'promos.suggestions.count_other', { count: 'Tisu, 7' }),
+        name: copy('id', 'promos.suggestions.itemAriaLabel', {
+          label: 'Tisu',
+          countText: copy('id', 'promos.suggestions.count_other', { count: 7 }),
+        }),
       })
       .click()
     await expect(page).toHaveURL(/[?&]q=tisue(&|$)/)
@@ -314,7 +320,10 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     })
     await categoryGroup
       .getByRole('button', {
-        name: copy('id', 'promos.suggestions.count_other', { count: 'Camilan, 9' }),
+        name: copy('id', 'promos.suggestions.itemAriaLabel', {
+          label: 'Camilan',
+          countText: copy('id', 'promos.suggestions.count_other', { count: 9 }),
+        }),
       })
       .click()
     await expect(page).toHaveURL(/[?&]category=camilan(&|$)/)
@@ -344,7 +353,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
       page.getByText(copy('id', 'states.noFilterResult.bodyQueryOnly', { query: 123 }))
     ).toBeVisible()
     await page
-      .getByRole('button', { name: copy('id', 'pantry.card.deleteAria', { name: 'filter 123' }) })
+      .getByRole('button', { name: copy('id', 'promos.chips.remove', { name: '123' }) })
       .click()
     await expect(page).not.toHaveURL(/[?&]q=/)
     expect(page.url()).not.toContain('%22')
@@ -359,7 +368,7 @@ test.describe('Promos zero-result matrix, suggestions and count line (#1136)', (
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
     await nav.getByRole('link', { name: copy('id', 'nav.tabs.home') }).click()
     await expect(page).toHaveURL(/\/\?fixture=partial-total$/)
-    await nav.getByRole('link', { name: copy('id', 'nav.promos') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
     await expect(page).toHaveURL(/[?&]q=555(&|$)/)
     expect(page.url()).not.toContain('%22')
 

@@ -1,49 +1,38 @@
 import { expect, test } from '@playwright/test'
-import {
-  CAMPAIGN_CURRENT_ID,
-  E2E_LOCALES,
-  PRODUCT_SANIA_ID,
-  gotoWithLocale,
-  type E2ELocale,
-} from './helpers'
-import { copy } from './i18n'
+import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
+import { copy, type CopyKey } from './i18n'
 
-const DIRECT_TITLE_CASES: Record<E2ELocale, ReadonlyArray<{ path: string; title: string }>> = {
-  id: [
-    { path: '/?fixture=one', title: 'RumaQ — Promo Terverifikasi' },
-    {
-      path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
-      title: 'Katalog Mingguan Superindo — RumaQ',
-    },
-    {
-      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
-      title: 'Minyak Goreng Pouch — RumaQ',
-    },
-  ],
-  en: [
-    { path: '/?fixture=one', title: 'RumaQ — Verified Promos' },
-    {
-      path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
-      title: 'Katalog Mingguan Superindo — RumaQ',
-    },
-    {
-      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
-      title: 'Minyak Goreng Pouch — RumaQ',
-    },
-  ],
-}
+// Direct-load spot routes (one static, one campaign, one product); the
+// client-navigation test below walks the rest of the static routes.
+const DIRECT_TITLE_SPOTS: ReadonlyArray<{
+  path: string
+  key: CopyKey
+  vars?: Record<string, string>
+}> = [
+  { path: '/?fixture=one', key: 'pageTitles.home' },
+  {
+    path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
+    key: 'pageTitles.withName',
+    vars: { name: 'Katalog Mingguan Superindo' },
+  },
+  {
+    path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
+    key: 'pageTitles.withName',
+    vars: { name: 'Minyak Goreng Pouch' },
+  },
+]
 
 test.describe('human page titles (#1134)', () => {
   for (const locale of E2E_LOCALES) {
     test(`direct loads set localized human titles without raw ids (${locale})`, async ({
       page,
     }) => {
-      for (const routeCase of DIRECT_TITLE_CASES[locale]) {
-        await gotoWithLocale(page, routeCase.path, locale)
-        await expect(page, routeCase.path).toHaveTitle(routeCase.title)
-        expect(await page.title(), routeCase.path).not.toBe('RumaQ')
-        expect(await page.title(), routeCase.path).not.toContain(PRODUCT_SANIA_ID)
-        expect(await page.title(), routeCase.path).not.toContain(CAMPAIGN_CURRENT_ID)
+      for (const spot of DIRECT_TITLE_SPOTS) {
+        await gotoWithLocale(page, spot.path, locale)
+        await expect(page, spot.path).toHaveTitle(copy(locale, spot.key, spot.vars))
+        expect(await page.title(), spot.path).not.toBe(copy(locale, 'common.appName'))
+        expect(await page.title(), spot.path).not.toContain(PRODUCT_SANIA_ID)
+        expect(await page.title(), spot.path).not.toContain(CAMPAIGN_CURRENT_ID)
       }
     })
   }
@@ -56,7 +45,7 @@ test.describe('human page titles (#1134)', () => {
 
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
 
-    await nav.getByRole('link', { name: copy('id', 'campaigns.tabBrochureNav') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.flyers') }).click()
     await expect(page).toHaveTitle(copy('id', 'pageTitles.campaigns'))
 
     const campaignLink = page.locator('main a[href^="/campaigns/"]').first()
@@ -64,20 +53,17 @@ test.describe('human page titles (#1134)', () => {
     await campaignLink.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
     await expect(page).toHaveTitle(
-      copy('id', 'campaigns.hotspotAriaSingle', {
-        name: 'Katalog Mingguan Superindo',
-        price: 'RumaQ',
-      })
+      copy('id', 'pageTitles.withName', { name: 'Katalog Mingguan Superindo' })
     )
     expect(await page.title()).not.toContain(CAMPAIGN_CURRENT_ID)
 
     await nav.getByRole('link', { name: copy('id', 'nav.tabs.profile') }).click()
     await expect(page).toHaveTitle(copy('id', 'pageTitles.profile'))
 
-    await nav.getByRole('link', { name: copy('id', 'nav.shopping') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.shop') }).click()
     await expect(page).toHaveTitle(copy('id', 'pageTitles.shopping'))
 
-    await nav.getByRole('link', { name: copy('id', 'nav.promos') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
     await expect(page).toHaveTitle(copy('id', 'pageTitles.promos'))
 
     await nav.getByRole('link', { name: copy('id', 'nav.tabs.home') }).click()
@@ -88,7 +74,7 @@ test.describe('human page titles (#1134)', () => {
     await productLink.click()
     await expect(page).toHaveURL(new RegExp(`/products/${PRODUCT_SANIA_ID}`))
     await expect(page).toHaveTitle(
-      copy('id', 'campaigns.hotspotAriaSingle', { name: 'Minyak Goreng Pouch', price: 'RumaQ' })
+      copy('id', 'pageTitles.withName', { name: 'Minyak Goreng Pouch' })
     )
     expect(await page.title()).not.toContain(PRODUCT_SANIA_ID)
   })

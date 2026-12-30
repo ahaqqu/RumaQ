@@ -314,7 +314,7 @@ test.describe('PWA install hint (#1142)', () => {
       test(`guest Home/Profile + signed-in Home/Profile at ${vp.label}px (${locale})`, async ({
         page,
       }) => {
-        const copy = copyFor(locale)
+        const labels = copyFor(locale)
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await seedSecondVisit(page)
 
@@ -326,10 +326,10 @@ test.describe('PWA install hint (#1142)', () => {
         await expect(homeCard).toBeVisible()
         // Compact one-row form (owner refinement 2026-12-30): no header — the
         // title copy lives on the region's aria-label.
-        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
-        await expect(page.getByText(copy.body)).toBeVisible()
-        await expect(page.getByRole('button', { name: copy.cta })).toBeVisible()
-        await expect(page.getByRole('button', { name: copy.dismiss })).toBeVisible()
+        await expect(page.getByRole('region', { name: labels.title })).toBeVisible()
+        await expect(page.getByText(labels.body)).toBeVisible()
+        await expect(page.getByRole('button', { name: labels.cta })).toBeVisible()
+        await expect(page.getByRole('button', { name: labels.dismiss })).toBeVisible()
         await expect(page.locator('link[rel="apple-touch-icon"]').first()).toHaveAttribute(
           'href',
           '/apple-touch-icon.png'
@@ -370,7 +370,7 @@ test.describe('PWA install hint (#1142)', () => {
         await dispatchBeforeInstallPrompt(page)
         const profileCard = page.getByTestId('pwa-install-prompt-profile')
         await expect(profileCard).toBeVisible()
-        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
+        await expect(page.getByRole('region', { name: labels.title })).toBeVisible()
         const profileGeometry = await profileCard.evaluate((card) => {
           const rect = card.getBoundingClientRect()
           return {
@@ -509,30 +509,30 @@ test.describe('iOS Safari install hint (#1142)', () => {
   for (const vp of VIEWPORTS) {
     for (const locale of E2E_LOCALES) {
       test(`2-step instructions sheet at ${vp.label}px (${locale})`, async ({ page }) => {
-        const copy = copyFor(locale)
+        const labels = copyFor(locale)
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await seedSecondVisit(page)
         await gotoWithLocale(page, '/profile?fixture=partial-total', locale)
 
         const card = page.getByTestId('pwa-install-prompt-profile')
         await expect(card).toBeVisible()
-        await expect(page.getByRole('region', { name: copy.title })).toBeVisible()
+        await expect(page.getByRole('region', { name: labels.title })).toBeVisible()
         await expectNoCriticalOrSerious(page, `iOS card (${vp.label} ${locale})`)
         await expectNoUndersizedTargets(page, `iOS card (${vp.label} ${locale})`)
 
-        await page.getByRole('button', { name: copy.cta }).click()
-        const dialog = page.getByRole('dialog', { name: copy.iosTitle })
+        await page.getByRole('button', { name: labels.cta }).click()
+        const dialog = page.getByRole('dialog', { name: labels.iosTitle })
         await expect(dialog).toBeVisible()
-        await expect(page.getByText(copy.iosStep1)).toBeVisible()
-        await expect(page.getByText(copy.iosStep2)).toBeVisible()
-        await expect(page.getByRole('button', { name: copy.iosDone })).toBeVisible()
+        await expect(page.getByText(labels.iosStep1)).toBeVisible()
+        await expect(page.getByText(labels.iosStep2)).toBeVisible()
+        await expect(page.getByRole('button', { name: labels.iosDone })).toBeVisible()
         await expectDialogTargets44(page)
         await expectNoOverflow(page, `iOS sheet (${vp.label} ${locale})`)
         await expectNoCriticalOrSerious(page, `iOS instructions sheet (${vp.label} ${locale})`)
 
         await savePreview(page, vp.label, locale, 'ios-instructions.png')
 
-        await page.getByRole('button', { name: copy.iosDone }).click()
+        await page.getByRole('button', { name: labels.iosDone }).click()
         await expect(page.getByRole('dialog')).toHaveCount(0)
         await expect(card).toBeVisible()
       })

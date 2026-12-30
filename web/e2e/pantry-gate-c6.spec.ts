@@ -132,23 +132,22 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     await expect(page.getByText(copy('id', 'household.disabledGuardTitle'))).toHaveCount(0)
     const segment = page.getByRole('group', { name: copy('id', 'shopping.segmentGroupLabel') })
     await expect(segment.getByRole('link')).toHaveCount(3)
-    await expect(segment.getByRole('link', { name: copy('id', 'nav.shopping') })).toHaveAttribute(
-      'href',
-      '/shopping'
-    )
     await expect(
-      segment.getByRole('link', { name: copy('id', 'home.fromYourWatchlist') })
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentShopping') })
+    ).toHaveAttribute('href', '/shopping')
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentFavorites') })
     ).toHaveAttribute('href', '/watchlist')
     await expect(
-      segment.getByRole('link', { name: copy('id', 'pantry.shortcutHome') })
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
     ).toHaveAttribute('href', '/household/pantry')
     await expect(
-      segment.getByRole('link', { name: copy('id', 'pantry.shortcutHome') })
+      segment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
     ).toHaveAttribute('aria-current', 'page')
     await expect(
       page
         .getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
-        .getByRole('link', { name: copy('id', 'nav.shopping') })
+        .getByRole('link', { name: copy('id', 'nav.tabs.shop') })
     ).toHaveAttribute('aria-current', 'page')
     expect(pantryRequests).toBe(0)
 
@@ -463,7 +462,7 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     await gotoWithLocale(page, '/household/pantry', 'id')
 
     await expect(
-      page.getByRole('heading', { level: 1, name: copy('id', 'household.modules.pantry.title') })
+      page.getByRole('heading', { level: 1, name: copy('id', 'pantry.title') })
     ).toBeVisible()
     // The Stok segment (Belanja | Favorit | Stok) leads the page with Stok current.
     const pantrySegment = page.getByRole('group', {
@@ -471,23 +470,25 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
     })
     await expect(pantrySegment.getByRole('link')).toHaveCount(3)
     await expect(
-      pantrySegment.getByRole('link', { name: copy('id', 'pantry.shortcutHome') })
+      pantrySegment.getByRole('link', { name: copy('id', 'shopping.segmentPantry') })
     ).toHaveAttribute('aria-current', 'page')
     await expect(
       page
         .getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
-        .getByRole('link', { name: copy('id', 'nav.shopping') })
+        .getByRole('link', { name: copy('id', 'nav.tabs.shop') })
     ).toHaveAttribute('aria-current', 'page')
     await expect(
       page.getByText(copy('id', 'pantry.expiry.expiredDaysAgo_other', { count: 2 }))
     ).toBeVisible()
     await expect(
-      page.getByText(copy('id', 'home.daysLeft', { count: 'Mendesak · sisa 2' }))
+      page.getByText(copy('id', 'pantry.expiry.urgentDaysLeft_other', { count: 2 }))
     ).toBeVisible()
     await expect(
-      page.getByText(copy('id', 'home.daysLeft', { count: 'Segera · sisa 5' }))
+      page.getByText(copy('id', 'pantry.expiry.soonDaysLeft_other', { count: 5 }))
     ).toBeVisible()
-    await expect(page.getByText(copy('id', 'home.daysLeft', { count: 'Aman · 36' }))).toBeVisible()
+    await expect(
+      page.getByText(copy('id', 'pantry.expiry.safeDaysLeft_other', { count: 36 }))
+    ).toBeVisible()
     await expect(page.getByText(copy('id', 'pantry.expiry.undated'))).toBeVisible()
 
     // Axe check on /household/pantry

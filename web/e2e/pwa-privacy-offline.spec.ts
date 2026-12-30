@@ -257,7 +257,7 @@ test.describe('PWA Workbox cache-privacy, offline capability & zero expired offe
     const watchDialog = page.getByRole('dialog')
     await watchDialog.getByPlaceholder(/mis\. minyak/i).fill('Gula Pasir')
     await watchDialog
-      .getByRole('button', { name: copy('id', 'shopping.addCustomSubmit'), exact: true })
+      .getByRole('button', { name: copy('id', 'watchlist.addSubmit'), exact: true })
       .click()
     await expect(page.getByText('Gula Pasir')).toBeVisible()
 

@@ -382,7 +382,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(chooseListButton).toHaveClass(/a1-secondary-cta/)
 
     await page
-      .getByRole('button', { name: copy('id', 'nav.shopping') })
+      .getByRole('button', { name: copy('id', 'truth.addToShoppingShort') })
       .first()
       .click()
     const toast = page.getByTestId('shopping-added-toast')
@@ -424,7 +424,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     const movedToast = page.getByTestId('shopping-added-toast')
     await expect(movedToast).toContainText(copy('id', 'shopping.movedToast', { list: 'Mingguan' }))
     await expect(
-      page.getByRole('button', { name: copy('id', 'nav.shopping') }).first()
+      page.getByRole('button', { name: copy('id', 'truth.addToShoppingShort') }).first()
     ).toBeVisible()
     await expect(
       page.getByText(copy('id', 'shopping.offerInLists', { lists: 'Mingguan' }))
@@ -440,9 +440,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(secondPicker.getByRole('button', { name: /Belanja/ })).toContainText(
       copy('id', 'shopping.listItemCount_other', { count: 0 })
     )
-    await secondPicker
-      .getByRole('button', { name: copy('id', 'admin.sourceCertifyModalCancel') })
-      .click()
+    await secondPicker.getByRole('button', { name: copy('id', 'common.cancel') }).click()
     await expect(secondPicker).toHaveCount(0)
   })
 
@@ -453,7 +451,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await gotoWithLocale(page, '/shopping?fixture=multi-buy', 'id')
 
     const row = page.locator('main li').filter({ hasText: 'Beli 2 · Rp 30.000' }).first()
-    const chip = row.getByText(copy('id', 'home.multiBuyChip', { qty: '2 · Rp 30.000' }))
+    const chip = row.getByText(copy('id', 'truth.multiBuy', { qty: 2, total: 'Rp 30.000' }))
     const price = row.locator('.text-berry-deep').first()
     await expect(chip).toBeVisible()
     await expect(price).toBeVisible()
@@ -491,7 +489,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await gotoWithLocale(page, '/shopping?fixture=member', 'id')
 
     const row = page.locator('main li').filter({ hasText: 'Khusus member' }).first()
-    const chip = row.getByText(copy('id', 'promos.conditionMember'))
+    const chip = row.getByText(copy('id', 'truth.memberOnly'))
     const price = row.locator('.text-berry-deep').first()
     await expect(chip).toBeVisible()
     await expect(price).toBeVisible()
@@ -581,10 +579,10 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     // qty 1: fully unpriced, shortfall copy only; the Maksimal info chip shows
     // while the quantity is inside the cap and Beli 2 · total leads the line.
     await expect(
-      page.getByText(copy('id', 'home.multiBuyChip', { qty: '2 · Rp 30.000' }), { exact: true })
+      page.getByText(copy('id', 'truth.multiBuy', { qty: 2, total: 'Rp 30.000' }), { exact: true })
     ).toBeVisible()
     await expect(
-      page.getByText(copy('id', 'shopping.listItemCount_other', { count: 'Maksimal 4' }), {
+      page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }), {
         exact: true,
       })
     ).toBeVisible()
@@ -607,7 +605,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await increase.click()
     await expect(page.getByText('Rp 30.000').first()).toBeVisible()
     await expect(
-      page.getByText(copy('id', 'shopping.listItemCount_other', { count: 'Maksimal 4' }), {
+      page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }), {
         exact: true,
       })
     ).toBeVisible()
@@ -631,9 +629,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(
       page.getByText('Indomie Mi Instan Paket Dua: Jumlah melebihi maksimal')
     ).toBeVisible()
-    await expect(
-      page.getByText(copy('id', 'shopping.listItemCount_other', { count: 'Maksimal 4' }))
-    ).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }))).toHaveCount(0)
     await expect(
       page.getByText(copy('id', 'truth.multiBuyShortfallShort', { qty: 2 }), { exact: true })
     ).toHaveCount(0)
@@ -701,10 +697,10 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(page.getByText('Indomie Mi Instan Paket Lima').first()).toBeVisible()
     const detail = /Beli 5 tidak bisa didapat/
     await expect(
-      page.getByText(copy('id', 'home.multiBuyChip', { qty: '5 · Rp 30.000' }), { exact: true })
+      page.getByText(copy('id', 'truth.multiBuy', { qty: 5, total: 'Rp 30.000' }), { exact: true })
     ).toBeVisible()
     await expect(
-      page.getByText(copy('id', 'shopping.listItemCount_other', { count: 'Maksimal 4' }), {
+      page.getByText(copy('id', 'truth.maxBuyChip', { limit: 4 }), {
         exact: true,
       })
     ).toBeVisible()
@@ -803,7 +799,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           .filter({ hasText: 'Kraft Keju Cheddar Olahan' })
           .first()
         await expect(
-          memberRow.getByText(copy(locale, 'promos.conditionMember'), { exact: true })
+          memberRow.getByText(copy(locale, 'truth.memberOnly'), { exact: true })
         ).toBeVisible()
         await expect(
           memberRow.getByText(locale === 'id' ? 'Bukan member' : 'Non-member', { exact: true })
@@ -841,9 +837,9 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         if (locale === 'id') {
           await expect(
             region.getByText(
-              copy(locale, 'campaigns.hotspotAriaSingle', {
-                name: 'Khusus member: Rp 59.800 (1 barang)',
-                price: 'belum termasuk',
+              copy(locale, 'shopping.memberOnlyExcluded_other', {
+                amount: '59.800',
+                count: 1,
               })
             )
           ).toBeVisible()
@@ -851,9 +847,9 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         } else {
           await expect(
             region.getByText(
-              copy(locale, 'campaigns.hotspotAriaSingle', {
-                name: 'Member only: Rp 59,800 (1 item)',
-                price: 'not included',
+              copy(locale, 'shopping.memberOnlyExcluded_one', {
+                amount: '59,800',
+                count: 1,
               })
             )
           ).toBeVisible()
@@ -944,7 +940,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
           .filter({ hasText: 'Kraft Keju Cheddar Olahan' })
           .first()
         await expect(
-          memberRow.getByText(copy(locale, 'promos.conditionMember'), { exact: true })
+          memberRow.getByText(copy(locale, 'truth.memberOnly'), { exact: true })
         ).toBeVisible()
         await expect(
           memberRow.getByText(locale === 'id' ? 'Bukan member' : 'Non-member', { exact: true })
@@ -995,7 +991,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         await page.setViewportSize({ width, height: 844 })
         const addLabel = copy(locale, 'shopping.addItem')
         const searchLabel = copy(locale, 'shopping.catalogSearchLabel')
-        const memberOnlyChip = copy(locale, 'promos.conditionMember')
+        const memberOnlyChip = copy(locale, 'truth.memberOnly')
         const bundleChip = copy(locale, 'home.multiBuyChip', { qty: 2 })
         await gotoWithLocale(
           page,
@@ -1070,7 +1066,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         await page.setViewportSize({ width, height: 844 })
         const addLabel = copy(locale, 'shopping.addItem')
         const searchLabel = copy(locale, 'shopping.catalogSearchLabel')
-        const memberOnlyChip = copy(locale, 'promos.conditionMember')
+        const memberOnlyChip = copy(locale, 'truth.memberOnly')
         const bundleChip = copy(locale, 'home.multiBuyChip', { qty: 2 })
         await gotoWithLocale(
           page,

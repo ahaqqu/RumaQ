@@ -167,10 +167,10 @@ test.describe('Compact product card mode (#1105)', () => {
     await gotoWithLocale(page, '/promos?fixture=multi-buy', 'id')
 
     for (const locale of LOCALES) {
-      const copy =
-        locale === 'en'
-          ? { beli2: 'Buy 2', beli3: 'Buy 3', beli5: 'Buy 5', maks4: 'Max 4' }
-          : { beli2: 'Beli 2', beli3: 'Beli 3', beli5: 'Beli 5', maks4: 'Maks 4' }
+      const beli2 = copy(locale, 'home.multiBuyChip', { qty: 2 })
+      const beli3 = copy(locale, 'home.multiBuyChip', { qty: 3 })
+      const beli5 = copy(locale, 'home.multiBuyChip', { qty: 5 })
+      const maks4 = copy(locale, 'truth.quantityLimitShort', { limit: 4 })
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport)
         for (const mode of ['image', 'compact'] as const) {
@@ -187,8 +187,8 @@ test.describe('Compact product card mode (#1105)', () => {
             .getByTestId('offer-tile')
             .filter({ hasText: 'Mi Instan Goreng Special' })
           await expect(bundleTile).toHaveCount(1)
-          await expect(bundleTile.getByText(copy.beli2, { exact: true })).toBeVisible()
-          await expect(bundleTile.getByText(copy.maks4, { exact: true })).toHaveCount(0)
+          await expect(bundleTile.getByText(beli2, { exact: true })).toBeVisible()
+          await expect(bundleTile.getByText(maks4, { exact: true })).toHaveCount(0)
           const bundleText = ((await bundleTile.textContent()) ?? '').trim()
           expect(
             bundleText,
@@ -200,8 +200,8 @@ test.describe('Compact product card mode (#1105)', () => {
             .getByTestId('offer-tile')
             .filter({ hasText: 'Beras Pandan Wangi Premium' })
           await expect(largeTile).toHaveCount(1)
-          await expect(largeTile.getByText(copy.beli3, { exact: true })).toBeVisible()
-          await expect(largeTile.getByText(copy.maks4, { exact: true })).toHaveCount(0)
+          await expect(largeTile.getByText(beli3, { exact: true })).toBeVisible()
+          await expect(largeTile.getByText(maks4, { exact: true })).toHaveCount(0)
           const largeText = ((await largeTile.textContent()) ?? '').trim()
           expect(
             largeText,
@@ -213,8 +213,8 @@ test.describe('Compact product card mode (#1105)', () => {
           const unreachableTile = page
             .getByTestId('offer-tile')
             .filter({ hasText: 'Mi Instan Kuah Spesial' })
-          await expect(unreachableTile.getByText(copy.beli5, { exact: true })).toBeVisible()
-          await expect(unreachableTile.getByText(copy.maks4, { exact: true })).toBeVisible()
+          await expect(unreachableTile.getByText(beli5, { exact: true })).toBeVisible()
+          await expect(unreachableTile.getByText(maks4, { exact: true })).toBeVisible()
           const unreachableOrdered = await unreachableTile.evaluate(
             (el, texts) => {
               const spans = Array.from(el.querySelectorAll('span'))
@@ -226,7 +226,7 @@ test.describe('Compact product card mode (#1105)', () => {
                 (beli.compareDocumentPosition(maks) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
               )
             },
-            { beli: copy.beli5, maks: copy.maks4 }
+            { beli: beli5, maks: maks4 }
           )
           expect(
             unreachableOrdered,
@@ -412,7 +412,7 @@ test.describe('Compact product card mode (#1105)', () => {
     expect(layout.descriptorInTitleRow).toBe(true)
 
     const tray = tile.locator('[data-swipe-actions]')
-    const addButton = tile.getByRole('button', { name: copy('id', 'pantry.card.addToShopping') })
+    const addButton = tile.getByRole('button', { name: copy('id', 'truth.addToShopping') })
     const tileBox = await tile.boundingBox()
     expect(tileBox).not.toBeNull()
     if (!tileBox) {
@@ -432,7 +432,7 @@ test.describe('Compact product card mode (#1105)', () => {
         return box ? Math.round(tileBox.x + tileBox.width - box.x) : 0
       })
       .toBeGreaterThanOrEqual(88)
-    await expect(addButton).toHaveText(copy('id', 'nav.shopping'))
+    await expect(addButton).toHaveText(copy('id', 'truth.addToShoppingShort'))
 
     await addButton.click()
     await expect(

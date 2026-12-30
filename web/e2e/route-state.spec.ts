@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { getCatalogCopy } from '../src/features/catalog/catalog-copy'
 import { CAMPAIGN_CURRENT_ID, REGION_JKT_ID, REGION_SBY_ID, gotoWithLocale } from './helpers'
 import { copy } from './i18n'
 
@@ -46,9 +47,10 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
     // Category and search are route-owned; ambient params survive both.
-    await page.getByRole('button', { name: copy('id', 'admin.compactColCategory') }).click()
+    const categoryLabel = getCatalogCopy('id').promosCategoryLabel
+    await page.getByRole('button', { name: categoryLabel }).click()
     await page
-      .getByRole('listbox', { name: copy('id', 'admin.compactColCategory') })
+      .getByRole('listbox', { name: categoryLabel })
       .getByRole('option', { name: copy('id', 'promos.categories.sembako') })
       .click()
     await expect(page).toHaveURL(/category=sembako/)
@@ -74,7 +76,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     // Back returns to the preserved Promo entry with its filters intact.
     await page
       .locator('main')
-      .getByRole('button', { name: copy('id', 'nav.promos') })
+      .getByRole('button', { name: copy('id', 'nav.tabs.promos') })
       .click()
     await expect(page).toHaveURL(/\/promos\?/)
     url = new URL(page.url())
@@ -152,9 +154,9 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     )
 
     // Switching tabs clears the bbox as well and preserves the fixture.
-    await page.getByRole('tab', { name: copy('id', 'admin.heldColProduct') }).click()
+    await page.getByRole('tab', { name: copy('id', 'campaigns.tabProducts') }).click()
     await expect(
-      page.getByRole('tab', { name: copy('id', 'admin.heldColProduct') })
+      page.getByRole('tab', { name: copy('id', 'campaigns.tabProducts') })
     ).toHaveAttribute('aria-selected', 'true')
     await expect.poll(() => new URL(page.url()).searchParams.get('bbox')).toBeNull()
     url = new URL(page.url())
@@ -219,19 +221,19 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     await commitSameRouteHistory(page, 'replace', '/?fixture=partial-total')
     await expect(page.getByText(/Data tidak lagi mutakhir/i)).toHaveCount(0)
     await expect(page.getByTestId('home-hero-count')).toHaveText(
-      copy('id', 'promos.suggestions.count_other', { count: 4 })
+      `4 ${copy('id', 'home.heroCountUnit')}`
     )
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
 
     await commitSameRouteHistory(page, 'push', '/?fixture=one')
     await expect(page.getByTestId('home-hero-count')).toHaveText(
-      copy('id', 'promos.suggestions.count_other', { count: 1 })
+      `1 ${copy('id', 'home.heroCountUnit')}`
     )
     await expect(page.getByTestId('offer-tile')).toHaveCount(1)
 
     await page.goBack()
     await expect(page.getByTestId('home-hero-count')).toHaveText(
-      copy('id', 'promos.suggestions.count_other', { count: 4 })
+      `4 ${copy('id', 'home.heroCountUnit')}`
     )
     await expect(page.getByTestId('offer-tile')).toHaveCount(4)
     await expect(page.getByText(/Data tidak lagi mutakhir/i)).toHaveCount(0)

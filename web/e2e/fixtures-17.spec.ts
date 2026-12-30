@@ -14,16 +14,16 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     await gotoWithLocale(page, '/?fixture=empty', 'id')
     await expect(page.getByText(copy('id', 'states.empty.title'))).toBeVisible()
     await expect(page.getByText(copy('id', 'truth.neverChecked')).first()).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: copy('id', 'pantry.card.addToShopping') })
-    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: copy('id', 'truth.addToShopping') })).toHaveCount(
+      0
+    )
   })
 
   test('2. one: shows 1 verified offer and its single store label', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=one', 'id')
     // The hero h1 is the full phrase (#996), not the bare number.
     await expect(page.getByTestId('home-hero-count')).toHaveText(
-      copy('id', 'promos.suggestions.count_other', { count: 1 })
+      `1 ${copy('id', 'home.heroCountUnit')}`
     )
     await expect(page.getByText('Superindo').first()).toBeVisible()
     await expect(page.getByText(/Termurah dari/i)).toHaveCount(0)
@@ -77,8 +77,8 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     await expect(
       page.getByText(copy('id', 'home.memberTag'), { exact: true }).first()
     ).toBeVisible()
-    await expect(page.getByText(copy('id', 'promos.conditionShelf'))).toHaveCount(0)
-    await expect(page.getByText(copy('id', 'promos.conditionMember'))).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'truth.regularPrice'))).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'truth.memberOnly'))).toHaveCount(0)
   })
 
   test('8. multi-buy: displays bundle quantity and derived unit pricing', async ({ page }) => {
@@ -100,9 +100,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       })
     ).toBeVisible()
     // The proactive Maksimal info chip never renders alongside overflow.
-    await expect(
-      page.getByText(copy('id', 'shopping.listItemCount_other', { count: 'Maksimal 2' }))
-    ).toHaveCount(0)
+    await expect(page.getByText(copy('id', 'truth.maxBuyChip', { limit: 2 }))).toHaveCount(0)
     await expect(
       page.getByText(copy('id', 'truth.quantityLimit', { limit: 2, unit: 'pcs' }))
     ).toHaveCount(0)
