@@ -1,6 +1,7 @@
-import type {
-  IngestMarketBenchmarksQuarantinedItem,
-  MarketBenchmarkObservationInput,
+import {
+  isValidIsoCalendarDate,
+  type IngestMarketBenchmarksQuarantinedItem,
+  type MarketBenchmarkObservationInput,
 } from '../../contract'
 import { newId } from '../../domain'
 import type {
@@ -43,17 +44,7 @@ const SOURCE_PRIORITY_BODETABEK: Record<MarketBenchmarkSourceCode, number> = {
   sp2kp_kemendag: 1,
 }
 
-export function isStrictCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [yStr, mStr, dStr] = value.split('-')
-  const y = Number(yStr)
-  const m = Number(mStr)
-  const d = Number(dStr)
-  if (y < 1 || m < 1 || m > 12 || d < 1 || d > 31) return false
-  const dt = new Date(0)
-  dt.setUTCFullYear(y, m - 1, d)
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
-}
+export const isStrictCalendarDate = isValidIsoCalendarDate
 
 function parseUtcDayMs(isoDate: string): number {
   const [yStr, mStr, dStr] = isoDate.split('-')
@@ -105,21 +96,17 @@ function confirmsJumpDirection(
   otherPrice: number,
   ratio: number
 ): boolean {
+  const levelDenom = Math.max(otherPrice, candidatePrice)
+  if (levelDenom <= 0 || Math.abs(otherPrice - candidatePrice) / levelDenom > 0.3) {
+    return false
+  }
   if (ratio > JUMP_UPPER_RATIO) {
-    // Upward jump confirmed when a second independent source is materially above
-    // priorPrice or closely tracks the new elevated price level.
-    return (
-      otherPrice > priorPrice &&
-      (otherPrice / priorPrice >= 1.35 ||
-        Math.abs(otherPrice - candidatePrice) / candidatePrice <= 0.3)
-    )
+    // Upward jump confirmed only when the independent source both moved materially
+    // above priorPrice AND agrees with candidatePrice within 30%.
+    return otherPrice > priorPrice && otherPrice / priorPrice >= 1.35
   }
   // Downward jump confirmed symmetrically.
-  return (
-    otherPrice < priorPrice &&
-    (otherPrice / priorPrice <= 0.75 ||
-      Math.abs(otherPrice - candidatePrice) / candidatePrice <= 0.3)
-  )
+  return otherPrice < priorPrice && otherPrice / priorPrice <= 0.75
 }
 
 export interface EvaluatedBatchResult {
@@ -133,6 +120,16 @@ export interface EvaluatedBatchResult {
   quarantined: IngestMarketBenchmarksQuarantinedItem[]
 }
 
+function observationUniqueKey(
+  sourceCode: MarketBenchmarkSourceCode,
+  commodityId: string,
+  areaCode: MarketBenchmarkAreaCode,
+  marketTier: MarketBenchmarkTier,
+  observedDate: string
+): string {
+  return `${sourceCode}|${commodityId}|${areaCode}|${marketTier}|${observedDate}`
+}
+
 /**
  * Evaluate all automated fail-closed ingest gates (Freshness, Plausible Band,
  * and Day-over-Day Jump with ±2d cross-source confirmation) in deterministic
@@ -144,7 +141,15 @@ export function evaluateIngestBatchGates(input: {
   priorAccepted: readonly BenchmarkSeriesRow[]
   todayWib: string
 }): EvaluatedBatchResult {
-  const sorted = [...input.observations].sort(
+  // Deduplicate defensively by unique tuple (keeping last in input order) so
+  // direct callers never desync counts or history from persisted DB rows.
+  const dedupedInput = new Map<string, MarketBenchmarkObservationInput>()
+  for (const obs of input.observations) {
+    const key = `${obs.sourceCode}|${obs.commoditySlug}|${obs.areaCode}|${obs.marketTier}|${obs.observedDate}`
+    dedupedInput.set(key, obs)
+  }
+
+  const sorted = [...dedupedInput.values()].sort(
     (a, b) =>
       a.observedDate.localeCompare(b.observedDate) ||
       a.commoditySlug.localeCompare(b.commoditySlug) ||
@@ -158,6 +163,7 @@ export function evaluateIngestBatchGates(input: {
   let unknownCommodityCount = 0
 
   const candidates: CandidateObservation[] = []
+  const batchCandidateKeys = new Set<string>()
   const batchCrossSourcePool = new Map<
     string,
     Array<{ sourceCode: MarketBenchmarkSourceCode; observedDate: string; priceIdr: number }>
@@ -187,6 +193,15 @@ export function evaluateIngestBatchGates(input: {
     }
 
     candidates.push({ commodity, obs })
+    batchCandidateKeys.add(
+      observationUniqueKey(
+        obs.sourceCode,
+        commodity.id,
+        obs.areaCode,
+        obs.marketTier,
+        obs.observedDate
+      )
+    )
     if (isWithinPlausibleBand(commodity, obs.priceIdr)) {
       const ck = crossSourceKey(commodity.id, obs.areaCode, obs.marketTier)
       const list = batchCrossSourcePool.get(ck) ?? []
@@ -199,7 +214,9 @@ export function evaluateIngestBatchGates(input: {
     }
   }
 
-  // Seed prior accepted map per series and cross-source map from DB history.
+  // Seed prior accepted map per series and cross-source map from DB history,
+  // excluding any row superseded by the current batch so stale pre-overwrite
+  // DB values cannot falsely confirm jumps.
   const seriesHistory = new Map<string, Array<{ observedDate: string; priceIdr: number }>>()
   const dbCrossSourcePool = new Map<
     string,
@@ -212,6 +229,15 @@ export function evaluateIngestBatchGates(input: {
     const hist = seriesHistory.get(sk) ?? []
     hist.push({ observedDate: row.observedDate, priceIdr: row.priceIdr })
     seriesHistory.set(sk, hist)
+
+    const rowKey = observationUniqueKey(
+      row.sourceCode,
+      row.commodityId,
+      row.areaCode,
+      row.marketTier,
+      row.observedDate
+    )
+    if (batchCandidateKeys.has(rowKey)) continue
 
     const ck = crossSourceKey(row.commodityId, row.areaCode, row.marketTier)
     const cs = dbCrossSourcePool.get(ck) ?? []
@@ -232,9 +258,21 @@ export function evaluateIngestBatchGates(input: {
   let acceptedCount = 0
   let quarantinedCount = 0
 
+  const evictSeriesDate = (sk: string, observedDate: string): void => {
+    const hist = seriesHistory.get(sk)
+    if (!hist) return
+    const next = hist.filter((entry) => entry.observedDate !== observedDate)
+    if (next.length !== hist.length) {
+      seriesHistory.set(sk, next)
+    }
+  }
+
   // Pass 2: evaluate plausible-band + chronological day-over-day jump gate.
   for (const { commodity, obs } of candidates) {
+    const sk = seriesKey(obs.sourceCode, commodity.id, obs.areaCode, obs.marketTier)
+
     if (!isWithinPlausibleBand(commodity, obs.priceIdr)) {
+      evictSeriesDate(sk, obs.observedDate)
       quarantinedCount += 1
       quarantined.push({
         sourceCode: obs.sourceCode,
@@ -262,7 +300,6 @@ export function evaluateIngestBatchGates(input: {
       continue
     }
 
-    const sk = seriesKey(obs.sourceCode, commodity.id, obs.areaCode, obs.marketTier)
     const hist = seriesHistory.get(sk) ?? []
     const prior = [...hist]
       .reverse()
@@ -295,6 +332,7 @@ export function evaluateIngestBatchGates(input: {
     }
 
     if (jumpQuarantined) {
+      evictSeriesDate(sk, obs.observedDate)
       quarantinedCount += 1
       quarantined.push({
         sourceCode: obs.sourceCode,
@@ -350,7 +388,7 @@ export function evaluateIngestBatchGates(input: {
   }
 
   return {
-    receivedCount: sorted.length,
+    receivedCount: input.observations.length,
     acceptedCount,
     quarantinedCount,
     rejectedFutureCount,
@@ -392,7 +430,8 @@ function computeMedianInt(prices: readonly number[]): number | null {
 
 function computePctDelta(latest: number, baseline: number): number | null {
   if (baseline <= 0) return null
-  return Math.round(((latest - baseline) / baseline) * 1000) / 10
+  const pct = Math.round(((latest - baseline) / baseline) * 1000) / 10
+  return pct === 0 ? 0 : pct
 }
 
 function pickLatestBySourcePriority(

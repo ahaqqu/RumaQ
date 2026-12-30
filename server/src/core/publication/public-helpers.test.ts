@@ -19,7 +19,6 @@ function makeClock(overrides: Partial<VersionClock> = {}): VersionClock {
     visVer: '2026-12-27 00:00:00+00:1',
     tileVer: '0',
     prodVer: '2026-12-27 00:00:00+00:1',
-    benchVer: '0|0',
     jakartaDate: '2026-12-27',
     effectiveAsOf: '2026-12-27',
     nextTransitionAt: '2026-12-27T17:00:00.000Z',
@@ -190,32 +189,38 @@ describe('computePublicationEtag', () => {
   const route = 'GET:/api/v1/offers'
   const params = { regionId: null, asOf: '2026-12-27', limit: 20 }
 
-  test('uses the v4| digest format with benchVer and differs from the v3| digest', () => {
+  test('uses the v3| digest format with prodVer and differs from the v2| digest', () => {
     const clock = makeClock({ tileVer: 'f'.repeat(32) })
     const canonicalKey = `${route}|ev=${BASE}|${canonicalJson(params)}`
-    const v4 = `W/"${sha256Hex(
-      `v4|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.prodVer}|${clock.benchVer}|${clock.jakartaDate}|${canonicalKey}`
-    ).slice(0, 24)}"`
     const v3 = `W/"${sha256Hex(
       `v3|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.prodVer}|${clock.jakartaDate}|${canonicalKey}`
     ).slice(0, 24)}"`
+    const v2 = `W/"${sha256Hex(
+      `v2|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.jakartaDate}|${canonicalKey}`
+    ).slice(0, 24)}"`
     const etag = computePublicationEtag(clock, route, params, BASE)
-    expect(etag).toBe(v4)
-    expect(etag).not.toBe(v3)
+    expect(etag).toBe(v3)
+    expect(etag).not.toBe(v2)
     expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/)
   })
 
-  test('changes when benchVer changes (new benchmark ingest or product link)', () => {
+  test('changes when product benchVer param changes without affecting non-benchmark routes', () => {
+    const clock = makeClock()
     const before = computePublicationEtag(
-      makeClock({ benchVer: '0|0' }),
+      clock,
       'GET:/api/v1/products/01930000-0000-7000-8000-000000000001',
-      { regionId: null, asOf: null },
+      { regionId: null, asOf: null, area: 'dki-jakarta', benchVer: '0|none' },
       BASE
     )
     const after = computePublicationEtag(
-      makeClock({ benchVer: '2026-12-30 05:00:00+00:1|1' }),
+      clock,
       'GET:/api/v1/products/01930000-0000-7000-8000-000000000001',
-      { regionId: null, asOf: null },
+      {
+        regionId: null,
+        asOf: null,
+        area: 'dki-jakarta',
+        benchVer: '2026-12-30 05:00:00+00:1|c1:2.0000:2026-12-30',
+      },
       BASE
     )
     expect(after).not.toBe(before)

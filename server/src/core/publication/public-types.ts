@@ -338,7 +338,6 @@ export interface VersionClock {
   visVer: string
   tileVer: string
   prodVer: string
-  benchVer: string
   jakartaDate: string
   effectiveAsOf: string
   nextTransitionAt: string

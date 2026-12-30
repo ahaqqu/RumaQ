@@ -62,7 +62,7 @@ create table app.market_benchmarks (
   quarantine_reason   text check (
     quarantine_reason is null or quarantine_reason in ('out_of_plausible_band', 'abrupt_jump')
   ),
-  source_url          text not null check (source_url ~ '^https://'),
+  source_url          text not null check (source_url ~* '^https://'),
   ingested_at         timestamptz not null default now(),
   unique (source_code, commodity_id, area_code, market_tier, observed_date),
   constraint market_benchmarks_quarantine_pair check (
@@ -84,7 +84,8 @@ create table app.commodity_product_links (
   commodity_id    uuid not null references app.commodities (id),
   unit_multiplier numeric(10, 4) not null default 1.0 check (unit_multiplier > 0),
   match_source    text not null check (match_source in ('deterministic_rule', 'admin')),
-  created_at      timestamptz not null default now()
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
 );
 
 create index commodity_product_links_commodity_idx

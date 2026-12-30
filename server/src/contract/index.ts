@@ -263,6 +263,7 @@ export {
   ingestMarketBenchmarksQuarantinedItemSchema,
   ingestMarketBenchmarksRequestSchema,
   ingestMarketBenchmarksResponseSchema,
+  isValidIsoCalendarDate,
   jabodetabekAreaCodeSchema,
   marketBenchmarkAreaCodeSchema,
   marketBenchmarkFreshnessSchema,

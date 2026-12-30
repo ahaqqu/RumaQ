@@ -9,6 +9,7 @@ export {
 } from './service'
 export {
   listCommoditiesTx,
+  readProductBenchmarkVersionTx,
   type MarketBenchmarkSql,
   type MarketBenchmarkSqlOrTx,
   type MarketBenchmarkTx,

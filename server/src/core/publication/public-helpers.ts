@@ -131,7 +131,7 @@ export function computePublicationEtag(
 ): string {
   const canonicalKey = `${route}|ev=${publicEvidenceBaseUrl ?? ''}|${canonicalJson(params)}`
   const digest = sha256Hex(
-    `v4|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.prodVer}|${clock.benchVer}|${clock.jakartaDate}|${canonicalKey}`
+    `v3|${clock.pubVer}|${clock.visVer}|${clock.tileVer}|${clock.prodVer}|${clock.jakartaDate}|${canonicalKey}`
   )
   return `W/"${digest.slice(0, 24)}"`
 }

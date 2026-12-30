@@ -1,7 +1,8 @@
 import * as v from 'valibot'
 import { httpsUrlSchema, isoDateSchema, uuidSchema } from './wire'
 
-function isValidIsoCalendarDate(value: string): boolean {
+export function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const [yStr, mStr, dStr] = value.split('-')
   const y = Number(yStr)
   const m = Number(mStr)
@@ -11,6 +12,16 @@ function isValidIsoCalendarDate(value: string): boolean {
   const probe = new Date(0)
   probe.setUTCFullYear(y, m - 1, d)
   return probe.getUTCFullYear() === y && probe.getUTCMonth() === m - 1 && probe.getUTCDate() === d
+}
+
+function hasUniqueObservationKeys(observations: MarketBenchmarkObservationInput[]): boolean {
+  const seen = new Set<string>()
+  for (const obs of observations) {
+    const key = `${obs.sourceCode}|${obs.commoditySlug}|${obs.areaCode}|${obs.marketTier}|${obs.observedDate}`
+    if (seen.has(key)) return false
+    seen.add(key)
+  }
+  return true
 }
 
 export const MARKET_BENCHMARK_SOURCE_CODES = [
@@ -117,7 +128,11 @@ export const ingestMarketBenchmarksRequestSchema = v.strictObject({
   observations: v.pipe(
     v.array(marketBenchmarkObservationInputSchema),
     v.minLength(1),
-    v.maxLength(1000)
+    v.maxLength(1000),
+    v.check(
+      hasUniqueObservationKeys,
+      'observations must not contain duplicate (sourceCode, commoditySlug, areaCode, marketTier, observedDate) keys'
+    )
   ),
 })
 export type IngestMarketBenchmarksRequest = v.InferOutput<

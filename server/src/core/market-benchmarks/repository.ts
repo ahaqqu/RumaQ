@@ -1,4 +1,4 @@
-import postgres, { type Sql, type TransactionSql } from 'postgres'
+import type { Sql, TransactionSql } from 'postgres'
 import type {
   BenchmarkSeriesRow,
   CommodityBaseUnit,
@@ -23,6 +23,10 @@ export type MarketBenchmarkSql = Sql
 export type MarketBenchmarkTx = TransactionSql
 export type MarketBenchmarkSqlOrTx = Sql | TransactionSql
 export type { Sql, TransactionSql } from 'postgres'
+
+export async function lockMarketBenchmarksIngestTx(tx: MarketBenchmarkTx): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtextextended('market_benchmarks_ingest', 0))`
+}
 
 export async function readTodayWibDateTx(tx: MarketBenchmarkSqlOrTx, now?: Date): Promise<string> {
   const nowInstant = now ? now.toISOString() : null
@@ -150,66 +154,107 @@ export async function upsertMarketBenchmarksTx(
     deduped.set(key, row)
   }
 
-  for (const row of deduped.values()) {
-    await tx`
-      insert into app.market_benchmarks (
-        id,
-        source_code,
-        commodity_id,
-        area_code,
-        market_tier,
-        observed_date,
-        price_idr,
-        prev_price_idr,
-        source_raw_min_idr,
-        source_raw_max_idr,
-        sanity_status,
-        quarantine_reason,
-        source_url
-      )
-      values (
-        ${row.id}::uuid,
-        ${row.sourceCode},
-        ${row.commodityId}::uuid,
-        ${row.areaCode},
-        ${row.marketTier},
-        ${row.observedDate}::date,
-        ${row.priceIdr}::bigint,
-        ${row.prevPriceIdr}::bigint,
-        ${row.sourceRawMinIdr}::bigint,
-        ${row.sourceRawMaxIdr}::bigint,
-        ${row.sanityStatus},
-        ${row.quarantineReason},
-        ${row.sourceUrl}
-      )
-      on conflict (source_code, commodity_id, area_code, market_tier, observed_date)
-      do update set
-        price_idr = excluded.price_idr,
-        prev_price_idr = excluded.prev_price_idr,
-        source_raw_min_idr = excluded.source_raw_min_idr,
-        source_raw_max_idr = excluded.source_raw_max_idr,
-        sanity_status = excluded.sanity_status,
-        quarantine_reason = excluded.quarantine_reason,
-        source_url = excluded.source_url,
-        ingested_at = now()
-      where (
-        app.market_benchmarks.price_idr,
-        app.market_benchmarks.prev_price_idr,
-        app.market_benchmarks.source_raw_min_idr,
-        app.market_benchmarks.source_raw_max_idr,
-        app.market_benchmarks.sanity_status,
-        app.market_benchmarks.quarantine_reason,
-        app.market_benchmarks.source_url
-      ) is distinct from (
-        excluded.price_idr,
-        excluded.prev_price_idr,
-        excluded.source_raw_min_idr,
-        excluded.source_raw_max_idr,
-        excluded.sanity_status,
-        excluded.quarantine_reason,
-        excluded.source_url
-      )`
-  }
+  const batch = [...deduped.values()]
+  const ids = batch.map((r) => r.id)
+  const sourceCodes = batch.map((r) => r.sourceCode)
+  const commodityIds = batch.map((r) => r.commodityId)
+  const areaCodes = batch.map((r) => r.areaCode)
+  const marketTiers = batch.map((r) => r.marketTier)
+  const observedDates = batch.map((r) => r.observedDate)
+  const prices = batch.map((r) => r.priceIdr)
+  const prevPrices = batch.map((r) => r.prevPriceIdr)
+  const rawMins = batch.map((r) => r.sourceRawMinIdr)
+  const rawMaxes = batch.map((r) => r.sourceRawMaxIdr)
+  const sanityStatuses = batch.map((r) => r.sanityStatus)
+  const quarantineReasons = batch.map((r) => r.quarantineReason)
+  const sourceUrls = batch.map((r) => r.sourceUrl)
+
+  await tx`
+    insert into app.market_benchmarks (
+      id,
+      source_code,
+      commodity_id,
+      area_code,
+      market_tier,
+      observed_date,
+      price_idr,
+      prev_price_idr,
+      source_raw_min_idr,
+      source_raw_max_idr,
+      sanity_status,
+      quarantine_reason,
+      source_url
+    )
+    select
+      v.id,
+      v.source_code,
+      v.commodity_id,
+      v.area_code,
+      v.market_tier,
+      v.observed_date,
+      v.price_idr,
+      v.prev_price_idr,
+      v.source_raw_min_idr,
+      v.source_raw_max_idr,
+      v.sanity_status,
+      v.quarantine_reason,
+      v.source_url
+    from unnest(
+      ${ids}::uuid[],
+      ${sourceCodes}::text[],
+      ${commodityIds}::uuid[],
+      ${areaCodes}::text[],
+      ${marketTiers}::text[],
+      ${observedDates}::date[],
+      ${prices}::bigint[],
+      ${prevPrices}::bigint[],
+      ${rawMins}::bigint[],
+      ${rawMaxes}::bigint[],
+      ${sanityStatuses}::text[],
+      ${quarantineReasons}::text[],
+      ${sourceUrls}::text[]
+    ) as v(
+      id,
+      source_code,
+      commodity_id,
+      area_code,
+      market_tier,
+      observed_date,
+      price_idr,
+      prev_price_idr,
+      source_raw_min_idr,
+      source_raw_max_idr,
+      sanity_status,
+      quarantine_reason,
+      source_url
+    )
+    on conflict (source_code, commodity_id, area_code, market_tier, observed_date)
+    do update set
+      price_idr = excluded.price_idr,
+      prev_price_idr = excluded.prev_price_idr,
+      source_raw_min_idr = excluded.source_raw_min_idr,
+      source_raw_max_idr = excluded.source_raw_max_idr,
+      sanity_status = excluded.sanity_status,
+      quarantine_reason = excluded.quarantine_reason,
+      source_url = excluded.source_url,
+      ingested_at = now()
+    where (
+      app.market_benchmarks.price_idr,
+      app.market_benchmarks.prev_price_idr,
+      app.market_benchmarks.source_raw_min_idr,
+      app.market_benchmarks.source_raw_max_idr,
+      app.market_benchmarks.sanity_status,
+      app.market_benchmarks.quarantine_reason,
+      app.market_benchmarks.source_url
+    ) is distinct from (
+      excluded.price_idr,
+      excluded.prev_price_idr,
+      excluded.source_raw_min_idr,
+      excluded.source_raw_max_idr,
+      excluded.sanity_status,
+      excluded.quarantine_reason,
+      excluded.source_url
+    )`
 }
 
 export async function listMatchableProductsTx(
@@ -273,9 +318,10 @@ export async function syncDeterministicCommodityLinksTx(
       delete from app.commodity_product_links
       where match_source = 'deterministic_rule'
         and not (product_id = any(${matchedIds}::uuid[]))`
-  }
 
-  for (const link of links) {
+    const commodityIds = links.map((l) => l.commodityId)
+    const multipliers = links.map((l) => l.unitMultiplier)
+
     await tx`
       insert into app.commodity_product_links (
         product_id,
@@ -283,15 +329,20 @@ export async function syncDeterministicCommodityLinksTx(
         unit_multiplier,
         match_source
       )
-      values (
-        ${link.productId}::uuid,
-        ${link.commodityId}::uuid,
-        ${link.unitMultiplier}::numeric(10, 4),
+      select
+        v.product_id,
+        v.commodity_id,
+        v.unit_multiplier,
         'deterministic_rule'
-      )
+      from unnest(
+        ${matchedIds}::uuid[],
+        ${commodityIds}::uuid[],
+        ${multipliers}::numeric(10, 4)[]
+      ) as v(product_id, commodity_id, unit_multiplier)
       on conflict (product_id) do update set
         commodity_id = excluded.commodity_id,
-        unit_multiplier = excluded.unit_multiplier
+        unit_multiplier = excluded.unit_multiplier,
+        updated_at = now()
       where app.commodity_product_links.match_source = 'deterministic_rule'
         and (
           app.commodity_product_links.commodity_id,
@@ -306,6 +357,31 @@ export async function syncDeterministicCommodityLinksTx(
     select count(*)::int as total
     from app.commodity_product_links`
   return Number((countRow as { total: number }).total)
+}
+
+/**
+ * Compact ETag version tag scoped to accepted market benchmarks and one product's
+ * commodity link (including `updated_at`), keeping all market-benchmarks SQL inside
+ * this repository without churning non-product public ETags.
+ */
+export async function readProductBenchmarkVersionTx(
+  tx: MarketBenchmarkSqlOrTx,
+  productId: string
+): Promise<string> {
+  const [row] = await tx`
+    select
+      coalesce(
+        (select max(ingested_at)::text || ':' || count(*)::text
+         from app.market_benchmarks
+         where sanity_status = 'accepted'),
+        '0'
+      ) || '|' || coalesce(
+        (select commodity_id::text || ':' || unit_multiplier::text || ':' || updated_at::text
+         from app.commodity_product_links
+         where product_id = ${productId}::uuid),
+        'none'
+      ) as bench_ver`
+  return String((row as { bench_ver: string }).bench_ver)
 }
 
 export async function readMarketBenchmarksVersionClockTx(
@@ -374,49 +450,27 @@ export async function listPublicAcceptedBenchmarksTx(
   const areas: JabodetabekAreaCode[] =
     areaCode === 'dki-jakarta' ? ['dki-jakarta'] : [areaCode, 'dki-jakarta']
 
-  const rows =
-    commodityIds === undefined
-      ? await tx`
-          select
-            id,
-            source_code,
-            commodity_id,
-            area_code,
-            market_tier,
-            observed_date::text as observed_date,
-            price_idr,
-            prev_price_idr,
-            sanity_status,
-            quarantine_reason,
-            source_url
-          from app.market_benchmarks
-          where sanity_status = 'accepted'
-            and area_code = any(${areas}::text[])
-            and observed_date between (${effectiveAsOf}::date - interval '7 days')::date
-                                  and ${effectiveAsOf}::date
-            and (${!retailOnly}::boolean or market_tier = 'market_retail')
-          order by observed_date asc, source_code asc`
-      : await tx`
-          select
-            id,
-            source_code,
-            commodity_id,
-            area_code,
-            market_tier,
-            observed_date::text as observed_date,
-            price_idr,
-            prev_price_idr,
-            sanity_status,
-            quarantine_reason,
-            source_url
-          from app.market_benchmarks
-          where sanity_status = 'accepted'
-            and area_code = any(${areas}::text[])
-            and commodity_id = any(${[...commodityIds]}::uuid[])
-            and observed_date between (${effectiveAsOf}::date - interval '7 days')::date
-                                  and ${effectiveAsOf}::date
-            and (${!retailOnly}::boolean or market_tier = 'market_retail')
-          order by observed_date asc, source_code asc`
+  const rows = await tx`
+    select
+      id,
+      source_code,
+      commodity_id,
+      area_code,
+      market_tier,
+      observed_date::text as observed_date,
+      price_idr,
+      prev_price_idr,
+      sanity_status,
+      quarantine_reason,
+      source_url
+    from app.market_benchmarks
+    where sanity_status = 'accepted'
+      and area_code = any(${areas}::text[])
+      ${commodityIds !== undefined ? tx`and commodity_id = any(${[...commodityIds]}::uuid[])` : tx``}
+      and observed_date between (${effectiveAsOf}::date - interval '7 days')::date
+                            and ${effectiveAsOf}::date
+      and (${!retailOnly}::boolean or market_tier = 'market_retail')
+    order by observed_date asc, source_code asc`
 
   return rows.map((raw) => {
     const r = raw as {
@@ -502,6 +556,3 @@ export async function listCommodityProductLinksTx(
 export function isPostgresUniqueViolation(error: unknown): boolean {
   return (error as { code?: string }).code === '23505'
 }
-
-// Keep postgres namespace imported cleanly as the sole SQL home.
-export const _pgTypeMarker: typeof postgres = postgres

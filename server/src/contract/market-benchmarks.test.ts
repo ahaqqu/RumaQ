@@ -67,6 +67,13 @@ describe('market-benchmarks wire contract', () => {
         observations: [{ ...first, commoditySlug: 'Bad_Slug!' }],
       }).success
     ).toBe(false)
+    // Duplicate (sourceCode, commoditySlug, areaCode, marketTier, observedDate) key in one batch is refused.
+    expect(
+      v.safeParse(ingestMarketBenchmarksRequestSchema, {
+        ...base,
+        observations: [first, { ...first, priceIdr: first.priceIdr + 500 }],
+      }).success
+    ).toBe(false)
   })
 
   it('validates Jabodetabek area codes and rejects nasional on public endpoints', () => {

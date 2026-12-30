@@ -64,6 +64,21 @@ const COMMODITIES: CommodityRecord[] = [
     sortOrder: 60,
   },
   {
+    id: '01930000-0000-7000-8000-000000002009',
+    slug: 'tepung-terigu',
+    displayNameId: 'Tepung Terigu',
+    displayNameEn: 'Wheat Flour',
+    categoryGroup: 'minyak_gula',
+    baseUnit: 'kg',
+    hetIdr: null,
+    hapMinIdr: null,
+    hapMaxIdr: null,
+    regulationRef: null,
+    plausibleMinIdr: 7000,
+    plausibleMaxIdr: 25000,
+    sortOrder: 90,
+  },
+  {
     id: '01930000-0000-7000-8000-000000002011',
     slug: 'daging-ayam-ras',
     displayNameId: 'Daging Ayam Ras Segar',
@@ -92,6 +107,36 @@ const COMMODITIES: CommodityRecord[] = [
     plausibleMinIdr: 22000,
     plausibleMaxIdr: 75000,
     sortOrder: 120,
+  },
+  {
+    id: '01930000-0000-7000-8000-000000002013',
+    slug: 'daging-sapi-murni',
+    displayNameId: 'Daging Sapi Murni',
+    displayNameEn: 'Pure Beef',
+    categoryGroup: 'protein',
+    baseUnit: 'kg',
+    hetIdr: null,
+    hapMinIdr: null,
+    hapMaxIdr: null,
+    regulationRef: null,
+    plausibleMinIdr: 80000,
+    plausibleMaxIdr: 220000,
+    sortOrder: 130,
+  },
+  {
+    id: '01930000-0000-7000-8000-000000002016',
+    slug: 'ikan-lele',
+    displayNameId: 'Ikan Lele',
+    displayNameEn: 'Catfish',
+    categoryGroup: 'protein',
+    baseUnit: 'kg',
+    hetIdr: null,
+    hapMinIdr: null,
+    hapMaxIdr: null,
+    regulationRef: null,
+    plausibleMinIdr: 15000,
+    plausibleMaxIdr: 55000,
+    sortOrder: 160,
   },
   {
     id: '01930000-0000-7000-8000-000000002019',
@@ -234,6 +279,93 @@ describe('deterministic commodity-product matcher', () => {
         productId: '01930000-0000-7000-8000-000000003005',
         commodityId: '01930000-0000-7000-8000-000000002012', // ayam-broiler-ekor (ekor)
         unitMultiplier: 1,
+      },
+    ])
+  })
+
+  it('rejects real-world supermarket false positives, enforces categorySlug, and matches plain Segitiga Biru flour (A4)', () => {
+    const products: MatchableProductRow[] = [
+      // False positives that MUST return null:
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004001',
+        name: 'Roti Tawar Pandan Wangi',
+        sizeValue: 400,
+        sizeUnit: 'g',
+        categorySlug: 'roti-bakery-cake',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004002',
+        brand: 'Masako',
+        name: 'Kaldu Rasa Daging Ayam',
+        sizeValue: 250,
+        sizeUnit: 'g',
+        categorySlug: 'bumbu-bahan-masak',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004003',
+        name: 'Daging Sapi Wagyu Saikoro',
+        sizeValue: 500,
+        sizeUnit: 'g',
+        categorySlug: 'sapi-beef',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004004',
+        name: 'Ikan Lele Goreng Matang',
+        sizeValue: 500,
+        sizeUnit: 'g',
+        categorySlug: 'ikan-seafood',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004005',
+        name: 'Regulator Gas Elpiji 3 kg',
+        sizeValue: 1,
+        sizeUnit: 'pcs',
+        categorySlug: 'perlengkapan-rumah',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004006',
+        brand: 'Barco',
+        name: 'Minyak Goreng Kelapa',
+        sizeValue: 1000,
+        sizeUnit: 'ml',
+        categorySlug: 'minyak-goreng',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004007',
+        name: 'Bawang Merah',
+        sizeValue: 250,
+        sizeUnit: 'g',
+        categorySlug: 'snack', // incompatible category blocks match
+      }),
+      // Positive cases that MUST match:
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004008',
+        brand: 'Bogasari Segitiga Biru',
+        name: 'Tepung Terigu Serbaguna',
+        sizeValue: 1000,
+        sizeUnit: 'g',
+        categorySlug: 'tepung-bahan-kue',
+      }),
+      makeProduct({
+        id: '01930000-0000-7000-8000-000000004009',
+        name: 'Bawang Merah.',
+        sizeValue: 500,
+        sizeUnit: 'g',
+        categorySlug: 'sayuran',
+      }),
+    ]
+
+    const links = matchProductsToCommodities(products, COMMODITIES)
+    expect(links).toEqual([
+      {
+        productId: '01930000-0000-7000-8000-000000004008',
+        commodityId: '01930000-0000-7000-8000-000000002009', // tepung-terigu
+        unitMultiplier: 1,
+      },
+      {
+        productId: '01930000-0000-7000-8000-000000004009',
+        commodityId: '01930000-0000-7000-8000-000000002019', // bawang-merah
+        unitMultiplier: 0.5,
       },
     ])
   })

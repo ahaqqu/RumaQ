@@ -6,6 +6,7 @@ import {
   getPublicMarketBenchmarks,
   ingestMarketBenchmarks,
   listCommoditiesTx,
+  readProductBenchmarkVersionTx,
   resolveProductMarketBenchmarksTx,
 } from './index'
 
@@ -195,5 +196,139 @@ describePg('core/market-benchmarks PG17 integration', () => {
     expect(saniaBench.unitMultiplier).toBe(2)
     expect(saniaBench.baseRetailPriceIdr).toBe(19500)
     expect(saniaBench.scaledRetailPriceIdr).toBe(39000)
+
+    // A5: updating a product link bumps updated_at and changes readProductBenchmarkVersionTx.
+    const verBefore = await readProductBenchmarkVersionTx(d.readonly, saniaProductId)
+    await d.app`
+      update app.products
+      set size_value = 1000
+      where id = ${saniaProductId}::uuid`
+    await ingestMarketBenchmarks(d.app, {
+      idempotencyKey: 'bench-key-link-update',
+      route: '/internal/v1/market-benchmarks/ingest',
+      body: {
+        sourceRunRef: 'test-run-link-update',
+        observations: [
+          {
+            sourceCode: 'pihps_bi',
+            commoditySlug: 'minyak-kemasan',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: '2026-12-29',
+            priceIdr: 19500,
+            prevPriceIdr: 19000,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'HTTPS://www.bi.go.id/hargapangan/WebSite/TabelHarga/GetGridDataDaerah', // A7 uppercase HTTPS
+          },
+        ],
+      },
+      now,
+    })
+    const verAfter = await readProductBenchmarkVersionTx(d.readonly, saniaProductId)
+    expect(verAfter).not.toBe(verBefore)
+  })
+
+  test('handles extreme stale/future dates without PG overflow (A2) and serializes concurrent ingests cleanly (A6)', async () => {
+    const d = db()
+    const now = new Date('2026-12-30T05:00:00.000Z')
+
+    // A2: 0001-01-01 and 9999-12-31 must be counted cleanly without crashing PG date math.
+    const extreme = await ingestMarketBenchmarks(d.app, {
+      idempotencyKey: 'bench-key-extreme-dates',
+      route: '/internal/v1/market-benchmarks/ingest',
+      body: {
+        sourceRunRef: 'extreme-dates',
+        observations: [
+          {
+            sourceCode: 'info_pangan_jakarta',
+            commoditySlug: 'minyakita',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: '0001-01-01',
+            priceIdr: 15700,
+            prevPriceIdr: null,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://infopangan.jakarta.go.id/api',
+          },
+          {
+            sourceCode: 'info_pangan_jakarta',
+            commoditySlug: 'minyakita',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: '9999-12-31',
+            priceIdr: 15700,
+            prevPriceIdr: null,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://infopangan.jakarta.go.id/api',
+          },
+        ],
+      },
+      now,
+    })
+    expect(extreme.status).toBe(200)
+    expect(extreme.body.rejectedStaleCount).toBe(1)
+    expect(extreme.body.rejectedFutureCount).toBe(1)
+    expect(extreme.body.acceptedCount).toBe(0)
+
+    // A6: Concurrent ingests with same key and distinct keys serialize via advisory lock without deadlocks.
+    const sharedBody = {
+      sourceRunRef: 'concurrent-shared',
+      observations: [
+        {
+          sourceCode: 'pihps_bi' as const,
+          commoditySlug: 'beras-medium',
+          areaCode: 'kota-bogor' as const,
+          marketTier: 'market_retail' as const,
+          observedDate: '2026-12-29',
+          priceIdr: 14000,
+          prevPriceIdr: null,
+          sourceRawMinIdr: null,
+          sourceRawMaxIdr: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+      ],
+    }
+    const distinctBody = {
+      sourceRunRef: 'concurrent-distinct',
+      observations: [
+        {
+          sourceCode: 'pihps_bi' as const,
+          commoditySlug: 'beras-premium',
+          areaCode: 'kota-bogor' as const,
+          marketTier: 'market_retail' as const,
+          observedDate: '2026-12-29',
+          priceIdr: 15500,
+          prevPriceIdr: null,
+          sourceRawMinIdr: null,
+          sourceRawMaxIdr: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+      ],
+    }
+    const [r1, r2, r3] = await Promise.all([
+      ingestMarketBenchmarks(d.app, {
+        idempotencyKey: 'bench-concurrent-same',
+        route: '/internal/v1/market-benchmarks/ingest',
+        body: sharedBody,
+        now,
+      }),
+      ingestMarketBenchmarks(d.app, {
+        idempotencyKey: 'bench-concurrent-same',
+        route: '/internal/v1/market-benchmarks/ingest',
+        body: sharedBody,
+        now,
+      }),
+      ingestMarketBenchmarks(d.app, {
+        idempotencyKey: 'bench-concurrent-other',
+        route: '/internal/v1/market-benchmarks/ingest',
+        body: distinctBody,
+        now,
+      }),
+    ])
+    expect(r1).toEqual(r2)
+    expect(r3.body.acceptedCount).toBe(1)
   })
 })

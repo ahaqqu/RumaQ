@@ -2727,11 +2727,16 @@ describePg('public offers search contract (#999)', () => {
     const prodDki = await readonlyApp.request(
       `http://rumaq.test/api/v1/products/${oilProd.productId}?asOf=${todayWib}`
     )
+    const prodDkiExplicit = await readonlyApp.request(
+      `http://rumaq.test/api/v1/products/${oilProd.productId}?area=dki-jakarta&asOf=${todayWib}`
+    )
     const prodDepok = await readonlyApp.request(
       `http://rumaq.test/api/v1/products/${oilProd.productId}?area=kota-depok&asOf=${todayWib}`
     )
     expect(prodDki.status).toBe(200)
+    expect(prodDkiExplicit.status).toBe(200)
     expect(prodDepok.status).toBe(200)
+    expect(prodDkiExplicit.headers.get('etag')).toBe(prodDki.headers.get('etag'))
     expect(prodDepok.headers.get('etag')).not.toBe(prodDki.headers.get('etag'))
 
     const prodDepokBody = (await prodDepok.json()) as {
@@ -2749,16 +2754,51 @@ describePg('public offers search contract (#999)', () => {
     expect(prodDepokBody.marketBenchmark?.isFallbackArea).toBe(true)
     expect(prodDepokBody.marketBenchmark?.observedAreaCode).toBe('dki-jakarta')
 
-    // GET /api/v1/offers stays lean and does NOT attach marketBenchmark.
+    // GET /api/v1/offers stays lean, does NOT attach marketBenchmark, and its ETag
+    // does NOT churn when market benchmarks update (B1).
     const offersRes = await readonlyApp.request(
       `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=${todayWib}`
     )
     expect(offersRes.status).toBe(200)
+    const offersEtagBefore = offersRes.headers.get('etag')
+    const prodEtagBefore = prodDki.headers.get('etag')
     const offersBody = (await offersRes.json()) as {
       items: Array<Record<string, unknown>>
     }
     const targetOffer = offersBody.items.find((o) => o.offerId === offer.offerId)!
     expect(targetOffer).toBeDefined()
     expect('marketBenchmark' in targetOffer).toBe(false)
+
+    await ingestMarketBenchmarks(db.app, {
+      idempotencyKey: 'public-bench-test-2',
+      route: '/internal/v1/market-benchmarks/ingest',
+      body: {
+        sourceRunRef: 'public-test-price-bump',
+        observations: [
+          {
+            sourceCode: 'info_pangan_jakarta',
+            commoditySlug: 'minyakita',
+            areaCode: 'dki-jakarta',
+            marketTier: 'market_retail',
+            observedDate: todayWib,
+            priceIdr: 16100,
+            prevPriceIdr: 15900,
+            sourceRawMinIdr: null,
+            sourceRawMaxIdr: null,
+            sourceUrl: 'https://infopangan.jakarta.go.id/api2/v1/public/master-data/commodities',
+          },
+        ],
+      },
+    })
+
+    const offersAfter = await readonlyApp.request(
+      `http://rumaq.test/api/v1/offers?regionId=${src.regionId}&asOf=${todayWib}`
+    )
+    expect(offersAfter.headers.get('etag')).toBe(offersEtagBefore)
+
+    const prodAfter = await readonlyApp.request(
+      `http://rumaq.test/api/v1/products/${oilProd.productId}?asOf=${todayWib}`
+    )
+    expect(prodAfter.headers.get('etag')).not.toBe(prodEtagBefore)
   })
 })

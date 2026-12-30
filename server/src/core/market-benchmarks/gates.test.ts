@@ -251,6 +251,173 @@ describe('market-benchmarks sanity gates', () => {
     expect(res.acceptedCount).toBe(2)
     expect(res.quarantinedCount).toBe(0)
   })
+
+  it('rejects false cross-source confirmation when the second source disagrees with candidate level (A1)', () => {
+    const upwardRes = evaluateIngestBatchGates({
+      todayWib: '2026-12-30',
+      commoditiesBySlug: COMMODITIES_BY_SLUG,
+      priorAccepted: [
+        {
+          id: '01930000-0000-7000-8000-000000009011',
+          sourceCode: 'pihps_bi',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-28',
+          priceIdr: 40000,
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+        {
+          id: '01930000-0000-7000-8000-000000009012',
+          sourceCode: 'info_pangan_jakarta',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 55000, // steady 1.375x baseline above PIHPS, but >2x below 115000 typo
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://infopangan.jakarta.go.id/api',
+        },
+      ],
+      observations: [
+        {
+          sourceCode: 'pihps_bi',
+          commoditySlug: 'bawang-merah',
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 115000, // 2.875x enumerator glitch
+          prevPriceIdr: null,
+          sourceRawMinIdr: null,
+          sourceRawMaxIdr: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+      ],
+    })
+    expect(upwardRes.acceptedCount).toBe(0)
+    expect(upwardRes.quarantinedCount).toBe(1)
+    expect(upwardRes.quarantined[0]?.reason).toBe('abrupt_jump')
+
+    const downwardRes = evaluateIngestBatchGates({
+      todayWib: '2026-12-30',
+      commoditiesBySlug: COMMODITIES_BY_SLUG,
+      priorAccepted: [
+        {
+          id: '01930000-0000-7000-8000-000000009013',
+          sourceCode: 'info_pangan_jakarta',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-28',
+          priceIdr: 40000,
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://infopangan.jakarta.go.id/api',
+        },
+        {
+          id: '01930000-0000-7000-8000-000000009014',
+          sourceCode: 'pihps_bi',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 30000, // 0.75x of 40000, but 2.5x higher than 12000 crash
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+      ],
+      observations: [
+        {
+          sourceCode: 'info_pangan_jakarta',
+          commoditySlug: 'bawang-merah',
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 12000, // 0.30x crash
+          prevPriceIdr: null,
+          sourceRawMinIdr: null,
+          sourceRawMaxIdr: null,
+          sourceUrl: 'https://infopangan.jakarta.go.id/api',
+        },
+      ],
+    })
+    expect(downwardRes.acceptedCount).toBe(0)
+    expect(downwardRes.quarantinedCount).toBe(1)
+    expect(downwardRes.quarantined[0]?.reason).toBe('abrupt_jump')
+  })
+
+  it('supersedes stale DB cross-source values and evicts quarantined dates from seriesHistory (A3)', () => {
+    const res = evaluateIngestBatchGates({
+      todayWib: '2026-12-30',
+      commoditiesBySlug: COMMODITIES_BY_SLUG,
+      priorAccepted: [
+        {
+          id: '01930000-0000-7000-8000-000000009021',
+          sourceCode: 'info_pangan_jakarta',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-28',
+          priceIdr: 40000,
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://infopangan.jakarta.go.id/api',
+        },
+        {
+          id: '01930000-0000-7000-8000-000000009022',
+          sourceCode: 'pihps_bi',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 78000, // stale DB row being corrected to 41000 in this batch
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+      ],
+      observations: [
+        {
+          sourceCode: 'pihps_bi',
+          commoditySlug: 'bawang-merah',
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 41000, // supersedes stale 78000
+          prevPriceIdr: null,
+          sourceRawMinIdr: null,
+          sourceRawMaxIdr: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+        {
+          sourceCode: 'info_pangan_jakarta',
+          commoditySlug: 'bawang-merah',
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 80000, // must NOT be confirmed by stale pre-overwrite 78000
+          prevPriceIdr: null,
+          sourceRawMinIdr: null,
+          sourceRawMaxIdr: null,
+          sourceUrl: 'https://infopangan.jakarta.go.id/api',
+        },
+      ],
+    })
+    expect(res.acceptedCount).toBe(1)
+    expect(res.quarantinedCount).toBe(1)
+    expect(res.quarantined[0]?.sourceCode).toBe('info_pangan_jakarta')
+    expect(res.quarantined[0]?.reason).toBe('abrupt_jump')
+  })
 })
 
 describe('market-benchmarks public area & product resolution', () => {
@@ -403,5 +570,45 @@ describe('market-benchmarks public area & product resolution', () => {
     expect(productBench.baseRetailPriceIdr).toBe(16500)
     expect(productBench.isFallbackArea).toBe(true)
     expect(productBench.observedAreaCode).toBe('dki-jakarta')
+  })
+
+  it('normalizes negative zero delta7dPct to +0 (B3)', () => {
+    const res = resolveAreaBenchmarks({
+      commodities: [COMMODITY_BAWANG],
+      acceptedRows: [
+        {
+          id: '10',
+          sourceCode: 'pihps_bi',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-28',
+          priceIdr: 100001,
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+        {
+          id: '11',
+          sourceCode: 'pihps_bi',
+          commodityId: COMMODITY_BAWANG.id,
+          areaCode: 'dki-jakarta',
+          marketTier: 'market_retail',
+          observedDate: '2026-12-29',
+          priceIdr: 100000,
+          prevPriceIdr: null,
+          sanityStatus: 'accepted',
+          quarantineReason: null,
+          sourceUrl: 'https://www.bi.go.id/hargapangan',
+        },
+      ],
+      area: 'dki-jakarta',
+      asOfDate: '2026-12-30',
+      nextTransitionAt: '2026-12-30T17:00:00.000Z',
+    })
+    const delta = res.commodities[0]!.retail!.delta7dPct
+    expect(delta).toBe(0)
+    expect(Object.is(delta, -0)).toBe(false)
   })
 })

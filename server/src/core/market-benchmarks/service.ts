@@ -8,8 +8,11 @@ import {
 } from '../ingest'
 import {
   CROSS_SOURCE_CONFIRM_WINDOW_DAYS,
+  INGEST_MAX_AGE_DAYS,
   JUMP_LOOKBACK_DAYS,
+  calendarDayDiff,
   evaluateIngestBatchGates,
+  isStrictCalendarDate,
   resolveAreaBenchmarks,
   resolveProductBenchmarksFromRows,
   shiftIsoDate,
@@ -22,6 +25,7 @@ import {
   listMatchableProductsTx,
   listPublicAcceptedBenchmarksTx,
   listRecentAcceptedBenchmarksForIngestTx,
+  lockMarketBenchmarksIngestTx,
   readMarketBenchmarksVersionClockTx,
   readTodayWibDateTx,
   syncDeterministicCommodityLinksTx,
@@ -86,20 +90,51 @@ export async function ingestMarketBenchmarks(
   for (let attempt = 1; attempt <= MAX_INGEST_ATTEMPTS; attempt++) {
     try {
       return await sql.begin(async (tx) => {
+        // Serialize concurrent ingest transactions so jump-gate history reads and
+        // deterministic link syncs never interleave or deadlock on commodity_product_links.
+        await lockMarketBenchmarksIngestTx(tx)
+
+        const existingInTx = await findIngestRequest(tx, {
+          clientId: CLIENT_ID_PIPELINE,
+          idempotencyKey: input.idempotencyKey,
+        })
+        if (existingInTx !== null) {
+          if (!digestsEqual(existingInTx.requestHashHex, requestHashHex)) {
+            throw new IdempotencyConflictError(input.idempotencyKey)
+          }
+          return {
+            status: existingInTx.responseStatus,
+            body: existingInTx.responseBody as IngestMarketBenchmarksResponse,
+          }
+        }
+
         const [todayWib, commodities] = await Promise.all([
           readTodayWibDateTx(tx, input.now),
           listCommoditiesTx(tx),
         ])
         const commoditiesBySlug = new Map(commodities.map((c) => [c.slug, c]))
 
-        const dates = input.body.observations.map((o) => o.observedDate).sort()
-        const minBatchDate = dates[0] ?? todayWib
-        const maxBatchDate = dates[dates.length - 1] ?? todayWib
+        // Bound lookback strictly to in-window dates so extreme stale/future inputs
+        // (e.g. 0001-01-01 or 9999-12-31) never overflow PG dates or scan years of history.
+        const inWindowDates = input.body.observations
+          .map((o) => o.observedDate)
+          .filter((d) => {
+            if (!isStrictCalendarDate(d)) return false
+            const age = calendarDayDiff(todayWib, d)
+            return age >= 0 && age <= INGEST_MAX_AGE_DAYS
+          })
+          .sort()
 
-        const priorAccepted = await listRecentAcceptedBenchmarksForIngestTx(tx, {
-          minObservedDate: shiftIsoDate(minBatchDate, -JUMP_LOOKBACK_DAYS),
-          maxObservedDate: shiftIsoDate(maxBatchDate, CROSS_SOURCE_CONFIRM_WINDOW_DAYS),
-        })
+        const priorAccepted =
+          inWindowDates.length === 0
+            ? []
+            : await listRecentAcceptedBenchmarksForIngestTx(tx, {
+                minObservedDate: shiftIsoDate(inWindowDates[0]!, -JUMP_LOOKBACK_DAYS),
+                maxObservedDate: shiftIsoDate(
+                  inWindowDates[inWindowDates.length - 1]!,
+                  CROSS_SOURCE_CONFIRM_WINDOW_DAYS
+                ),
+              })
 
         const evaluated = evaluateIngestBatchGates({
           observations: input.body.observations,
