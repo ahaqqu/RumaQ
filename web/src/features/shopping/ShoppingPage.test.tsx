@@ -271,7 +271,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(exported).toContain(
       '- [ ] Kraft Keju Cheddar Olahan 165 g (2 pcs) — Rp 59.800 · Khusus member (belum termasuk)'
     )
-    expect(exported).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(exported).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(exported).toContain('Khusus member: Rp 59.800 (1 barang) — belum termasuk')
     expect(exported).not.toContain('Harga member')
     expect(exported).not.toMatch(/Rp\s*0\b/)
@@ -412,7 +412,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       expect(writeText).toHaveBeenCalledTimes(1)
     })
     const exportedText = String(writeText.mock.calls[0]?.[0] ?? '')
-    expect(exportedText).toContain('harga belum tersedia')
+    expect(exportedText).toContain('Harga tidak tersedia')
     expect(exportedText).not.toMatch(/Rp\s*0\b/)
   })
 
@@ -942,7 +942,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
     expect(text).toContain('*Superindo*')
     expect(text).toContain('Rp 34.900')
-    expect(text).toContain('- [x] Garam Halus (1 pcs) — (harga belum tersedia)')
+    expect(text).toContain('- [x] Garam Halus (1 pcs) — (Harga tidak tersedia)')
     expect(text).toContain('Perkiraan total terverifikasi: Rp 34.900')
     expect(text).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
   })
@@ -1016,7 +1016,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       '- [ ] Kopi Bundle (5 pcs) — Rp 30.000 · + 1 pcs melebihi batas promo — harga di luar promo tidak diketahui · + 1 pcs di luar paket Beli 3 — harga satuan tidak diketahui'
     )
     expect(id).toContain(
-      '- [ ] Indomie Unreachable (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga belum tersedia)'
+      '- [ ] Indomie Unreachable (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
     )
     expect(id).toContain('+ 2 barang tanpa harga terverifikasi (belum termasuk)')
     expect(id).toContain('+ 3 barang dihitung sebagian (harga sisanya belum termasuk)')

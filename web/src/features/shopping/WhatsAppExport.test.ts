@@ -131,9 +131,9 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
 
     const id = formatItems([unreachable], 'id')
     expect(id).toContain(
-      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga belum tersedia)'
+      '- [ ] Indomie Mi Instan Goreng Special 5×85 g (5 pcs) — (5 pcs — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
     )
-    expect(id).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(id).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(id).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     expect(id).not.toContain('melebihi batas promo')
     expect(id).not.toContain('di luar paket Beli 5')
@@ -248,7 +248,7 @@ describe('formatShoppingListForWhatsApp (#1133)', () => {
     expect(text).toContain(
       '- [ ] Nata De Coco 365 (2) — Rp 29.800 · Khusus member (belum termasuk)'
     )
-    expect(text).toContain('Perkiraan total terverifikasi: Harga belum tersedia')
+    expect(text).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(text).toContain('Khusus member: Rp 29.800 (1 barang) — belum termasuk')
     expect(text).not.toMatch(/Rp\s*0\b/)
   })
@@ -404,7 +404,7 @@ describe('formatShoppingListForWhatsApp copy consistency (#1138)', () => {
     ]
 
     const idText = formatItems(mixed, 'id')
-    expect(idText).toContain('(harga belum tersedia — promo ditarik)')
+    expect(idText).toContain('(Harga tidak tersedia — promo ditarik)')
     expect(idText).toContain('Termasuk 1 barang harga member')
     expect(idText).not.toMatch(/\bitem\b/i)
     expect(idText).not.toMatch(/penawaran/i)

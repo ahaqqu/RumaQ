@@ -41,7 +41,7 @@ export function formatShoppingListForWhatsApp(input: {
 }): string {
   const { listTitle, groups, summary, locale } = input
   const lineById = new Map(summary.lines.map((line) => [line.itemId, line]))
-  const unpricedLabel = locale === 'en' ? 'price unavailable' : 'harga belum tersedia'
+  const unpricedLabel = locale === 'en' ? 'price unavailable' : 'Harga tidak tersedia'
   const lines: string[] = [`*${listTitle}*`]
 
   for (const group of groups) {
@@ -59,14 +59,14 @@ export function formatShoppingListForWhatsApp(input: {
       // Reason-aware unpriced quantities (#1167, #1126): quantity-limit
       // overflow, multi-buy shortfall/remainder, and unreachable bundles use
       // distinct, honest copy, never a price.
-      const unit = item.unitLabel ?? 'pcs'
+      const unit = item.unitLabel ?? 'barang'
       const ruleReasons: string[] = []
       if (item.kind !== 'custom' && item.status === 'current' && summaryLine) {
         if (summaryLine.unreachableBundle && item.multiBuyQuantity && item.quantityLimit) {
           ruleReasons.push(
             locale === 'en'
               ? `${item.quantity} ${unit} — Buy ${item.multiBuyQuantity} bundle exceeds max ${item.quantityLimit}, price unavailable`
-              : `${item.quantity} ${unit} — paket Beli ${item.multiBuyQuantity} melebihi Maks. ${item.quantityLimit}, harga belum tersedia`
+              : `${item.quantity} ${unit} — paket Beli ${item.multiBuyQuantity} melebihi Maks. ${item.quantityLimit}, harga tidak tersedia`
           )
         } else {
           if (summaryLine.limitOverflowQuantity > 0) {
@@ -137,7 +137,7 @@ export function formatShoppingListForWhatsApp(input: {
     lines.push(
       locale === 'en'
         ? 'Verified estimated subtotal: Price unavailable'
-        : 'Perkiraan total terverifikasi: Harga belum tersedia'
+        : 'Perkiraan total terverifikasi: Harga tidak tersedia'
     )
   }
 
