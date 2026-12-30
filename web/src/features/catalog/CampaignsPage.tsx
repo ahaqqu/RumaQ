@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { CatalogSegment } from '../../components/CatalogSegment'
 import { StatePanel, StatusBanner, classifyApiError } from '../../components/StatePanel'
 import { publicCampaignsQueryOptions, publicMetaQueryOptions } from '../../lib/public-queries'
 import { CampaignCard } from './CampaignCard'
@@ -59,6 +60,8 @@ export function CampaignsPage() {
 
   return (
     <div className="space-y-6">
+      <CatalogSegment />
+
       {/* Phones lead with the brochure cards; the title, subtitle and scope
           stay in the DOM and accessibility tree as the single h1 but are
           visually hidden below sm, restored from sm up (owner review

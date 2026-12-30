@@ -3,6 +3,7 @@ import {
   classifyFreshness,
   evaluateIngestBatchGates,
   resolveAreaBenchmarks,
+  resolveCommodityBenchmarkDetail,
   resolveProductBenchmarksFromRows,
 } from './gates'
 import type { BenchmarkSeriesRow, CommodityRecord, ProductCommodityLinkRow } from './types'
@@ -610,5 +611,131 @@ describe('market-benchmarks public area & product resolution', () => {
     const delta = res.commodities[0]!.retail!.delta7dPct
     expect(delta).toBe(0)
     expect(Object.is(delta, -0)).toBe(false)
+  })
+
+  it('resolves 7/30/90d commodity detail history ascending with Bodetabek per-date DKI fallback and zero DKI wholesale leak', () => {
+    const rows: BenchmarkSeriesRow[] = [
+      // Out of 7d window (10 days before 2026-12-30) -> included in 30d, excluded from 7d
+      {
+        id: '20',
+        sourceCode: 'pihps_bi',
+        commodityId: COMMODITY_BAWANG.id,
+        areaCode: 'kota-depok',
+        marketTier: 'market_retail',
+        observedDate: '2026-12-20',
+        priceIdr: 39000,
+        prevPriceIdr: null,
+        sanityStatus: 'accepted',
+        quarantineReason: null,
+        sourceUrl: 'https://www.bi.go.id/hargapangan',
+      },
+      // Within 7d window: 2026-12-28 missing Depok native -> falls back to DKI retail, wholesale null
+      {
+        id: '21',
+        sourceCode: 'info_pangan_jakarta',
+        commodityId: COMMODITY_BAWANG.id,
+        areaCode: 'dki-jakarta',
+        marketTier: 'market_retail',
+        observedDate: '2026-12-28',
+        priceIdr: 41000,
+        prevPriceIdr: null,
+        sanityStatus: 'accepted',
+        quarantineReason: null,
+        sourceUrl: 'https://infopangan.jakarta.go.id/api',
+      },
+      {
+        id: '22',
+        sourceCode: 'pihps_bi',
+        commodityId: COMMODITY_BAWANG.id,
+        areaCode: 'dki-jakarta',
+        marketTier: 'market_wholesale',
+        observedDate: '2026-12-28',
+        priceIdr: 34000,
+        prevPriceIdr: null,
+        sanityStatus: 'accepted',
+        quarantineReason: null,
+        sourceUrl: 'https://www.bi.go.id/hargapangan',
+      },
+      // Quarantined row on 2026-12-29 must be ignored
+      {
+        id: '23',
+        sourceCode: 'pihps_bi',
+        commodityId: COMMODITY_BAWANG.id,
+        areaCode: 'kota-depok',
+        marketTier: 'market_retail',
+        observedDate: '2026-12-29',
+        priceIdr: 999999,
+        prevPriceIdr: null,
+        sanityStatus: 'quarantined',
+        quarantineReason: 'out_of_plausible_band',
+        sourceUrl: 'https://www.bi.go.id/hargapangan',
+      },
+      // Accepted native Depok retail + wholesale on 2026-12-29
+      {
+        id: '24',
+        sourceCode: 'pihps_bi',
+        commodityId: COMMODITY_BAWANG.id,
+        areaCode: 'kota-depok',
+        marketTier: 'market_retail',
+        observedDate: '2026-12-29',
+        priceIdr: 43000,
+        prevPriceIdr: 41000,
+        sanityStatus: 'accepted',
+        quarantineReason: null,
+        sourceUrl: 'https://www.bi.go.id/hargapangan',
+      },
+      {
+        id: '25',
+        sourceCode: 'pihps_bi',
+        commodityId: COMMODITY_BAWANG.id,
+        areaCode: 'kota-depok',
+        marketTier: 'market_wholesale',
+        observedDate: '2026-12-29',
+        priceIdr: 35500,
+        prevPriceIdr: null,
+        sanityStatus: 'accepted',
+        quarantineReason: null,
+        sourceUrl: 'https://www.bi.go.id/hargapangan',
+      },
+    ]
+
+    const res7 = resolveCommodityBenchmarkDetail({
+      commodity: COMMODITY_BAWANG,
+      acceptedRows: rows,
+      area: 'kota-depok',
+      asOfDate: '2026-12-30',
+      nextTransitionAt: '2026-12-30T17:00:00.000Z',
+      days: 7,
+    })
+
+    expect(res7.days).toBe(7)
+    expect(res7.history).toEqual([
+      {
+        observedDate: '2026-12-28',
+        retailPriceIdr: 41000,
+        wholesalePriceIdr: null,
+        isFallbackArea: true,
+      },
+      {
+        observedDate: '2026-12-29',
+        retailPriceIdr: 43000,
+        wholesalePriceIdr: 35500,
+        isFallbackArea: false,
+      },
+    ])
+
+    const res30 = resolveCommodityBenchmarkDetail({
+      commodity: COMMODITY_BAWANG,
+      acceptedRows: rows,
+      area: 'kota-depok',
+      asOfDate: '2026-12-30',
+      nextTransitionAt: '2026-12-30T17:00:00.000Z',
+      days: 30,
+    })
+    expect(res30.history.map((p) => p.observedDate)).toEqual([
+      '2026-12-20',
+      '2026-12-28',
+      '2026-12-29',
+    ])
   })
 })

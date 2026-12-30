@@ -1,3 +1,4 @@
+import type { JabodetabekAreaCode } from '../lib/pasar-area'
 import type { ShoppingSummaryInput } from '../lib/shopping-summary'
 import {
   AS_OF,
@@ -14,6 +15,7 @@ import {
   FIXTURE_REGION_JKT_ID,
   FIXTURE_REGION_SBY_ID,
   FIXTURE_RETAILER_ID,
+  FIXTURE_SANIA_MARKET_BENCHMARK,
   FIXTURE_STORE_JKT_ID,
   FIXTURE_STORE_SBY_ID,
   LAST_CHECKED_AT,
@@ -38,6 +40,8 @@ import {
   OFFER_TILE_WITH_ILLUSTRATIVE,
   STALE_CHECKED_AT,
   buildHome,
+  buildFixtureMarketBenchmarkDetail,
+  buildMarketBenchmarksByArea,
   buildMeta,
   buildOffersDto,
   makeEvidence,
@@ -46,14 +50,20 @@ import {
   type PublicCampaignSummaryDto,
   type PublicCampaignsDto,
   type PublicHomeDto,
+  type PublicMarketBenchmarkCommodityDto,
+  type PublicMarketBenchmarkDetailDto,
+  type PublicMarketBenchmarkHistoryPointDto,
+  type PublicMarketBenchmarksDto,
   type PublicMetaDto,
   type PublicOfferDto,
   type PublicOffersDto,
   type PublicProductDetailDto,
+  type PublicProductMarketBenchmarkDto,
 } from './catalog-fixture-data'
 import type { FixtureKey } from './types'
 
 export {
+  buildFixtureMarketBenchmarkDetail,
   FIXTURE_CAMPAIGN_CURRENT_ID,
   FIXTURE_CAMPAIGN_ENDED_ID,
   FIXTURE_CAMPAIGN_LONG_ID,
@@ -88,10 +98,15 @@ export type {
   PublicCampaignSummaryDto,
   PublicCampaignsDto,
   PublicHomeDto,
+  PublicMarketBenchmarkCommodityDto,
+  PublicMarketBenchmarkDetailDto,
+  PublicMarketBenchmarkHistoryPointDto,
+  PublicMarketBenchmarksDto,
   PublicMetaDto,
   PublicOfferDto,
   PublicOffersDto,
   PublicProductDetailDto,
+  PublicProductMarketBenchmarkDto,
 }
 
 export interface CatalogFixtureSet {
@@ -101,6 +116,7 @@ export interface CatalogFixtureSet {
   campaigns: PublicCampaignsDto
   campaignDetail: PublicCampaignDetailDto
   productDetail: PublicProductDetailDto
+  marketBenchmarksByArea: Record<JabodetabekAreaCode, PublicMarketBenchmarksDto>
   isStale: boolean
   shoppingItems: ShoppingSummaryInput[]
 }
@@ -135,6 +151,7 @@ function buildStandardSet(opts: {
   campaigns: PublicCampaignSummaryDto[]
   campaignDetail?: PublicCampaignDetailDto
   productDetail?: PublicProductDetailDto
+  marketBenchmarksByArea?: Record<JabodetabekAreaCode, PublicMarketBenchmarksDto>
   shoppingItems?: ShoppingSummaryInput[]
   lastCheckedAt?: string | null
   isStale?: boolean
@@ -142,6 +159,8 @@ function buildStandardSet(opts: {
   const checked = opts.lastCheckedAt !== undefined ? opts.lastCheckedAt : LAST_CHECKED_AT
   const primaryOffer = opts.offers[0] ?? OFFER_SANIA
   const primaryCampaign = opts.campaigns[0] ?? CAMPAIGN_CURRENT
+  const defaultProductBenchmark =
+    primaryOffer.product.id === OFFER_SANIA.product.id ? FIXTURE_SANIA_MARKET_BENCHMARK : null
   return {
     meta: buildMeta(false, checked),
     homeByRegion: {
@@ -168,8 +187,14 @@ function buildStandardSet(opts: {
       product: primaryOffer.product,
       currentOffers: opts.offers.length > 0 ? [primaryOffer] : [],
       lastKnownValidUntilInclusive: primaryOffer.validUntilInclusive,
+      marketBenchmark: defaultProductBenchmark,
       meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 1 },
     },
+    marketBenchmarksByArea:
+      opts.marketBenchmarksByArea ??
+      buildMarketBenchmarksByArea({
+        freshness: opts.isStale ? 'stale' : 'fresh',
+      }),
     isStale: opts.isStale ?? false,
     shoppingItems: opts.shoppingItems ?? DEFAULT_PARTIAL_SHOPPING.slice(0, 1),
   }
@@ -182,6 +207,7 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
         offers: [],
         campaigns: [],
         lastCheckedAt: null,
+        marketBenchmarksByArea: buildMarketBenchmarksByArea({ empty: true }),
         campaignDetail: {
           status: 'ended',
           campaign: CAMPAIGN_ENDED,
@@ -496,8 +522,10 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
           product: OFFER_SANIA.product,
           currentOffers: [OFFER_SANIA, OFFER_SANIA_INDOMARET],
           lastKnownValidUntilInclusive: OFFER_SANIA.validUntilInclusive,
+          marketBenchmark: FIXTURE_SANIA_MARKET_BENCHMARK,
           meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT, enabledPublicStoreCount: 3 },
         },
+        marketBenchmarksByArea: buildMarketBenchmarksByArea(),
         isStale: false,
         shoppingItems: DEFAULT_PARTIAL_SHOPPING,
       }

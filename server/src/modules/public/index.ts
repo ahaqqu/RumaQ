@@ -2,7 +2,11 @@ import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { describeRoute, resolver, validator } from 'hono-openapi'
 import * as v from 'valibot'
-import { getPublicMarketBenchmarks } from '../../core/market-benchmarks'
+import {
+  getPublicMarketBenchmarkBySlug,
+  getPublicMarketBenchmarks,
+  type MarketBenchmarkHistoryDays,
+} from '../../core/market-benchmarks'
 import {
   getPublicCampaignById,
   getPublicCampaignPageOffers,
@@ -34,6 +38,8 @@ import {
   campaignsQuerySchema,
   homeQuerySchema,
   idPathParamSchema,
+  marketBenchmarkDetailQuerySchema,
+  marketBenchmarkSlugParamSchema,
   marketBenchmarksQuerySchema,
   metaQuerySchema,
   notFoundErrorSchema,
@@ -45,6 +51,7 @@ import {
   publicCampaignPageOffersResponseSchema,
   publicCampaignsResponseSchema,
   publicHomeResponseSchema,
+  publicMarketBenchmarkDetailResponseSchema,
   publicMarketBenchmarksResponseSchema,
   publicMetaResponseSchema,
   publicOffersResponseSchema,
@@ -536,6 +543,42 @@ export function publicRoutes({
         area: query.area,
         asOf: query.asOf,
       })
+      return respondCachedJson(c, envelope)
+    }
+  )
+
+  app.get(
+    '/api/v1/market-benchmarks/:slug',
+    describeRoute({
+      description:
+        'Single Jabodetabek pasar commodity benchmark with daily retail and wholesale pasar induk price history over 7, 30, or 90 days.',
+      responses: {
+        200: {
+          description: 'Commodity benchmark detail and price history.',
+          content: {
+            'application/json': { schema: resolver(publicMarketBenchmarkDetailResponseSchema) },
+          },
+        },
+        400: badRequestResponse('Invalid path or query parameters.'),
+        404: notFoundResponse('Commodity slug not found.'),
+      },
+    }),
+    validator('param', marketBenchmarkSlugParamSchema, validationHook),
+    validator('query', marketBenchmarkDetailQuerySchema, validationHook),
+    async (c) => {
+      const params = c.req.valid('param')
+      const query = c.req.valid('query')
+      const days =
+        query.days !== undefined ? (Number(query.days) as MarketBenchmarkHistoryDays) : undefined
+      const envelope = await getPublicMarketBenchmarkBySlug(requireSql(sql), {
+        slug: params.slug,
+        area: query.area,
+        days,
+        asOf: query.asOf,
+      })
+      if (envelope === null) {
+        return noStoreJson(c, { error: 'not_found' }, 404)
+      }
       return respondCachedJson(c, envelope)
     }
   )

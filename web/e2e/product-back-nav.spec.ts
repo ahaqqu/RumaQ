@@ -217,7 +217,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     ).toBeVisible()
   })
 
-  test('keeps Brosur selected on a product opened from a campaign and returns to campaign state (#1243)', async ({
+  test('keeps Katalog selected on a product opened from a campaign and returns to campaign state (#1243)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 640 })
@@ -241,13 +241,13 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
-    const brosurLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.flyers') })
+    const brosurLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })
     const promoLink = nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') })
     await expect(brosurLink).toHaveAttribute('aria-current', 'page')
     await expect(promoLink).not.toHaveAttribute('aria-current', 'page')
     await expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
-    const backButton = main.getByRole('button', { name: copy('id', 'nav.tabs.flyers') })
+    const backButton = main.getByRole('button', { name: copy('id', 'nav.tabs.catalog') })
     await expect(backButton).toBeVisible()
     await backButton.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))

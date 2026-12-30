@@ -4,11 +4,14 @@ import type {
   JabodetabekAreaCode,
   MarketBenchmarkAreaCode,
   MarketBenchmarkFreshness,
+  MarketBenchmarkHistoryDays,
   MarketBenchmarkQuarantineReason,
   MarketBenchmarkSanityStatus,
   MarketBenchmarkSourceCode,
   MarketBenchmarkTier,
   PublicMarketBenchmarkCommodityWire,
+  PublicMarketBenchmarkDetailResponseWire,
+  PublicMarketBenchmarkHistoryPointWire,
   PublicMarketBenchmarkRegulationWire,
   PublicMarketBenchmarkRetailWire,
   PublicMarketBenchmarksResponseWire,
@@ -22,6 +25,7 @@ export type {
   JabodetabekAreaCode,
   MarketBenchmarkAreaCode,
   MarketBenchmarkFreshness,
+  MarketBenchmarkHistoryDays,
   MarketBenchmarkQuarantineReason,
   MarketBenchmarkSanityStatus,
   MarketBenchmarkSourceCode,
@@ -112,6 +116,8 @@ export type PublicMarketBenchmarkRetail = PublicMarketBenchmarkRetailWire
 export type PublicMarketBenchmarkWholesale = PublicMarketBenchmarkWholesaleWire
 export type PublicMarketBenchmarkCommodity = PublicMarketBenchmarkCommodityWire
 export type PublicMarketBenchmarksResponse = PublicMarketBenchmarksResponseWire
+export type PublicMarketBenchmarkHistoryPoint = PublicMarketBenchmarkHistoryPointWire
+export type PublicMarketBenchmarkDetailResponse = PublicMarketBenchmarkDetailResponseWire
 export type PublicProductMarketBenchmark = PublicProductMarketBenchmarkWire
 
 export interface MarketBenchmarkReadEnvelope<T> {

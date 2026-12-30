@@ -346,7 +346,25 @@ const SSR_ROUTES = [
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
     minMainTextLength: 400,
-    activeTab: copy('id', 'nav.tabs.flyers'),
+    activeTab: copy('id', 'campaigns.tabBrochureNav'),
+  },
+  {
+    name: '/pasar',
+    path: '/pasar',
+    heading: /\d+ bahan lagi turun/,
+    minMainTextLength: 150,
+  },
+  {
+    name: '/pasar/info',
+    path: '/pasar/info',
+    heading: /Cara Baca & Sumber Harga Pasar/,
+    minMainTextLength: 300,
+  },
+  {
+    name: '/pasar/:slug',
+    path: '/pasar/cabai-merah-keriting',
+    heading: /Cabai Merah Keriting/,
+    minMainTextLength: 150,
   },
   {
     name: '/products/:id',
@@ -457,7 +475,7 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
 const NAV_TAB_KEYS = [
   'nav.tabs.home',
   'nav.tabs.promos',
-  'nav.tabs.flyers',
+  'nav.tabs.catalog',
   'nav.tabs.shop',
   'nav.tabs.profile',
 ] as const
@@ -797,6 +815,12 @@ function detailNotFoundCopy(locale: E2ELocale) {
       body: copy(locale, 'campaigns.notFoundBody'),
       backHome: copy(locale, 'common.backHome'),
     },
+    pasar: {
+      title: copy(locale, 'pageTitles.pasarNotFound'),
+      heading: copy(locale, 'pasar.detail.notFoundTitle'),
+      body: copy(locale, 'pasar.detail.notFoundBody'),
+      backHome: copy(locale, 'common.backHome'),
+    },
   }
 }
 
@@ -812,6 +836,8 @@ const DETAIL_NOT_FOUND_CASES = [
   { kind: 'campaign', path: '/campaigns/11111111-1111-1111-1111-111111111111' },
   { kind: 'product', path: '/products/01a2ffff-ffff-7fff-bfff-ffffffffffff' },
   { kind: 'campaign', path: '/campaigns/01a2ffff-ffff-7fff-bfff-ffffffffffff' },
+  { kind: 'pasar', path: '/pasar/BAD_SLUG!' },
+  { kind: 'pasar', path: '/pasar/komoditas-tidak-ada' },
 ] as const
 
 test.describe('malformed and missing detail IDs render localized 404s and hydrate cleanly (#1124)', () => {

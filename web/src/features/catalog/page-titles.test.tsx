@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { AppLocale } from '../../i18n'
 import { getCatalogFixture } from '../../fixtures/catalog-fixtures'
+import { clearLastCatalogTabRoute } from '../../lib/last-catalog-tab'
 import { renderCatalogRoute } from './catalog-test-helpers'
 
 const fixture = getCatalogFixture('one')
@@ -11,6 +12,8 @@ const PRODUCT_ID = fixture.productDetail.product.id
 describe('human page titles (#1134)', () => {
   afterEach(() => {
     cleanup()
+    clearLastCatalogTabRoute()
+    window.localStorage.clear()
     window.history.replaceState(null, '', '/')
     document.title = ''
     vi.restoreAllMocks()
@@ -24,6 +27,10 @@ describe('human page titles (#1134)', () => {
     ['/promos?fixture=one', 'en', 'Search & Filter Promos — RumaQ'],
     ['/campaigns?fixture=one', 'id', 'Katalog & Kampanye — RumaQ'],
     ['/campaigns?fixture=one', 'en', 'Catalog & Campaigns — RumaQ'],
+    ['/pasar?fixture=one', 'id', 'Harga Pasar Jabodetabek — RumaQ'],
+    ['/pasar?fixture=one', 'en', 'Jabodetabek Market Prices — RumaQ'],
+    ['/pasar/info', 'id', 'Tentang Data Harga Pasar — RumaQ'],
+    ['/pasar/info', 'en', 'About Market Price Data — RumaQ'],
     ['/watchlist?fixture=one', 'id', 'Favorit & Pantauan — RumaQ'],
     ['/watchlist?fixture=one', 'en', 'Favorites & Watchlist — RumaQ'],
     ['/shopping?fixture=one', 'id', 'Daftar Belanja — RumaQ'],
@@ -53,7 +60,7 @@ describe('human page titles (#1134)', () => {
     await waitFor(() => expect(document.title).toBe('Cari & Filter Promo — RumaQ'))
 
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    fireEvent.click(within(nav).getByRole('link', { name: 'Brosur' }))
+    fireEvent.click(within(nav).getByRole('link', { name: 'Katalog' }))
     await waitFor(() => expect(document.title).toBe('Katalog & Kampanye — RumaQ'))
 
     fireEvent.click(within(nav).getByRole('link', { name: 'Profil' }))

@@ -11,6 +11,7 @@ import {
   accountSettingsQueryOptions,
 } from '../lib/account-queries'
 import { cn } from '../lib/cn'
+import { rememberCatalogTabRoute, useLastCatalogTabRoute } from '../lib/last-catalog-tab'
 import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-personal-tab'
 import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
 import { useNavOrigin } from '../lib/nav-origin'
@@ -146,11 +147,16 @@ export function AppShell({ children }: AppShellProps) {
   const isA1Route = isA1DarkRoute(pathname)
   const activeTab = resolveActiveTab(pathname, originPathname)
   const lastPersonalTabRoute = useLastPersonalTabRoute()
+  const lastCatalogTabRoute = useLastCatalogTabRoute()
   const lastPromoSearch = useLastPromoSearch()
   const { uncheckedShoppingCount, shellSlots } = useAppShell()
 
   useEffect(() => {
     rememberPersonalTabRoute(pathname)
+  }, [pathname])
+
+  useEffect(() => {
+    rememberCatalogTabRoute(pathname)
   }, [pathname])
 
   useEffect(() => {
@@ -164,9 +170,9 @@ export function AppShell({ children }: AppShellProps) {
     : undefined
   const navDestinations = NAV_TABS.map(({ to, labelKey, Icon }) => ({
     key: to,
-    // Returning to Belanja resumes the last segment (Favorit/Stok) instead of
-    // resetting to the default list; Promo resumes its last filters/search.
-    to: to === '/shopping' ? lastPersonalTabRoute : to,
+    // Returning to Belanja resumes the last segment (Favorit/Stok);
+    // returning to Katalog resumes Brosur/Pasar; Promo resumes its last search.
+    to: to === '/shopping' ? lastPersonalTabRoute : to === '/campaigns' ? lastCatalogTabRoute : to,
     search: to === '/promos' ? restoredPromoSearch : undefined,
     label: t(labelKey),
     Icon,

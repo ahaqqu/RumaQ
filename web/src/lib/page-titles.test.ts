@@ -17,6 +17,8 @@ describe('page title helpers (#1134)', () => {
     expect(resolveStaticPageTitleKey('/promos')).toBe('pageTitles.promos')
     expect(resolveStaticPageTitleKey('/promos/')).toBe('pageTitles.promos')
     expect(resolveStaticPageTitleKey('/campaigns')).toBe('pageTitles.campaigns')
+    expect(resolveStaticPageTitleKey('/pasar')).toBe('pageTitles.pasar')
+    expect(resolveStaticPageTitleKey('/pasar/info')).toBe('pageTitles.pasarInfo')
     expect(resolveStaticPageTitleKey('/watchlist')).toBe('pageTitles.watchlist')
     expect(resolveStaticPageTitleKey('/shopping')).toBe('pageTitles.shopping')
     expect(resolveStaticPageTitleKey('/profile')).toBe('pageTitles.profile')
@@ -31,5 +33,6 @@ describe('page title helpers (#1134)', () => {
 
     expect(resolveStaticPageTitleKey('/products/01930000-0000-7000-8000-000000002001')).toBeNull()
     expect(resolveStaticPageTitleKey('/campaigns/01930000-0000-7000-8000-000000000401')).toBeNull()
+    expect(resolveStaticPageTitleKey('/pasar/cabai-merah-keriting')).toBeNull()
   })
 })

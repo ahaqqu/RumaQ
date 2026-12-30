@@ -5,6 +5,11 @@ import { CARD_MODE_STORAGE_KEY, setCardMode, useCardMode } from './card-mode'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { addGuestKeywordWatch, readGuestStore } from './guest-store'
 import {
+  LAST_CATALOG_TAB_STORAGE_KEY,
+  rememberCatalogTabRoute,
+  useLastCatalogTabRoute,
+} from './last-catalog-tab'
+import {
   LAST_PROMO_SEARCH_STORAGE_KEY,
   rememberPromoSearch,
   useLastPromoSearch,
@@ -24,6 +29,7 @@ import {
   setMemberPreference,
   useIsMember,
 } from './member-preference'
+import { PASAR_AREA_STORAGE_KEY, setPasarArea, usePasarArea } from './pasar-area'
 import { PWA_INSTALL_DISMISSED_STORAGE_KEY, PWA_VISITS_STORAGE_KEY } from './pwa-install'
 
 const UNRELATED_KEY = 'other-app:key'
@@ -33,12 +39,16 @@ function LocalDeviceProbe() {
   const isMember = useIsMember()
   const promoSearch = useLastPromoSearch()
   const personalTab = useLastPersonalTabRoute()
+  const catalogTab = useLastCatalogTabRoute()
+  const pasarArea = usePasarArea()
   return (
     <div>
       <span data-testid="card-mode">{cardMode}</span>
       <span data-testid="is-member">{String(isMember)}</span>
       <span data-testid="promo-search">{JSON.stringify(promoSearch)}</span>
       <span data-testid="personal-tab">{personalTab}</span>
+      <span data-testid="catalog-tab">{catalogTab}</span>
+      <span data-testid="pasar-area">{pasarArea}</span>
     </div>
   )
 }
@@ -57,6 +67,8 @@ describe('local device data clearing (#1249)', () => {
     addGuestKeywordWatch('Sania')
     window.localStorage.setItem(LAST_PROMO_SEARCH_STORAGE_KEY, JSON.stringify({ q: 'sania' }))
     window.localStorage.setItem(LAST_PERSONAL_TAB_STORAGE_KEY, '/watchlist')
+    window.localStorage.setItem(LAST_CATALOG_TAB_STORAGE_KEY, '/pasar')
+    window.localStorage.setItem(PASAR_AREA_STORAGE_KEY, 'kota-depok')
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
     window.localStorage.setItem(MEMBER_PREFERENCE_STORAGE_KEY, 'false')
     window.localStorage.setItem(PWA_VISITS_STORAGE_KEY, '3')
@@ -72,6 +84,8 @@ describe('local device data clearing (#1249)', () => {
       GUEST_STORE_KEY,
       LAST_PROMO_SEARCH_STORAGE_KEY,
       LAST_PERSONAL_TAB_STORAGE_KEY,
+      LAST_CATALOG_TAB_STORAGE_KEY,
+      PASAR_AREA_STORAGE_KEY,
       CARD_MODE_STORAGE_KEY,
       MEMBER_PREFERENCE_STORAGE_KEY,
       PWA_VISITS_STORAGE_KEY,
@@ -94,6 +108,8 @@ describe('local device data clearing (#1249)', () => {
       setMemberPreference(false)
       rememberPromoSearch({ q: 'sania' })
       rememberPersonalTabRoute('/watchlist')
+      rememberCatalogTabRoute('/pasar')
+      setPasarArea('kota-depok')
     })
     addGuestKeywordWatch('Sania')
     window.localStorage.setItem(UNRELATED_KEY, 'keep-me')
@@ -103,6 +119,8 @@ describe('local device data clearing (#1249)', () => {
     expect(screen.getByTestId('is-member')).toHaveTextContent('false')
     expect(screen.getByTestId('promo-search')).toHaveTextContent('{"q":"sania"}')
     expect(screen.getByTestId('personal-tab')).toHaveTextContent('/watchlist')
+    expect(screen.getByTestId('catalog-tab')).toHaveTextContent('/pasar')
+    expect(screen.getByTestId('pasar-area')).toHaveTextContent('kota-depok')
 
     act(() => clearLocalDeviceData())
 
@@ -110,6 +128,8 @@ describe('local device data clearing (#1249)', () => {
     expect(screen.getByTestId('is-member')).toHaveTextContent('true')
     expect(screen.getByTestId('promo-search')).toHaveTextContent('{}')
     expect(screen.getByTestId('personal-tab')).toHaveTextContent('/shopping')
+    expect(screen.getByTestId('catalog-tab')).toHaveTextContent('/campaigns')
+    expect(screen.getByTestId('pasar-area')).toHaveTextContent('dki-jakarta')
     expect(readGuestStore().watchlistItems).toHaveLength(0)
     for (const key of LOCAL_DEVICE_STORAGE_KEYS) {
       expect(window.localStorage.getItem(key), key).toBeNull()

@@ -1,6 +1,8 @@
 import * as v from 'valibot'
 import {
+  commoditySlugSchema,
   jabodetabekAreaCodeSchema,
+  publicMarketBenchmarkDetailResponseSchema,
   publicMarketBenchmarksResponseSchema,
   publicProductMarketBenchmarkSchema,
 } from '../../contract'
@@ -92,7 +94,21 @@ export const marketBenchmarksQuerySchema = v.object({
   asOf: v.optional(strictDateSchema),
 })
 
-export { publicMarketBenchmarksResponseSchema, publicProductMarketBenchmarkSchema }
+export const marketBenchmarkSlugParamSchema = v.object({
+  slug: commoditySlugSchema,
+})
+
+export const marketBenchmarkDetailQuerySchema = v.object({
+  area: v.optional(jabodetabekAreaCodeSchema),
+  days: v.optional(v.picklist(['7', '30', '90'])),
+  asOf: v.optional(strictDateSchema),
+})
+
+export {
+  publicMarketBenchmarkDetailResponseSchema,
+  publicMarketBenchmarksResponseSchema,
+  publicProductMarketBenchmarkSchema,
+}
 
 export const badRequestErrorSchema = v.object({
   error: v.string(),

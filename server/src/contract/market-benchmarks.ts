@@ -216,6 +216,10 @@ export type PublicMarketBenchmarkCommodityWire = v.InferOutput<
   typeof publicMarketBenchmarkCommoditySchema
 >
 
+export const MARKET_BENCHMARK_HISTORY_DAYS = [7, 30, 90] as const
+export const marketBenchmarkHistoryDaysSchema = v.picklist(MARKET_BENCHMARK_HISTORY_DAYS)
+export type MarketBenchmarkHistoryDays = v.InferOutput<typeof marketBenchmarkHistoryDaysSchema>
+
 export const publicMarketBenchmarksResponseSchema = v.object({
   area: jabodetabekAreaCodeSchema,
   asOfDate: benchmarkObservedDateSchema,
@@ -226,6 +230,30 @@ export const publicMarketBenchmarksResponseSchema = v.object({
 })
 export type PublicMarketBenchmarksResponseWire = v.InferOutput<
   typeof publicMarketBenchmarksResponseSchema
+>
+
+export const publicMarketBenchmarkHistoryPointSchema = v.object({
+  observedDate: benchmarkObservedDateSchema,
+  retailPriceIdr: v.nullable(v.number()),
+  wholesalePriceIdr: v.nullable(v.number()),
+  isFallbackArea: v.boolean(),
+})
+export type PublicMarketBenchmarkHistoryPointWire = v.InferOutput<
+  typeof publicMarketBenchmarkHistoryPointSchema
+>
+
+export const publicMarketBenchmarkDetailResponseSchema = v.object({
+  area: jabodetabekAreaCodeSchema,
+  asOfDate: benchmarkObservedDateSchema,
+  latestObservedDate: v.nullable(benchmarkObservedDateSchema),
+  freshness: marketBenchmarkFreshnessSchema,
+  nextTransitionAt: v.string(),
+  days: marketBenchmarkHistoryDaysSchema,
+  commodity: publicMarketBenchmarkCommoditySchema,
+  history: v.array(publicMarketBenchmarkHistoryPointSchema),
+})
+export type PublicMarketBenchmarkDetailResponseWire = v.InferOutput<
+  typeof publicMarketBenchmarkDetailResponseSchema
 >
 
 export const publicProductMarketBenchmarkSchema = v.object({

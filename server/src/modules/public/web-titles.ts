@@ -8,6 +8,8 @@ export type PublicTitleLocale = 'id' | 'en'
 export const PUBLIC_TITLES = {
   home: { id: 'RumaQ — Promo Terverifikasi', en: 'RumaQ — Verified Promos' },
   campaigns: { id: 'Katalog & Kampanye — RumaQ', en: 'Catalog & Campaigns — RumaQ' },
+  pasar: { id: 'Harga Pasar Jabodetabek — RumaQ', en: 'Jabodetabek Market Prices — RumaQ' },
+  pasarInfo: { id: 'Tentang Data Harga Pasar — RumaQ', en: 'About Market Price Data — RumaQ' },
   promos: { id: 'Cari & Filter Promo — RumaQ', en: 'Search & Filter Promos — RumaQ' },
   privacy: { id: 'Kebijakan Privasi — RumaQ', en: 'Privacy & Data Transparency — RumaQ' },
   credits: { id: 'Kredit & Atribusi — RumaQ', en: 'Credits & Attribution — RumaQ' },
@@ -20,8 +22,10 @@ export const PUBLIC_TITLES = {
   notFound: { id: 'Halaman Tidak Ditemukan — RumaQ', en: 'Page Not Found — RumaQ' },
   productNotFound: { id: 'Produk Tidak Ditemukan — RumaQ', en: 'Product Not Found — RumaQ' },
   campaignNotFound: { id: 'Kampanye Tidak Ditemukan — RumaQ', en: 'Campaign Not Found — RumaQ' },
+  pasarNotFound: { id: 'Komoditas Tidak Ditemukan — RumaQ', en: 'Commodity Not Found — RumaQ' },
   productFallback: { id: 'Produk — RumaQ', en: 'Product — RumaQ' },
   campaignFallback: { id: 'Kampanye — RumaQ', en: 'Campaign — RumaQ' },
+  pasarFallback: { id: 'Patokan Pasar — RumaQ', en: 'Market Benchmark — RumaQ' },
 } as const satisfies Record<string, Record<PublicTitleLocale, string>>
 
 export type PublicTitleKey = keyof typeof PUBLIC_TITLES
@@ -72,6 +76,12 @@ export function resolveCsrShellTitle(pathname: string, locale: PublicTitleLocale
   }
   if (normalized === '/campaigns') {
     return PUBLIC_TITLES.campaigns[locale]
+  }
+  if (normalized === '/pasar') {
+    return PUBLIC_TITLES.pasar[locale]
+  }
+  if (normalized === '/pasar/info') {
+    return PUBLIC_TITLES.pasarInfo[locale]
   }
   if (normalized === '/privacy') {
     return PUBLIC_TITLES.privacy[locale]

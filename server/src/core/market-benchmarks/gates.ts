@@ -10,10 +10,13 @@ import type {
   JabodetabekAreaCode,
   MarketBenchmarkAreaCode,
   MarketBenchmarkFreshness,
+  MarketBenchmarkHistoryDays,
   MarketBenchmarkSourceCode,
   MarketBenchmarkTier,
   ProductCommodityLinkRow,
   PublicMarketBenchmarkCommodity,
+  PublicMarketBenchmarkDetailResponse,
+  PublicMarketBenchmarkHistoryPoint,
   PublicMarketBenchmarkRegulation,
   PublicMarketBenchmarkRetail,
   PublicMarketBenchmarksResponse,
@@ -610,6 +613,115 @@ export function resolveAreaBenchmarks(input: {
     freshness: classifyFreshness(input.asOfDate, latestObservedDate),
     nextTransitionAt: input.nextTransitionAt,
     commodities,
+  }
+}
+
+export function resolveCommodityBenchmarkDetail(input: {
+  commodity: CommodityRecord
+  acceptedRows: readonly BenchmarkSeriesRow[]
+  area: JabodetabekAreaCode
+  asOfDate: string
+  nextTransitionAt: string
+  days: MarketBenchmarkHistoryDays
+}): PublicMarketBenchmarkDetailResponse {
+  const { retail, wholesale } = resolveCommodityRetailAndWholesale({
+    commodityId: input.commodity.id,
+    acceptedRows: input.acceptedRows,
+    area: input.area,
+    asOfDate: input.asOfDate,
+  })
+
+  let latestObservedDate: string | null = null
+  if (retail !== null) {
+    latestObservedDate = retail.observedDate
+  }
+  if (
+    wholesale !== null &&
+    (latestObservedDate === null || wholesale.observedDate > latestObservedDate)
+  ) {
+    latestObservedDate = wholesale.observedDate
+  }
+
+  const historyStartDate = shiftIsoDate(input.asOfDate, -(input.days - 1))
+  const byDate = new Map<string, BenchmarkSeriesRow[]>()
+  for (const row of input.acceptedRows) {
+    if (
+      row.commodityId !== input.commodity.id ||
+      row.sanityStatus !== 'accepted' ||
+      row.observedDate < historyStartDate ||
+      row.observedDate > input.asOfDate
+    ) {
+      continue
+    }
+    const existing = byDate.get(row.observedDate) ?? []
+    existing.push(row)
+    byDate.set(row.observedDate, existing)
+  }
+
+  const isDki = input.area === 'dki-jakarta'
+  const sortedDates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
+  const history: PublicMarketBenchmarkHistoryPoint[] = []
+
+  for (const observedDate of sortedDates) {
+    const dayRows = byDate.get(observedDate) ?? []
+    const nativeRetailRows = dayRows.filter(
+      (row) => row.areaCode === input.area && row.marketTier === 'market_retail'
+    )
+    const dkiRetailRows = dayRows.filter(
+      (row) => row.areaCode === 'dki-jakarta' && row.marketTier === 'market_retail'
+    )
+
+    let chosenRetail: BenchmarkSeriesRow | null = null
+    let isFallbackArea = false
+    if (isDki) {
+      chosenRetail = pickLatestBySourcePriority(dkiRetailRows, SOURCE_PRIORITY_DKI)
+    } else if (nativeRetailRows.length > 0) {
+      chosenRetail = pickLatestBySourcePriority(nativeRetailRows, SOURCE_PRIORITY_BODETABEK)
+    } else if (dkiRetailRows.length > 0) {
+      chosenRetail = pickLatestBySourcePriority(dkiRetailRows, SOURCE_PRIORITY_DKI)
+      isFallbackArea = true
+    }
+
+    const wholesaleRow =
+      dayRows.find(
+        (row) =>
+          row.areaCode === input.area &&
+          row.marketTier === 'market_wholesale' &&
+          row.sourceCode === 'pihps_bi'
+      ) ?? null
+
+    if (chosenRetail === null && wholesaleRow === null) {
+      continue
+    }
+
+    history.push({
+      observedDate,
+      retailPriceIdr: chosenRetail?.priceIdr ?? null,
+      wholesalePriceIdr: wholesaleRow?.priceIdr ?? null,
+      isFallbackArea,
+    })
+  }
+
+  return {
+    area: input.area,
+    asOfDate: input.asOfDate,
+    latestObservedDate,
+    freshness: classifyFreshness(input.asOfDate, latestObservedDate),
+    nextTransitionAt: input.nextTransitionAt,
+    days: input.days,
+    commodity: {
+      id: input.commodity.id,
+      slug: input.commodity.slug,
+      displayNameId: input.commodity.displayNameId,
+      displayNameEn: input.commodity.displayNameEn,
+      categoryGroup: input.commodity.categoryGroup,
+      baseUnit: input.commodity.baseUnit,
+      sortOrder: input.commodity.sortOrder,
+      retail,
+      wholesale,
+      regulation: buildRegulationDto(input.commodity),
+    },
+    history,
   }
 }
 

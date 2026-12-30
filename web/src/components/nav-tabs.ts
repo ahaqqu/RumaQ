@@ -2,6 +2,7 @@ import { BookOpen, Home, ShoppingBag, Tag, User, type LucideIcon } from 'lucide-
 
 export type NavTabRoute = '/' | '/promos' | '/campaigns' | '/shopping' | '/profile'
 export type PersonalTabRoute = '/shopping' | '/watchlist' | '/household/pantry'
+export type CatalogTabRoute = '/campaigns' | '/pasar'
 
 /** Maps a personal-tab pathname to its Belanja segment, or null outside Belanja. */
 export function resolvePersonalTabRoute(pathname: string): PersonalTabRoute | null {
@@ -17,27 +18,37 @@ export function resolvePersonalTabRoute(pathname: string): PersonalTabRoute | nu
   return null
 }
 
+/** Maps a catalog-tab pathname to its Katalog segment (`Brosur` | `Pasar`), or null outside Katalog. */
+export function resolveCatalogTabRoute(pathname: string): CatalogTabRoute | null {
+  if (pathname === '/campaigns' || pathname.startsWith('/campaigns/')) {
+    return '/campaigns'
+  }
+  if (pathname === '/pasar' || pathname.startsWith('/pasar/')) {
+    return '/pasar'
+  }
+  return null
+}
+
 export interface NavTab {
   to: NavTabRoute
   /** i18n key of the short tab label (fits a 320px cell in both locales). */
   labelKey:
     | 'nav.tabs.home'
     | 'nav.tabs.promos'
-    | 'nav.tabs.flyers'
+    | 'nav.tabs.catalog'
     | 'nav.tabs.shop'
     | 'nav.tabs.profile'
   Icon: LucideIcon
 }
 
 /**
- * The five labelled destinations (#997), in bar order. Favorit and Stok are
- * not tabs: they are segments inside Belanja, and `/watchlist` and
- * `/household/pantry` keep resolving to Belanja.
+ * The five labelled destinations (#997, updated #1276), in bar order.
+ * Favorit/Stok live inside Belanja; Brosur/Pasar live inside Katalog.
  */
 export const NAV_TABS: readonly NavTab[] = [
   { to: '/', labelKey: 'nav.tabs.home', Icon: Home },
   { to: '/promos', labelKey: 'nav.tabs.promos', Icon: Tag },
-  { to: '/campaigns', labelKey: 'nav.tabs.flyers', Icon: BookOpen },
+  { to: '/campaigns', labelKey: 'nav.tabs.catalog', Icon: BookOpen },
   { to: '/shopping', labelKey: 'nav.tabs.shop', Icon: ShoppingBag },
   { to: '/profile', labelKey: 'nav.tabs.profile', Icon: User },
 ]
@@ -60,6 +71,9 @@ function resolvePathTab(pathname: string): NavTabRoute | null {
     return '/promos'
   }
   if (pathname === '/campaigns' || pathname.startsWith('/campaigns/')) {
+    return '/campaigns'
+  }
+  if (pathname === '/pasar' || pathname.startsWith('/pasar/')) {
     return '/campaigns'
   }
   if (pathname === '/shopping' || pathname.startsWith('/shopping/')) {

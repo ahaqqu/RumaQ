@@ -21,6 +21,7 @@
     "tabs": {
       "home": "Home",
       "promos": "Promos",
+      "catalog": "Catalog",
       "flyers": "Flyers",
       "shop": "Shop",
       "profile": "Profile"
@@ -63,6 +64,10 @@
     "home": "RumaQ — Verified Promos",
     "promos": "Search & Filter Promos — RumaQ",
     "campaigns": "Catalog & Campaigns — RumaQ",
+    "pasar": "Jabodetabek Market Prices — RumaQ",
+    "pasarInfo": "About Market Price Data — RumaQ",
+    "pasarDetail": "Market Benchmark — RumaQ",
+    "pasarNotFound": "Commodity Not Found — RumaQ",
     "watchlist": "Favorites & Watchlist — RumaQ",
     "shopping": "Shopping List — RumaQ",
     "profile": "Profile — RumaQ",
@@ -1239,6 +1244,158 @@
       "moduleDisabled": "The Pantry module is turned off. Re-enable it in Profile.",
       "shoppingListMissing": "Your shopping list is not ready yet. Open Shopping first and try again.",
       "shoppingAddFailed": "Could not add item to Shopping List. Please try again."
+    }
+  },
+  "catalog": {
+    "segmentGroupLabel": "Catalog sections",
+    "segmentBrochures": "Brochures",
+    "segmentPasar": "Market"
+  },
+  "pasar": {
+    "heroTitleFallback": "Market Prices",
+    "heroDownUnit": "staples going down",
+    "heroTotalUnit": "market benchmarks",
+    "heroHighCount": "{{count}} pricey",
+    "heroProofLine": "Market data {{date}} · Rounded prices",
+    "heroProofFallback": "Official market data · Rounded prices",
+    "heroHowToRead": "How to read",
+    "areaSelectorLabel": "Select Jabodetabek city",
+    "categoriesGroupLabel": "Staple categories",
+    "categories": {
+      "all": "All",
+      "beras": "Rice",
+      "minyak_gula": "Oil & Sugar",
+      "bumbu_sayur": "Chili & Spices",
+      "protein": "Eggs & Meat",
+      "energi_lain": "LPG & Others"
+    },
+    "status": {
+      "down": "Going down",
+      "steady": "Steady",
+      "up": "Rising",
+      "pricey_easing": "Still pricey · easing",
+      "pricey": "Pricey",
+      "unavailable": "Unavailable"
+    },
+    "holidayGapBanner": "Market reporting is paused or pending today — showing benchmarks from the last trading day.",
+    "fallbackNotice": "Some staples use DKI Jakarta Reference",
+    "fallbackLearnMore": "Learn more",
+    "fallbackChip": "DKI Ref",
+    "emptyCategory": "No commodities in this category yet.",
+    "cardDetailAria": "Details for {{name}}",
+    "wholesaleLine": "Wholesale hub Rp {{price}} / {{unit}}",
+    "retailPortions": "Retail portions: ¼ kg Rp {{quarter}} · ½ kg Rp {{half}}",
+    "normalGuide": "Normal price guide: {{range}}",
+    "viewPriceChart": "View price chart →",
+    "footerInfoLink": "About market data, status meanings & official sources →",
+    "detail": {
+      "backToPasar": "Back to Market",
+      "retailLabel": "Market average",
+      "wholesaleLabel": "Wholesale hub",
+      "chartHeading": "Price History",
+      "rangeGroupLabel": "Chart day range",
+      "rangeDays": "{{days}} days",
+      "legendRetail": "Market average",
+      "legendWholesale": "Wholesale hub",
+      "chartAria": "Price history chart for {{name}}",
+      "readoutRetail": "Market",
+      "readoutWholesale": "Wholesale",
+      "minLabel": "Lowest",
+      "maxLabel": "Highest",
+      "collectingHistory": "Price history is being collected — the chart fills in automatically each workday.",
+      "notFoundTitle": "Commodity not found",
+      "notFoundBody": "This market commodity is unavailable or the link is invalid.",
+      "browsePasarCta": "View all market prices",
+      "footerInfoLink": "About market data & official sources →"
+    },
+    "productPanel": {
+      "heading": "Market Price Context",
+      "marketPriceLabel": "{{area}} market:",
+      "subtitle": "{{commodity}} ({{unit}}) · Market data {{date}}",
+      "belowMarket": "{{pct}}% below market",
+      "aboveMarket": "{{pct}}% above market",
+      "nearMarket": "Near market price",
+      "viewPasar": "View market →",
+      "aboutData": "About data"
+    },
+    "info": {
+      "backToPasar": "Back to Market",
+      "badge": "About Market Data",
+      "title": "How to Read & Official Sources",
+      "subtitle": "Interactive guide to every price on a market card and the official Jabodetabek sources behind it.",
+      "exampleHeading": "Interactive card guide",
+      "examplePrompt": "Tap any price or button below to see what it means and where the data comes from.",
+      "exampleGroupLabel": "Select example card part",
+      "exampleSampleName": "Curly Red Chili",
+      "exampleRetailPrice": "Rp 58,400",
+      "exampleRetailUnit": "/ kg",
+      "exampleWholesale": "Wholesale hub Rp 47,500 / kg",
+      "examplePortions": "Retail portions: ¼ kg Rp 14,600 · ½ kg Rp 29,200",
+      "exampleNormal": "Normal price guide: Rp 37,000–55,000/kg",
+      "exampleStatus": "Still pricey · easing",
+      "calloutMeaningLabel": "What it means",
+      "calloutSourceLabel": "Data source",
+      "parts": {
+        "retail": {
+          "pill": "1. Market price",
+          "title": "Market price (city retail average)",
+          "meaning": "Average traditional market retail price in the selected city (rounded to the nearest Rp 100). Not a fixed stall price.",
+          "source": "Daily surveys from PIHPS Nasional (Bank Indonesia) & Info Pangan Jakarta."
+        },
+        "wholesale": {
+          "pill": "2. Wholesale hub",
+          "title": "Wholesale hub price",
+          "meaning": "Wholesale market price used as an early benchmark before goods reach retail stalls. Shown only when city data is available.",
+          "source": "Wholesale market data from PIHPS Nasional (Bank Indonesia)."
+        },
+        "portions": {
+          "pill": "3. Retail portions",
+          "title": "Small retail portion estimates",
+          "meaning": "Estimated prices for buying smaller ¼ kg and ½ kg portions of spices, produce, eggs, meat, or fish.",
+          "source": "Automatically calculated by RumaQ (Market price ÷ 4 and ÷ 2, rounded to nearest Rp 100)."
+        },
+        "normal": {
+          "pill": "4. Normal guide",
+          "title": "Normal price guide",
+          "meaning": "Official government reference range or ceiling (HET or HAP) used to check whether prices are normal or pricey.",
+          "source": "National Food Agency (Bapanas) & Ministry of Trade."
+        },
+        "status": {
+          "pill": "5. Status badge",
+          "title": "Color status badge",
+          "meaning": "A quick summary combining the 7-day price trend with the normal price guide (see the 5 color meanings below).",
+          "source": "Automatically derived by RumaQ from market price history and government ceilings."
+        }
+      },
+      "statusHeading": "5 status badge meanings",
+      "statusIntro": "Each commodity gets one unified status combining its 7-day movement and government reference ceilings (where applicable):",
+      "statusDesc": {
+        "down": "Market prices are easing (≥3% down) and within normal range.",
+        "steady": "Market prices are steady without sharp swings.",
+        "up": "Market prices are starting to rise (≥3%), though still within ceiling limits.",
+        "pricey_easing": "Still above the government ceiling (HET/HAP), but starting to ease.",
+        "pricey": "Currently above the government ceiling (HET/HAP).",
+        "unavailable": "When a recent observation is missing or held by automated sanity filters, the card shows Unavailable."
+      },
+      "fallbackHeading": "What does DKI Ref / DKI Jakarta Reference mean?",
+      "fallbackBody": "For Depok, Bekasi, Bogor, and Tangerang, Jakarta-specific commodities (such as Info Pangan Jakarta staples) or temporarily missing daily city readings fall back transparently to the DKI Jakarta average and are always marked DKI Ref.",
+      "fallbackExampleLabel": "Card badge example:",
+      "sourcesHeading": "Data sources & update schedule",
+      "sourcesDataLabel": "Data:",
+      "sourcesList": {
+        "pihpsTitle": "1. PIHPS Nasional — Bank Indonesia",
+        "pihpsUrl": "bi.go.id/hargapangan",
+        "pihpsData": "Traditional retail market averages and wholesale hub prices for DKI Jakarta, Depok, Bekasi, Bogor, and Tangerang.",
+        "ipjTitle": "2. Info Pangan Jakarta — Perumda Pasar Jaya / DKI Jakarta",
+        "ipjUrl": "infopangan.jakarta.go.id",
+        "ipjData": "Daily DKI Jakarta traditional market averages for additional staples (such as MinyakKita, Indian mackerel, tofu, and tempeh).",
+        "govTitle": "3. National Food Agency (Bapanas) & Ministry of Trade",
+        "govData": "Official reference ceilings (HET & HAP) used as fairness benchmarks.",
+        "rumaqTitle": "4. RumaQ Automated Calculations",
+        "rumaqData": "Retail portion estimates (¼ kg & ½ kg), Rp 100 rounding, status badges, and 7/30/90-day price history charts."
+      },
+      "sourcesSchedule": "Update schedule: twice daily on workdays with automated sanity filtering for raw reporting typos. RumaQ is not affiliated with these official publishers; rights to the underlying data belong to their respective agencies.",
+      "backButton": "Back to Market Prices"
     }
   }
 }

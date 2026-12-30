@@ -3,7 +3,11 @@ import { resolve, sep } from 'node:path'
 import { webRoutes, type WebSsrLoaders } from '../../server/src/modules/public/web'
 import { createBaseApp, serveHttp } from '../../server/src/platform/http'
 import { noopLogger } from '../../server/src/platform/log'
-import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
+import {
+  FIXTURE_REGION_JKT_ID,
+  buildFixtureMarketBenchmarkDetail,
+  getCatalogFixture,
+} from '../src/fixtures'
 import {
   SSR_CSP_CAMPAIGN_ID,
   SSR_CSP_PRODUCT_ID,
@@ -145,6 +149,22 @@ const loaders: WebSsrLoaders = {
     requestedId === productId
       ? envelope(productDetail, `W/"fixture-product-${requestedId}"`)
       : null,
+  getMarketBenchmarks: async ({ area }) => {
+    const resolvedArea = area ?? 'dki-jakarta'
+    return envelope(fixture.marketBenchmarksByArea[resolvedArea], `W/"fixture-mb-${resolvedArea}"`)
+  },
+  getMarketBenchmarkBySlug: async ({ slug, area, days }) => {
+    const resolvedArea = area ?? 'dki-jakarta'
+    const resolvedDays = days ?? 30
+    const detail = buildFixtureMarketBenchmarkDetail(fixture.marketBenchmarksByArea, {
+      slug,
+      area: resolvedArea,
+      days: resolvedDays,
+    })
+    return detail
+      ? envelope(detail, `W/"fixture-mb-detail-${slug}-${resolvedArea}-${resolvedDays}"`)
+      : null
+  },
 }
 
 const app = createBaseApp({
@@ -220,6 +240,28 @@ app.get('/api/v1/products/:id', (c) => {
   return c.req.param('id') === productId
     ? c.json(productDetail)
     : c.json({ error: 'not_found' }, 404)
+})
+app.get('/api/v1/market-benchmarks', (c) => {
+  const areaParam = c.req.query('area') ?? 'dki-jakarta'
+  if (!(areaParam in fixture.marketBenchmarksByArea)) {
+    return c.json({ error: 'validation_error' }, 400)
+  }
+  return c.json(
+    fixture.marketBenchmarksByArea[areaParam as keyof typeof fixture.marketBenchmarksByArea]
+  )
+})
+app.get('/api/v1/market-benchmarks/:slug', (c) => {
+  const slug = c.req.param('slug')
+  const areaParam = (c.req.query('area') ??
+    'dki-jakarta') as keyof typeof fixture.marketBenchmarksByArea
+  const daysRaw = c.req.query('days')
+  const days = daysRaw === '7' ? 7 : daysRaw === '90' ? 90 : 30
+  const detail = buildFixtureMarketBenchmarkDetail(fixture.marketBenchmarksByArea, {
+    slug,
+    area: areaParam in fixture.marketBenchmarksByArea ? areaParam : 'dki-jakarta',
+    days,
+  })
+  return detail ? c.json(detail) : c.json({ error: 'not_found' }, 404)
 })
 app.route(
   '/',

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, PRODUCT_SANIA_ID, gotoWithLocale } from './helpers'
 import { copy, type CopyKey } from './i18n'
 
-// Direct-load spot routes (one static, one campaign, one product); the
+// Direct-load spot routes (one static, one campaign, one product, plus Pasar); the
 // client-navigation test below walks the rest of the static routes.
 const DIRECT_TITLE_SPOTS: ReadonlyArray<{
   path: string
@@ -10,6 +10,8 @@ const DIRECT_TITLE_SPOTS: ReadonlyArray<{
   vars?: Record<string, string>
 }> = [
   { path: '/?fixture=one', key: 'pageTitles.home' },
+  { path: '/pasar?fixture=one', key: 'pageTitles.pasar' },
+  { path: '/pasar/info', key: 'pageTitles.pasarInfo' },
   {
     path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
     key: 'pageTitles.withName',
@@ -45,7 +47,7 @@ test.describe('human page titles (#1134)', () => {
 
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
 
-    await nav.getByRole('link', { name: copy('id', 'nav.tabs.flyers') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') }).click()
     await expect(page).toHaveTitle(copy('id', 'pageTitles.campaigns'))
 
     const campaignLink = page.locator('main a[href^="/campaigns/"]').first()

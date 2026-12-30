@@ -10,6 +10,15 @@ import { resolvePublicAsset, resolveSafeSubpath, serveStaticFile } from './stati
 import { buildDehydratedQueryState, buildNotFoundQueryError } from './web-ssr-state'
 import { createCsrShellResponder, isReservedNonWebPath, parseLocaleQuery } from './web-shell'
 import { PUBLIC_TITLES, formatPublicDetailTitle, resolveCsrShellTitle } from './web-titles'
+import { JABODETABEK_AREA_CODES, commoditySlugSchema } from '../../contract'
+import {
+  getPublicMarketBenchmarkBySlug,
+  getPublicMarketBenchmarks,
+  type JabodetabekAreaCode,
+  type MarketBenchmarkHistoryDays,
+  type PublicMarketBenchmarkDetailResponse,
+  type PublicMarketBenchmarksResponse,
+} from '../../core/market-benchmarks'
 import {
   getPublicCampaignById,
   getPublicHome,
@@ -112,6 +121,28 @@ const PRODUCT_DETAIL_HEAD: LocalizedPublicSsrHead = {
   en: {
     title: PUBLIC_TITLES.productFallback.en,
     description: 'Verified promo details for this product.',
+  },
+}
+
+const PASAR_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: PUBLIC_TITLES.pasarNotFound.id,
+    description: 'Komoditas pasar tidak ditemukan.',
+  },
+  en: {
+    title: PUBLIC_TITLES.pasarNotFound.en,
+    description: 'Market commodity not found.',
+  },
+}
+
+const PASAR_DETAIL_HEAD: LocalizedPublicSsrHead = {
+  id: {
+    title: PUBLIC_TITLES.pasarFallback.id,
+    description: 'Grafik harga dan patokan pasar tradisional resmi Jabodetabek.',
+  },
+  en: {
+    title: PUBLIC_TITLES.pasarFallback.en,
+    description: 'Official Jabodetabek traditional market price history and benchmark.',
   },
 }
 
@@ -404,6 +435,35 @@ function parseCampaignDetailSearch(c: Context): Record<string, string> {
   return params
 }
 
+const JABODETABEK_AREA_SET = new Set<string>(JABODETABEK_AREA_CODES)
+
+function parsePasarSearch(c: Context): { area?: JabodetabekAreaCode } {
+  const search = parseRouteSearch(c)
+  const raw = typeof search.area === 'string' ? search.area.trim() : undefined
+  return raw && JABODETABEK_AREA_SET.has(raw) ? { area: raw as JabodetabekAreaCode } : {}
+}
+
+function parsePasarDetailSearch(c: Context): {
+  area?: JabodetabekAreaCode
+  days?: MarketBenchmarkHistoryDays
+} {
+  const search = parseRouteSearch(c)
+  const rawArea = typeof search.area === 'string' ? search.area.trim() : undefined
+  const area =
+    rawArea && JABODETABEK_AREA_SET.has(rawArea) ? (rawArea as JabodetabekAreaCode) : undefined
+  const rawDays =
+    typeof search.days === 'number'
+      ? search.days
+      : typeof search.days === 'string' && /^(?:7|30|90)$/.test(search.days.trim())
+        ? Number(search.days.trim())
+        : undefined
+  const days =
+    rawDays === 7 || rawDays === 30 || rawDays === 90
+      ? (rawDays as MarketBenchmarkHistoryDays)
+      : undefined
+  return { area, days }
+}
+
 function parsePublicQueryParams(c: Context): {
   locale: 'id' | 'en'
   regionId?: string
@@ -448,6 +508,18 @@ export interface WebSsrLoaders {
     regionId?: string
     now?: Date
   }) => Promise<PublicReadEnvelope<PublicProductDetailResponse> | null>
+  getMarketBenchmarks?: (opts: {
+    area?: JabodetabekAreaCode
+    asOf?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicMarketBenchmarksResponse>>
+  getMarketBenchmarkBySlug?: (opts: {
+    slug: string
+    area?: JabodetabekAreaCode
+    days?: MarketBenchmarkHistoryDays
+    asOf?: string
+    now?: Date
+  }) => Promise<PublicReadEnvelope<PublicMarketBenchmarkDetailResponse> | null>
 }
 
 export interface WebRoutesOptions {
@@ -515,6 +587,30 @@ export function webRoutes({
         regionId: opts.regionId,
         now: opts.now,
         publicEvidenceBaseUrl,
+      }))
+  const loadMarketBenchmarks =
+    loaders?.getMarketBenchmarks ??
+    ((opts: { area?: JabodetabekAreaCode; asOf?: string; now?: Date }) =>
+      getPublicMarketBenchmarks(sql, {
+        area: opts.area,
+        asOf: opts.asOf,
+        now: opts.now,
+      }))
+  const loadMarketBenchmarkBySlug =
+    loaders?.getMarketBenchmarkBySlug ??
+    ((opts: {
+      slug: string
+      area?: JabodetabekAreaCode
+      days?: MarketBenchmarkHistoryDays
+      asOf?: string
+      now?: Date
+    }) =>
+      getPublicMarketBenchmarkBySlug(sql, {
+        slug: opts.slug,
+        area: opts.area,
+        days: opts.days,
+        asOf: opts.asOf,
+        now: opts.now,
       }))
 
   // Static content-hashed assets (/assets/*)
@@ -728,10 +824,15 @@ export function webRoutes({
       // Defaults to `head` for routes that never signal a missing resource.
       notFoundHead?: LocalizedPublicSsrHead
       routeSearch?: (c: Context) => { asOf?: string; renderParams?: Record<string, string> }
-      queryKey: (regionId: string | null, asOf: string | null) => readonly unknown[]
+      queryKey: (
+        regionId: string | null,
+        asOf: string | null,
+        renderParams?: Record<string, string>
+      ) => readonly unknown[]
       load: (params: {
         regionId?: string
         asOf?: string
+        renderParams?: Record<string, string>
         now: Date
       }) => Promise<PublicReadEnvelope<T> | null>
     }
@@ -739,7 +840,7 @@ export function webRoutes({
     const params = parsePublicQueryParams(c)
     const routeSearch = opts.routeSearch?.(c)
     const asOf = routeSearch?.asOf
-    const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null)
+    const queryKey = opts.queryKey(params.regionId ?? null, asOf ?? null, routeSearch?.renderParams)
     const renderSearchParams = new URLSearchParams()
     if (params.regionId !== undefined) {
       renderSearchParams.set('regionId', params.regionId)
@@ -766,6 +867,7 @@ export function webRoutes({
           // (`isStrictIsoDate`); keep the defensive guard so future route
           // wiring cannot pass a non-calendar string to PostgreSQL `::date`.
           asOf: asOf !== undefined && isStrictIsoDate(asOf) ? asOf : undefined,
+          renderParams: routeSearch?.renderParams,
           now: currentNow,
         }),
         loadMeta({ now: currentNow }),
@@ -894,6 +996,157 @@ export function webRoutes({
       load: (opts) => loadCampaigns(opts),
     })
   )
+
+  app.get('/pasar', (c) =>
+    handlePublicSsr(c, {
+      canonicalPath: '/pasar',
+      head: {
+        id: {
+          title: PUBLIC_TITLES.pasar.id,
+          description:
+            'Patokan harga pasar tradisional resmi Jabodetabek (PIHPS Bank Indonesia & Info Pangan Jakarta).',
+        },
+        en: {
+          title: PUBLIC_TITLES.pasar.en,
+          description:
+            'Official Jabodetabek traditional market price benchmarks (PIHPS Bank Indonesia & Info Pangan Jakarta).',
+        },
+      },
+      routeSearch: (ctx) => {
+        const { area } = parsePasarSearch(ctx)
+        return area === undefined ? {} : { renderParams: { area } }
+      },
+      queryKey: (_regionId, _asOf, renderParams) => [
+        'public',
+        'market-benchmarks',
+        {
+          area: (renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          asOf: null,
+        },
+      ],
+      load: (opts) =>
+        loadMarketBenchmarks({
+          area: (opts.renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          now: opts.now,
+        }),
+    })
+  )
+
+  app.get('/pasar/info', async (c) => {
+    const locale = parseLocaleQuery(c)
+    const head = resolvePublicHead(
+      '/pasar/info',
+      {
+        id: {
+          title: PUBLIC_TITLES.pasarInfo.id,
+          description:
+            'Penjelasan patokan harga pasar tradisional, arti status, Acuan DKI, dan sumber resmi Jabodetabek.',
+        },
+        en: {
+          title: PUBLIC_TITLES.pasarInfo.en,
+          description:
+            'Guide to traditional market price benchmarks, status meanings, DKI reference, and official Jabodetabek sources.',
+        },
+      },
+      locale
+    )
+    try {
+      const renderer = await loadWebRenderer(rootDir)
+      const renderUrl = locale === 'en' ? '/pasar/info?lang=en' : '/pasar/info'
+      const etag = computeSsrEtag({
+        manifestHash: renderer.manifestHash,
+        ssrBundleHash: renderer.ssrBundleHash,
+        publicOrigin: normalizedPublicOrigin ?? '',
+        canonicalPath: '/pasar/info',
+        locale,
+        head,
+        renderSearch: locale === 'en' ? 'lang=en' : '',
+        dataEtag: 'static',
+        metaEtag: 'static',
+      })
+      const cacheHeaders = {
+        'cache-control': 'public, max-age=300, s-maxage=300',
+        etag,
+        vary: 'Accept-Encoding',
+      }
+      if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) {
+        return new Response(null, { status: 304, headers: cacheHeaders })
+      }
+      return await renderSsrResponse(
+        c,
+        renderer,
+        {
+          url: renderUrl,
+          locale,
+          dehydratedState: null,
+          head,
+          manifest: renderer.manifest,
+          publicOrigin: normalizedPublicOrigin,
+        },
+        200,
+        cacheHeaders
+      )
+    } catch (error) {
+      log.error('public SSR /pasar/info render failed', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return c.text('Internal Server Error', 500, { 'cache-control': 'no-store' })
+    }
+  })
+
+  app.get('/pasar/:slug', async (c) => {
+    const slug = c.req.param('slug')
+    const slugParsed = v.safeParse(commoditySlugSchema, slug)
+    if (!slugParsed.success) {
+      const locale = parseLocaleQuery(c)
+      return renderInvalidIdNotFound(
+        c,
+        resolvePublicHead('/pasar', PASAR_NOT_FOUND_HEAD, locale),
+        locale
+      )
+    }
+    return handlePublicSsr<PublicMarketBenchmarkDetailResponse>(c, {
+      canonicalPath: `/pasar/${slug}`,
+      head: PASAR_DETAIL_HEAD,
+      headFromData: (data) => ({
+        id: {
+          ...PASAR_DETAIL_HEAD.id,
+          title: formatPublicDetailTitle(data.commodity.displayNameId, PASAR_DETAIL_HEAD.id.title),
+        },
+        en: {
+          ...PASAR_DETAIL_HEAD.en,
+          title: formatPublicDetailTitle(data.commodity.displayNameEn, PASAR_DETAIL_HEAD.en.title),
+        },
+      }),
+      notFoundHead: PASAR_NOT_FOUND_HEAD,
+      routeSearch: (ctx) => {
+        const { area, days } = parsePasarDetailSearch(ctx)
+        const renderParams: Record<string, string> = {}
+        if (area !== undefined) renderParams.area = area
+        if (days !== undefined) renderParams.days = String(days)
+        return Object.keys(renderParams).length > 0 ? { renderParams } : {}
+      },
+      queryKey: (_regionId, _asOf, renderParams) => [
+        'public',
+        'market-benchmark-detail',
+        slug,
+        {
+          area: (renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          days: renderParams?.days ? Number(renderParams.days) : 30,
+          asOf: null,
+        },
+      ],
+      load: (opts) =>
+        loadMarketBenchmarkBySlug({
+          slug,
+          area: (opts.renderParams?.area as JabodetabekAreaCode | undefined) ?? 'dki-jakarta',
+          days: opts.renderParams?.days
+            ? (Number(opts.renderParams.days) as MarketBenchmarkHistoryDays)
+            : 30,
+          now: opts.now,
+        }),
+    })
+  })
 
   app.get('/campaigns/:id', async (c) => {
     const id = c.req.param('id')

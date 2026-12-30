@@ -27,6 +27,7 @@ import { resolveProductHeroImage } from '../../lib/card-image'
 import { cn } from '../../lib/cn'
 import { useNavBack } from '../../lib/nav-origin'
 import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-titles'
+import { usePasarArea } from '../../lib/pasar-area'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { isUuid } from '../../lib/search-params'
 import { showShoppingAssignmentToast } from '../../lib/shopping-toast'
@@ -46,6 +47,7 @@ import {
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
 import { ShareButton } from '../share/ShareButton'
+import { ProductMarketBenchmarkPanel } from '../pasar/ProductMarketBenchmarkPanel'
 import {
   buildProductSharePayload,
   currentShareUrl,
@@ -86,6 +88,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const { regionId, activeFixture } = useAppShell()
+  const pasarArea = usePasarArea()
   const [failedHeroImageUrls, setFailedHeroImageUrls] = useState<ReadonlySet<string>>(new Set())
   const [failedProofTileUrl, setFailedProofTileUrl] = useState<string | null>(null)
   const navBack = useNavBack()
@@ -147,7 +150,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
     staleTime: activeFixture ? 0 : 60_000,
   })
   const productQuery = useQuery({
-    ...publicProductQueryOptions(productId, { regionId }),
+    ...publicProductQueryOptions(productId, { regionId, area: pasarArea }),
     staleTime: activeFixture ? 0 : 30_000,
     enabled: hasValidId,
     // A hydrating 404 is definitive; don't refetch it on mount (which would
@@ -694,6 +697,24 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 </p>
               ) : null}
             </div>
+          ) : null}
+
+          {detail.marketBenchmark ? (
+            <ProductMarketBenchmarkPanel
+              benchmark={detail.marketBenchmark}
+              area={pasarArea}
+              promoPriceIdr={
+                stickyPrimaryAmount !== null && Number.isFinite(Number(stickyPrimaryAmount))
+                  ? Number(stickyPrimaryAmount)
+                  : null
+              }
+              isNonCurrent={isNonCurrent}
+              isPwp={selectedOffer.pwpMinSpendIdr !== null}
+              isAmbiguousMultiBuy={
+                selectedOffer.multiBuyQuantity !== null && selectedOffer.multiBuyTotal !== false
+              }
+              locale={locale}
+            />
           ) : null}
 
           <section className="a1-panel mt-3 rounded-2xl px-3 py-2.5 text-ink">

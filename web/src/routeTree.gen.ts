@@ -23,6 +23,9 @@ import { Route as AdminUiDesignRouteImport } from './routes/admin.ui-design'
 import { Route as CampaignsIndexRouteImport } from './routes/campaigns.index'
 import { Route as CampaignsCampaignIdRouteImport } from './routes/campaigns.$campaignId'
 import { Route as HouseholdPantryRouteImport } from './routes/household.pantry'
+import { Route as PasarIndexRouteImport } from './routes/pasar.index'
+import { Route as PasarSlugRouteImport } from './routes/pasar.$slug'
+import { Route as PasarInfoRouteImport } from './routes/pasar.info'
 import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -95,6 +98,21 @@ const HouseholdPantryRoute = HouseholdPantryRouteImport.update({
   path: '/pantry',
   getParentRoute: () => HouseholdRoute,
 } as any)
+const PasarIndexRoute = PasarIndexRouteImport.update({
+  id: '/pasar/',
+  path: '/pasar/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PasarSlugRoute = PasarSlugRouteImport.update({
+  id: '/pasar/$slug',
+  path: '/pasar/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PasarInfoRoute = PasarInfoRouteImport.update({
+  id: '/pasar/info',
+  path: '/pasar/info',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
   id: '/products/$productId',
   path: '/products/$productId',
@@ -115,8 +133,11 @@ export interface FileRoutesByFullPath {
   '/admin/ui-design': typeof AdminUiDesignRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
   '/household/pantry': typeof HouseholdPantryRoute
+  '/pasar/$slug': typeof PasarSlugRoute
+  '/pasar/info': typeof PasarInfoRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns/': typeof CampaignsIndexRoute
+  '/pasar/': typeof PasarIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -132,8 +153,11 @@ export interface FileRoutesByTo {
   '/admin/ui-design': typeof AdminUiDesignRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
   '/household/pantry': typeof HouseholdPantryRoute
+  '/pasar/$slug': typeof PasarSlugRoute
+  '/pasar/info': typeof PasarInfoRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns': typeof CampaignsIndexRoute
+  '/pasar': typeof PasarIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -150,8 +174,11 @@ export interface FileRoutesById {
   '/admin/ui-design': typeof AdminUiDesignRoute
   '/campaigns/$campaignId': typeof CampaignsCampaignIdRoute
   '/household/pantry': typeof HouseholdPantryRoute
+  '/pasar/$slug': typeof PasarSlugRoute
+  '/pasar/info': typeof PasarInfoRoute
   '/products/$productId': typeof ProductsProductIdRoute
   '/campaigns/': typeof CampaignsIndexRoute
+  '/pasar/': typeof PasarIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -169,8 +196,11 @@ export interface FileRouteTypes {
     | '/admin/ui-design'
     | '/campaigns/$campaignId'
     | '/household/pantry'
+    | '/pasar/$slug'
+    | '/pasar/info'
     | '/products/$productId'
     | '/campaigns/'
+    | '/pasar/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -186,8 +216,11 @@ export interface FileRouteTypes {
     | '/admin/ui-design'
     | '/campaigns/$campaignId'
     | '/household/pantry'
+    | '/pasar/$slug'
+    | '/pasar/info'
     | '/products/$productId'
     | '/campaigns'
+    | '/pasar'
   id:
     | '__root__'
     | '/'
@@ -203,8 +236,11 @@ export interface FileRouteTypes {
     | '/admin/ui-design'
     | '/campaigns/$campaignId'
     | '/household/pantry'
+    | '/pasar/$slug'
+    | '/pasar/info'
     | '/products/$productId'
     | '/campaigns/'
+    | '/pasar/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -218,8 +254,11 @@ export interface RootRouteChildren {
   ShoppingRoute: typeof ShoppingRoute
   WatchlistRoute: typeof WatchlistRoute
   CampaignsCampaignIdRoute: typeof CampaignsCampaignIdRoute
+  PasarSlugRoute: typeof PasarSlugRoute
+  PasarInfoRoute: typeof PasarInfoRoute
   ProductsProductIdRoute: typeof ProductsProductIdRoute
   CampaignsIndexRoute: typeof CampaignsIndexRoute
+  PasarIndexRoute: typeof PasarIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -322,6 +361,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HouseholdPantryRouteImport
       parentRoute: typeof HouseholdRoute
     }
+    '/pasar/': {
+      id: '/pasar/'
+      path: '/pasar'
+      fullPath: '/pasar/'
+      preLoaderRoute: typeof PasarIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pasar/$slug': {
+      id: '/pasar/$slug'
+      path: '/pasar/$slug'
+      fullPath: '/pasar/$slug'
+      preLoaderRoute: typeof PasarSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pasar/info': {
+      id: '/pasar/info'
+      path: '/pasar/info'
+      fullPath: '/pasar/info'
+      preLoaderRoute: typeof PasarInfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/products/$productId': {
       id: '/products/$productId'
       path: '/products/$productId'
@@ -367,8 +427,11 @@ const rootRouteChildren: RootRouteChildren = {
   ShoppingRoute: ShoppingRoute,
   WatchlistRoute: WatchlistRoute,
   CampaignsCampaignIdRoute: CampaignsCampaignIdRoute,
+  PasarSlugRoute: PasarSlugRoute,
+  PasarInfoRoute: PasarInfoRoute,
   ProductsProductIdRoute: ProductsProductIdRoute,
   CampaignsIndexRoute: CampaignsIndexRoute,
+  PasarIndexRoute: PasarIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

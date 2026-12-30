@@ -3,8 +3,10 @@ import { PUBLIC_SNAPSHOT_STORAGE_KEY, clearPublicSnapshot } from './pwa/public-s
 import { GUEST_STORE_KEY } from './guest-contract'
 import { clearGuestStore } from './guest-store'
 import { LAST_PROMO_SEARCH_STORAGE_KEY, clearLastPromoSearch } from './last-promo-search'
+import { LAST_CATALOG_TAB_STORAGE_KEY, clearLastCatalogTabRoute } from './last-catalog-tab'
 import { LAST_PERSONAL_TAB_STORAGE_KEY, clearLastPersonalTabRoute } from './last-personal-tab'
 import { MEMBER_PREFERENCE_STORAGE_KEY, clearMemberPreference } from './member-preference'
+import { PASAR_AREA_STORAGE_KEY, clearPasarArea } from './pasar-area'
 import {
   PWA_INSTALL_DISMISSED_STORAGE_KEY,
   PWA_VISITS_STORAGE_KEY,
@@ -26,6 +28,8 @@ export const LOCAL_DEVICE_STORAGE_KEYS = [
   GUEST_STORE_KEY,
   LAST_PROMO_SEARCH_STORAGE_KEY,
   LAST_PERSONAL_TAB_STORAGE_KEY,
+  LAST_CATALOG_TAB_STORAGE_KEY,
+  PASAR_AREA_STORAGE_KEY,
   CARD_MODE_STORAGE_KEY,
   MEMBER_PREFERENCE_STORAGE_KEY,
   PWA_VISITS_STORAGE_KEY,
@@ -46,6 +50,8 @@ export function clearLocalDeviceData(): void {
   clearGuestStore()
   clearLastPromoSearch()
   clearLastPersonalTabRoute()
+  clearLastCatalogTabRoute()
+  clearPasarArea()
   clearCardMode()
   clearMemberPreference()
   clearPwaInstallState()
