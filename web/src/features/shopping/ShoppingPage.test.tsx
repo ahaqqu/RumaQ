@@ -224,6 +224,32 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.getByText('Termasuk 1 barang harga member')).toBeInTheDocument()
   })
 
+  it('calculates PWP minimum spend per store in the pwp fixture', async () => {
+    await renderShopping('/shopping?fixture=pwp')
+
+    expect(screen.getByText('PWP')).toBeInTheDocument()
+    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
+    expect(screen.getByText('Min. belanja Rp 120.000 belum tercapai')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Total belanja di toko ini Rp 94.900, kurang Rp 25.100 dari minimal Rp 120.000. Harga PWP belum termasuk dalam perkiraan total.',
+      })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Harga tidak tersedia')).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Tambah jumlah Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+      })
+    )
+    await waitFor(() => {
+      expect(screen.queryByText('Min. belanja Rp 120.000 belum tercapai')).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('PWP')).toBeInTheDocument()
+    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Rp 189.800').length).toBeGreaterThanOrEqual(1)
+  })
+
   it('excludes member-only lines and updates live for a Non-member shopper (#1133)', async () => {
     window.localStorage.setItem('rumaq:is-member', 'false')
     const writeText = vi.fn().mockResolvedValue(undefined)

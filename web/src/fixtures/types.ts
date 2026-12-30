@@ -9,6 +9,7 @@ export const FIXTURE_KEYS = [
   'member',
   'multi-buy',
   'quantity-cap',
+  'pwp',
   'upcoming',
   'expired',
   'stale',

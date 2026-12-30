@@ -164,6 +164,8 @@
     "pwpBadge": "Purchase w/ Purchase (PWP)",
     "pwpBadgeShort": "PWP",
     "pwpMinSpend": "Min. spend {{amount}}",
+    "pwpMinSpendUnmetShort": "Min. spend {{amount}} not reached",
+    "pwpMinSpendUnmetDetail": "Your store total is {{current}}, {{shortfall}} short of the {{min}} minimum. The PWP price is not included in the estimated total.",
     "addToShopping": "Add to Shopping",
     "addToShoppingShort": "Shopping",
     "inShopping": "In Shopping",

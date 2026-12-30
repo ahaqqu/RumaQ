@@ -41,6 +41,7 @@ export interface ShoppingItemView {
   multiBuyQuantity: number | null
   multiBuyTotal: boolean | null
   quantityLimit: number | null
+  pwpMinSpendIdr: number | null
   lastSeenPrice: string | null
 }
 
@@ -93,6 +94,7 @@ export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): Sh
     multiBuyQuantity: offer.multiBuyQuantity,
     multiBuyTotal: offer.multiBuyTotal,
     quantityLimit: offer.quantityLimit,
+    pwpMinSpendIdr: offer.pwpMinSpendIdr,
     lastSeenPrice: shelfAmount ?? memberAmount ?? null,
   }
 }
@@ -118,6 +120,7 @@ export function mapFixtureShoppingItems(items: ShoppingSummaryInput[]): Shopping
     multiBuyQuantity: item.multiBuyQuantity,
     multiBuyTotal: item.multiBuyTotal,
     quantityLimit: item.quantityLimit,
+    pwpMinSpendIdr: item.pwpMinSpendIdr ?? null,
     lastSeenPrice: item.shelfAmount ?? item.memberAmount ?? null,
   }))
 }
@@ -145,6 +148,7 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
       multiBuyQuantity: null,
       multiBuyTotal: null,
       quantityLimit: null,
+      pwpMinSpendIdr: null,
       lastSeenPrice: null,
     }
   }
@@ -191,6 +195,7 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
     multiBuyQuantity: effectiveOffer?.multiBuyQuantity ?? null,
     multiBuyTotal: effectiveOffer?.multiBuyTotal ?? null,
     quantityLimit: effectiveOffer?.quantityLimit ?? null,
+    pwpMinSpendIdr: effectiveOffer?.pwpMinSpendIdr ?? null,
     lastSeenPrice: shelfAmount ?? memberAmount ?? null,
   }
 }
@@ -227,6 +232,7 @@ export function buildGuestShoppingViews(opts: {
         multiBuyQuantity: null,
         multiBuyTotal: null,
         quantityLimit: null,
+        pwpMinSpendIdr: null,
         lastSeenPrice: null,
       }
     }
@@ -277,6 +283,7 @@ export function buildGuestShoppingViews(opts: {
         multiBuyQuantity: matchedOffer.multiBuyQuantity,
         multiBuyTotal: matchedOffer.multiBuyTotal,
         quantityLimit: matchedOffer.quantityLimit,
+        pwpMinSpendIdr: matchedOffer.pwpMinSpendIdr,
         lastSeenPrice: shelfAmount ?? memberAmount ?? snap?.lastSeenPrice ?? null,
       }
     }
@@ -308,6 +315,7 @@ export function buildGuestShoppingViews(opts: {
       multiBuyQuantity: null,
       multiBuyTotal: null,
       quantityLimit: null,
+      pwpMinSpendIdr: null,
       lastSeenPrice: snap?.lastSeenPrice ?? null,
     }
   })
@@ -327,6 +335,8 @@ export function toSummaryInput(item: ShoppingItemView): ShoppingSummaryInput {
     multiBuyQuantity: item.multiBuyQuantity,
     multiBuyTotal: item.multiBuyTotal,
     quantityLimit: item.quantityLimit,
+    storeName: item.storeName,
+    pwpMinSpendIdr: item.pwpMinSpendIdr,
   }
 }
 

@@ -694,6 +694,8 @@ describe('computeShoppingSummary non-member subtotal (#1133)', () => {
           'excluded-member-only': summary.lines.filter(
             (line) => line.pricedStatus === 'excluded-member-only'
           ).length,
+          'excluded-pwp': summary.lines.filter((line) => line.pricedStatus === 'excluded-pwp')
+            .length,
         }
         expect(statusCounts.included + statusCounts['partially-priced']).toBe(
           summary.pricedItemCount
@@ -701,11 +703,13 @@ describe('computeShoppingSummary non-member subtotal (#1133)', () => {
         expect(statusCounts.unpriced).toBe(summary.unpricedCount)
         expect(statusCounts['partially-priced']).toBe(summary.partiallyPricedCount)
         expect(statusCounts['excluded-member-only']).toBe(summary.memberOnlyExcludedCount)
+        expect(statusCounts['excluded-pwp']).toBe(summary.pwpMinSpendWarnings.length)
         expect(
           statusCounts.included +
             statusCounts['partially-priced'] +
             statusCounts.unpriced +
-            statusCounts['excluded-member-only']
+            statusCounts['excluded-member-only'] +
+            statusCounts['excluded-pwp']
         ).toBe(summary.lines.length)
         const includedTotal = summary.lines
           .filter(

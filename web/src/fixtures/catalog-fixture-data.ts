@@ -115,6 +115,27 @@ export const OFFER_SANIA = makeOffer({
 })
 
 /** Preview twin: the same Sania pouch at a second supermarket with a lower shelf price. */
+/** PWP preview fixture: 94.900 promo price gated by 120.000 minimum spend (Maks. 14). */
+export const OFFER_PWP = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001020',
+  productId: '01930000-0000-7000-8000-000000002020',
+  product: {
+    id: '01930000-0000-7000-8000-000000002020',
+    name: 'head shoulders shampoo anti dandruff pump cool menthol',
+    brand: 'head & shoulders',
+    sizeLabel: '680ML',
+    packLabel: 'btl',
+    variant: null,
+    categorySlug: 'alat-mandi',
+    image: null,
+  },
+  prices: [{ basis: 'shelf', amount: '94900' }],
+  referenceAmount: '138790',
+  quantityLimit: 14,
+  pwpMinSpendIdr: 120000,
+  evidence: [makeEvidence('a3')],
+})
+
 export const OFFER_SANIA_INDOMARET = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001010',
   productId: '01930000-0000-7000-8000-000000002001',

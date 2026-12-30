@@ -8,6 +8,7 @@ import { FACT_CHIP_CLASS } from '../../components/fact-chip'
 import { SwipeDeleteAction } from '../../components/SwipeDeleteAction'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
+import { isPwpOffer } from '../../lib/offer-conditions'
 import {
   computeMultiBuyPricing,
   formatIdr,
@@ -124,6 +125,14 @@ export function ShoppingItemRow({
   )
   const unreachableBundle = item.status === 'current' && lineResult?.unreachableBundle === true
   const isExcludedMemberOnly = lineResult?.pricedStatus === 'excluded-member-only'
+  const pwpMinSpendIdr = isPwpOffer(item.pwpMinSpendIdr) ? item.pwpMinSpendIdr : null
+  const isPwpMinSpendUnmet =
+    item.status === 'current' &&
+    pwpMinSpendIdr !== null &&
+    pwpMinSpendIdr > 0 &&
+    lineResult?.pwpMinSpendUnmet === true &&
+    lineResult.pwpStoreTotalIdr !== null &&
+    lineResult.pwpShortfallIdr !== null
   const overflowWarning =
     item.status === 'current' &&
     lineResult &&
@@ -164,12 +173,41 @@ export function ShoppingItemRow({
         />
       </span>
     ) : null
+  // PWP offers always show the shared `PWP` condition chip instead of
+  // `Maksimal N barang`, so the minimum-spend warning always has visible
+  // context (owner preview feedback 2026-12-30).
+  const pwpChip =
+    item.status === 'current' && pwpMinSpendIdr !== null ? (
+      <span className={INFO_CHIP_CLASS}>{t('truth.pwpBadgeShort')}</span>
+    ) : null
+  const pwpMinSpendWarning =
+    isPwpMinSpendUnmet &&
+    pwpMinSpendIdr !== null &&
+    lineResult?.pwpStoreTotalIdr != null &&
+    lineResult.pwpShortfallIdr != null ? (
+      <span className={WARNING_TEXT_CLASS}>
+        <span>
+          {t('truth.pwpMinSpendUnmetShort', {
+            amount: `Rp ${formatIdr(String(pwpMinSpendIdr), locale)}`,
+          })}
+        </span>
+        <InfoHint
+          detail={t('truth.pwpMinSpendUnmetDetail', {
+            current: `Rp ${formatIdr(lineResult.pwpStoreTotalIdr, locale)}`,
+            shortfall: `Rp ${formatIdr(lineResult.pwpShortfallIdr, locale)}`,
+            min: `Rp ${formatIdr(String(pwpMinSpendIdr), locale)}`,
+          })}
+        />
+      </span>
+    ) : null
   // Proactive per-transaction cap as an info chip while the quantity is still
   // within it; once the shopper exceeds the limit the overflow warning above
   // states the same cap, so both never render together (owner refinement
-  // 2026-12-30).
+  // 2026-12-30). PWP offers never render this chip — their cap stays in the
+  // overflow warning and the PWP chip is the condition chip.
   const maxBuyChip =
     item.status === 'current' &&
+    pwpMinSpendIdr === null &&
     item.quantityLimit !== null &&
     item.quantityLimit >= 1 &&
     !overflowWarning ? (
@@ -327,22 +365,25 @@ export function ShoppingItemRow({
                   }
                   locale={locale}
                   size="lg"
-                  muted={isNonCurrent || item.checked || isExcludedMemberOnly}
+                  muted={isNonCurrent || item.checked || isExcludedMemberOnly || isPwpMinSpendUnmet}
                 />
               </div>
               {isNonCurrent ||
               memberChip ||
               multiBuyChip ||
+              pwpChip ||
               maxBuyChip ||
               isExcludedMemberOnly ||
+              pwpMinSpendWarning ||
               overflowWarning ||
               shortfallWarning ||
               unreachableBundleWarning ? (
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                   {/* Info chips follow the product-card contract: Member →
-                      Beli N → Maks N; warnings follow after them. */}
+                      Beli N → PWP/Maks N; warnings follow after them. */}
                   {memberChip}
                   {multiBuyChip}
+                  {pwpChip}
                   {maxBuyChip}
                   {isExcludedMemberOnly ? (
                     <span className={WARNING_TEXT_CLASS}>
@@ -350,6 +391,7 @@ export function ShoppingItemRow({
                       <InfoHint detail={t('shopping.memberNotIncludedHint')} />
                     </span>
                   ) : null}
+                  {pwpMinSpendWarning}
                   {statusLabel}
                   {overflowWarning}
                   {shortfallWarning}

@@ -168,6 +168,9 @@ describe('computeShoppingSummary', () => {
       limitOverflowQuantity: 0,
       multiBuyUnpricedQuantity: 1,
       unreachableBundle: false,
+      pwpMinSpendUnmet: false,
+      pwpStoreTotalIdr: null,
+      pwpShortfallIdr: null,
       usedMemberPrice: false,
       pricedStatus: 'unpriced',
     })
@@ -471,6 +474,9 @@ describe('computeShoppingSummary', () => {
       limitOverflowQuantity: 1,
       multiBuyUnpricedQuantity: 4,
       unreachableBundle: true,
+      pwpMinSpendUnmet: false,
+      pwpStoreTotalIdr: null,
+      pwpShortfallIdr: null,
       usedMemberPrice: false,
       pricedStatus: 'unpriced',
     })
@@ -561,5 +567,131 @@ describe('computeShoppingSummary', () => {
     expect(onlyUnpriced.pricedItemCount).toBe(0)
     expect(onlyUnpriced.unpricedCount).toBe(2)
     expect(onlyUnpriced.partiallyPricedCount).toBe(0)
+  })
+})
+
+describe('computeShoppingSummary PWP minimum spend', () => {
+  const pwpBase = {
+    id: 'pwp-1',
+    name: 'Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+    kind: 'offer' as const,
+    quantity: 1,
+    unitLabel: 'pcs',
+    status: 'current' as const,
+    shelfAmount: '94900',
+    memberAmount: null,
+    memberRequired: false,
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+    quantityLimit: 14,
+    storeName: 'Superindo',
+    pwpMinSpendIdr: 120000,
+  }
+
+  const regularBase = {
+    id: 'regular-1',
+    name: 'Tisu 365',
+    kind: 'offer' as const,
+    quantity: 1,
+    unitLabel: 'pcs',
+    status: 'current' as const,
+    shelfAmount: '30000',
+    memberAmount: null,
+    memberRequired: false,
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+    quantityLimit: null,
+    storeName: 'Superindo',
+    pwpMinSpendIdr: null,
+  }
+
+  it('excludes a PWP line below the store minimum and reports the shortfall', () => {
+    const summary = computeShoppingSummary([pwpBase])
+
+    expect(summary.verifiedSubtotalIdr).toBeNull()
+    expect(summary.pricedItemCount).toBe(0)
+    expect(summary.unpricedCount).toBe(0)
+    expect(summary.partiallyPricedCount).toBe(0)
+    expect(summary.pwpMinSpendWarnings).toEqual([
+      {
+        itemId: 'pwp-1',
+        name: pwpBase.name,
+        quantity: 1,
+        unitLabel: 'pcs',
+        pwpMinSpendIdr: 120000,
+        storeTotalIdr: '94900',
+        shortfallIdr: '25100',
+      },
+    ])
+    expect(summary.lines[0]).toMatchObject({
+      lineSubtotalIdr: '94900',
+      pricedQuantity: 1,
+      pwpMinSpendUnmet: true,
+      pwpStoreTotalIdr: '94900',
+      pwpShortfallIdr: '25100',
+      pricedStatus: 'excluded-pwp',
+    })
+  })
+
+  it('includes the PWP price once the store total reaches the minimum', () => {
+    const summary = computeShoppingSummary([pwpBase, regularBase])
+
+    expect(summary.verifiedSubtotalIdr).toBe('124900')
+    expect(summary.pricedItemCount).toBe(2)
+    expect(summary.unpricedCount).toBe(0)
+    expect(summary.pwpMinSpendWarnings).toEqual([])
+    expect(summary.lines[0]).toMatchObject({
+      lineSubtotalIdr: '94900',
+      pwpMinSpendUnmet: false,
+      pwpStoreTotalIdr: null,
+      pwpShortfallIdr: null,
+      pricedStatus: 'included',
+    })
+  })
+
+  it('reaches the minimum through the PWP quantity itself', () => {
+    const summary = computeShoppingSummary([{ ...pwpBase, quantity: 2 }])
+
+    expect(summary.verifiedSubtotalIdr).toBe('189800')
+    expect(summary.pricedItemCount).toBe(1)
+    expect(summary.pwpMinSpendWarnings).toEqual([])
+    expect(summary.lines[0]).toMatchObject({
+      pricedQuantity: 2,
+      pwpMinSpendUnmet: false,
+      pricedStatus: 'included',
+    })
+  })
+
+  it('evaluates the minimum per store and does not count another store', () => {
+    const summary = computeShoppingSummary([pwpBase, { ...regularBase, storeName: 'Indomaret' }])
+
+    expect(summary.verifiedSubtotalIdr).toBe('30000')
+    expect(summary.pricedItemCount).toBe(1)
+    expect(summary.pwpMinSpendWarnings).toEqual([
+      {
+        itemId: 'pwp-1',
+        name: pwpBase.name,
+        quantity: 1,
+        unitLabel: 'pcs',
+        pwpMinSpendIdr: 120000,
+        storeTotalIdr: '94900',
+        shortfallIdr: '25100',
+      },
+    ])
+    expect(summary.lines.find((line) => line.itemId === 'pwp-1')).toMatchObject({
+      pricedStatus: 'excluded-pwp',
+      pwpMinSpendUnmet: true,
+    })
+  })
+
+  it('leaves PWP offers with an unknown minimum (0) included without a warning', () => {
+    const summary = computeShoppingSummary([{ ...pwpBase, pwpMinSpendIdr: 0 }])
+
+    expect(summary.verifiedSubtotalIdr).toBe('94900')
+    expect(summary.pwpMinSpendWarnings).toEqual([])
+    expect(summary.lines[0]).toMatchObject({
+      pwpMinSpendUnmet: false,
+      pricedStatus: 'included',
+    })
   })
 })

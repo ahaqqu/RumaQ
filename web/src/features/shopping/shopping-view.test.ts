@@ -4,6 +4,7 @@ import type { GuestShoppingItem } from '../../lib/guest-store'
 import {
   buildGuestShoppingViews,
   mapAccountItemToView,
+  shoppingItemViewFromOffer,
   type AccountListItem,
   type ProductOffersLookupState,
 } from './shopping-view'
@@ -35,6 +36,7 @@ function accountItem(overrides: {
   offerId?: string | null
   productId?: string | null
   customLabel?: string | null
+  pwpMinSpendIdr?: number | null
 }): AccountListItem {
   const product = overrides.product ?? null
   const offer = product
@@ -43,6 +45,7 @@ function accountItem(overrides: {
         productId: product.id,
         product,
         prices: [{ basis: 'shelf', amount: '19900' }],
+        pwpMinSpendIdr: overrides.pwpMinSpendIdr ?? null,
       })
     : null
   return {
@@ -316,5 +319,54 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
     })
     expect(view.name).toBe('garam dapur pck')
     expect(view.sizeLabel).toBeNull()
+  })
+
+  it('propagates pwpMinSpendIdr for offer views, account rows, and matched guest offers', () => {
+    const product = rawProduct({
+      id: 'prod-pwp',
+      name: 'head shoulders shampoo',
+      brand: 'head & shoulders',
+      sizeLabel: '680ML',
+      packLabel: 'btl',
+    })
+    const offer = makeOffer({
+      offerId: 'offer-pwp',
+      productId: product.id,
+      product,
+      prices: [{ basis: 'shelf', amount: '94900' }],
+      pwpMinSpendIdr: 120000,
+    })
+
+    expect(shoppingItemViewFromOffer(offer, 'row-pwp').pwpMinSpendIdr).toBe(120000)
+    expect(
+      mapAccountItemToView(
+        accountItem({
+          id: 'account-pwp',
+          kind: 'offer',
+          product,
+          pwpMinSpendIdr: 120000,
+        }),
+        'id'
+      ).pwpMinSpendIdr
+    ).toBe(120000)
+
+    const [guestView] = buildGuestShoppingViews({
+      items: [
+        guestItem({
+          localId: 'guest-pwp',
+          kind: 'offer',
+          offerId: offer.offerId,
+          productId: offer.product.id,
+        }),
+      ],
+      locale: 'id',
+      isOffline: false,
+      isStaleFixture: false,
+      offersByProductId: new Map([
+        [offer.product.id, { isSuccess: true, data: buildOffersDto([offer]) }],
+      ]),
+      fallbackOffersState: null,
+    })
+    expect(guestView.pwpMinSpendIdr).toBe(120000)
   })
 })

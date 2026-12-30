@@ -675,6 +675,10 @@ export interface ShoppingSummaryInput {
   multiBuyQuantity: number | null
   multiBuyTotal: boolean | null
   quantityLimit: number | null
+  /** Store grouping key; PWP minimum spend is evaluated per store (null = no store). */
+  storeName?: string | null
+  /** Non-null marks a PWP offer; 0 means PWP without a parsed minimum spend. */
+  pwpMinSpendIdr?: number | null
 }
 
 export interface ShoppingOverflowWarning {
@@ -707,11 +711,23 @@ export interface ShoppingUnreachableBundleWarning {
   quantityLimit: number
 }
 
+/** A PWP line whose store total has not reached the PWP minimum spend. */
+export interface ShoppingPwpMinSpendWarning {
+  itemId: string
+  name: string
+  quantity: number
+  unitLabel: string | null
+  pwpMinSpendIdr: number
+  storeTotalIdr: string
+  shortfallIdr: string
+}
+
 export type ShoppingLinePricedStatus =
   | 'included'
   | 'partially-priced'
   | 'unpriced'
   | 'excluded-member-only'
+  | 'excluded-pwp'
 
 export interface ShoppingSummaryLineResult {
   itemId: string
@@ -725,6 +741,12 @@ export interface ShoppingSummaryLineResult {
   multiBuyUnpricedQuantity: number
   /** True when the bundle exceeds the per-transaction limit, so no unit gets the promo price (#1126). */
   unreachableBundle: boolean
+  /** True when the PWP minimum spend for its store has not been reached. */
+  pwpMinSpendUnmet: boolean
+  /** Eligible store total compared against `pwpMinSpendIdr`, null unless unmet. */
+  pwpStoreTotalIdr: string | null
+  /** Amount still needed to unlock the PWP price, null unless unmet. */
+  pwpShortfallIdr: string | null
   usedMemberPrice: boolean
   /** Single owner of the line's treatment in the subtotal and notes (#1126 R1, #1133). */
   pricedStatus: ShoppingLinePricedStatus
@@ -748,6 +770,8 @@ export interface ShoppingSummaryResult {
   multiBuyWarnings: ShoppingMultiBuyWarning[]
   /** One dedicated warning replacing overflow and shortfall for unreachable bundles (#1126 R2). */
   unreachableBundleWarnings: ShoppingUnreachableBundleWarning[]
+  /** PWP lines excluded from the subtotal until their store reaches the minimum spend. */
+  pwpMinSpendWarnings: ShoppingPwpMinSpendWarning[]
   lines: ShoppingSummaryLineResult[]
 }
 
@@ -772,23 +796,56 @@ export function computeShoppingSummary(
   const overflowWarnings: ShoppingOverflowWarning[] = []
   const multiBuyWarnings: ShoppingMultiBuyWarning[] = []
   const unreachableBundleWarnings: ShoppingUnreachableBundleWarning[] = []
+  const pwpMinSpendWarnings: ShoppingPwpMinSpendWarning[] = []
   const lines: ShoppingSummaryLineResult[] = []
+
+  const storeKeyFor = (item: ShoppingSummaryInput): string => item.storeName?.trim() || '__other__'
+
+  type UnpricedEntry = {
+    priced: false
+    item: ShoppingSummaryInput
+    line: ShoppingSummaryLineResult
+  }
+  type PricedEntry = {
+    priced: true
+    item: ShoppingSummaryInput
+    qty: number
+    storeKey: string
+    linePricedSubtotal: number
+    pricedQuantity: number
+    limitOverflowQuantity: number
+    multiBuyUnpricedQuantity: number
+    overflowQty: number
+    cap: number | null
+    unreachableBundle: boolean
+    usedMemberPrice: boolean
+  }
+  const entries: Array<UnpricedEntry | PricedEntry> = []
+  const storeTotals = new Map<string, number>()
+
+  const emptyLine = (item: ShoppingSummaryInput, qty: number): ShoppingSummaryLineResult => ({
+    itemId: item.id,
+    lineSubtotalIdr: null,
+    pricedQuantity: 0,
+    unpricedQuantity: qty,
+    limitOverflowQuantity: 0,
+    multiBuyUnpricedQuantity: 0,
+    unreachableBundle: false,
+    pwpMinSpendUnmet: false,
+    pwpStoreTotalIdr: null,
+    pwpShortfallIdr: null,
+    usedMemberPrice: false,
+    pricedStatus: 'unpriced',
+  })
 
   for (const item of items) {
     const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 0
 
     if (item.kind === 'custom' || item.status !== 'current' || qty <= 0) {
-      unpricedCount += 1
-      lines.push({
-        itemId: item.id,
-        lineSubtotalIdr: null,
-        pricedQuantity: 0,
-        unpricedQuantity: qty,
-        limitOverflowQuantity: 0,
-        multiBuyUnpricedQuantity: 0,
-        unreachableBundle: false,
-        usedMemberPrice: false,
-        pricedStatus: 'unpriced',
+      entries.push({
+        priced: false,
+        item,
+        line: emptyLine(item, qty),
       })
       continue
     }
@@ -801,17 +858,10 @@ export function computeShoppingSummary(
       selectedPrice !== null && (item.memberRequired || (shelfVal === null && memberVal !== null))
 
     if (selectedPrice === null) {
-      unpricedCount += 1
-      lines.push({
-        itemId: item.id,
-        lineSubtotalIdr: null,
-        pricedQuantity: 0,
-        unpricedQuantity: qty,
-        limitOverflowQuantity: 0,
-        multiBuyUnpricedQuantity: 0,
-        unreachableBundle: false,
-        usedMemberPrice: false,
-        pricedStatus: 'unpriced',
+      entries.push({
+        priced: false,
+        item,
+        line: emptyLine(item, qty),
       })
       continue
     }
@@ -854,6 +904,62 @@ export function computeShoppingSummary(
       pricedQuantity = eligibleQty
     }
 
+    const storeKey = storeKeyFor(item)
+    const excludedForNonMember = !isMember && item.memberRequired && pricedQuantity > 0
+    if (pricedQuantity > 0 && !excludedForNonMember) {
+      storeTotals.set(storeKey, (storeTotals.get(storeKey) ?? 0) + Math.round(linePricedSubtotal))
+    }
+
+    entries.push({
+      priced: true,
+      item,
+      qty,
+      storeKey,
+      linePricedSubtotal,
+      pricedQuantity,
+      limitOverflowQuantity,
+      multiBuyUnpricedQuantity,
+      overflowQty,
+      cap,
+      unreachableBundle,
+      usedMemberPrice,
+    })
+  }
+
+  for (const entry of entries) {
+    const { item } = entry
+    if (!entry.priced) {
+      unpricedCount += 1
+      lines.push(entry.line)
+      continue
+    }
+
+    const {
+      qty,
+      storeKey,
+      linePricedSubtotal,
+      pricedQuantity,
+      limitOverflowQuantity,
+      multiBuyUnpricedQuantity,
+      overflowQty,
+      cap,
+      unreachableBundle,
+      usedMemberPrice,
+    } = entry
+
+    const pwpMinSpendIdr = item.pwpMinSpendIdr ?? null
+    const storeTotalIdr = storeTotals.get(storeKey) ?? 0
+    const excludedForNonMember = !isMember && item.memberRequired && pricedQuantity > 0
+    const pwpMinSpendUnmet =
+      !excludedForNonMember &&
+      pricedQuantity > 0 &&
+      pwpMinSpendIdr !== null &&
+      pwpMinSpendIdr > 0 &&
+      storeTotalIdr < pwpMinSpendIdr
+    const pwpStoreTotalIdr = pwpMinSpendUnmet ? String(storeTotalIdr) : null
+    const pwpShortfallIdr =
+      pwpMinSpendUnmet && pwpMinSpendIdr !== null ? String(pwpMinSpendIdr - storeTotalIdr) : null
+
     if (unreachableBundle && cap !== null && item.multiBuyQuantity !== null) {
       // The overflow and shortfall copies are both false when no unit can get
       // the promo price (#1126 R2), so one dedicated warning replaces both.
@@ -891,10 +997,31 @@ export function computeShoppingSummary(
       }
     }
 
+    if (
+      pwpMinSpendUnmet &&
+      pwpMinSpendIdr !== null &&
+      pwpStoreTotalIdr !== null &&
+      pwpShortfallIdr !== null
+    ) {
+      pwpMinSpendWarnings.push({
+        itemId: item.id,
+        name: item.name,
+        quantity: qty,
+        unitLabel: item.unitLabel ?? null,
+        pwpMinSpendIdr,
+        storeTotalIdr: pwpStoreTotalIdr,
+        shortfallIdr: pwpShortfallIdr,
+      })
+    }
+
     const unpricedFromRule = limitOverflowQuantity + multiBuyUnpricedQuantity
     let pricedStatus: ShoppingLinePricedStatus
     if (pricedQuantity > 0) {
-      if (!isMember && item.memberRequired) {
+      if (pwpMinSpendUnmet) {
+        // The PWP promo price is disclosed (muted) but excluded until the store
+        // total reaches its minimum spend, like an excluded member-only line.
+        pricedStatus = 'excluded-pwp'
+      } else if (!isMember && item.memberRequired) {
         // Member-only line for a Non-member: priced for disclosure, never in the total (#1133).
         pricedStatus = 'excluded-member-only'
         memberOnlyExcludedCount += 1
@@ -925,6 +1052,9 @@ export function computeShoppingSummary(
       limitOverflowQuantity,
       multiBuyUnpricedQuantity,
       unreachableBundle,
+      pwpMinSpendUnmet,
+      pwpStoreTotalIdr,
+      pwpShortfallIdr,
       usedMemberPrice,
       pricedStatus,
     })
@@ -942,6 +1072,7 @@ export function computeShoppingSummary(
     overflowWarnings,
     multiBuyWarnings,
     unreachableBundleWarnings,
+    pwpMinSpendWarnings,
     lines,
   }
 }

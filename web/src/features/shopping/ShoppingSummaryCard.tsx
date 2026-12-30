@@ -102,6 +102,28 @@ export function ShoppingSummaryCard({
         </p>
       ) : null}
 
+      {summary.pwpMinSpendWarnings.map((warning) => {
+        const minAmount = `Rp ${formatIdr(String(warning.pwpMinSpendIdr), locale)}`
+        return (
+          <p
+            key={`pwp-${warning.itemId}`}
+            className="flex items-start gap-1.5 font-semibold text-warn-ink"
+          >
+            <span className="min-w-0 flex-1">
+              {warning.name}: {t('truth.pwpMinSpendUnmetShort', { amount: minAmount })}
+            </span>
+            <InfoHint
+              className="mt-px"
+              detail={t('truth.pwpMinSpendUnmetDetail', {
+                current: `Rp ${formatIdr(warning.storeTotalIdr, locale)}`,
+                shortfall: `Rp ${formatIdr(warning.shortfallIdr, locale)}`,
+                min: minAmount,
+              })}
+            />
+          </p>
+        )
+      })}
+
       {summary.overflowWarnings.map((warning) => (
         <p
           key={`limit-${warning.itemId}`}
