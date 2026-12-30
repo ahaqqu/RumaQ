@@ -8,10 +8,10 @@ import {
   getCatalogFixture,
 } from './index'
 
-describe('19-state fixture registry', () => {
-  it('defines all 19 canonical fixture keys without duplicates', () => {
-    expect(FIXTURE_KEYS.length).toBe(19)
-    expect(new Set(FIXTURE_KEYS).size).toBe(19)
+describe('20-state fixture registry', () => {
+  it('defines all 20 canonical fixture keys without duplicates', () => {
+    expect(FIXTURE_KEYS.length).toBe(20)
+    expect(new Set(FIXTURE_KEYS).size).toBe(20)
   })
 
   it('satisfies truth invariants across every fixture state', () => {
@@ -62,6 +62,11 @@ describe('19-state fixture registry', () => {
     const qtyCap = getCatalogFixture('quantity-cap')
     expect(qtyCap.offersByRegion[FIXTURE_REGION_JKT_ID]?.items[0]?.quantityLimit).toBe(2)
     expect(qtyCap.shoppingItems[0]?.quantity).toBe(4)
+
+    const pwp = getCatalogFixture('pwp')
+    expect(pwp.offersByRegion[FIXTURE_REGION_JKT_ID]?.items[0]?.pwpMinSpendIdr).toBe(120000)
+    expect(pwp.shoppingItems[0]?.pwpMinSpendIdr).toBe(120000)
+    expect(pwp.shoppingItems[0]?.quantityLimit).toBe(14)
 
     const upcoming = getCatalogFixture('upcoming')
     expect(upcoming.campaignDetail.status).toBe('upcoming')

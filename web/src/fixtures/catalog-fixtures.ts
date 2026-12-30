@@ -1,4 +1,4 @@
-import type { ShoppingSummaryInput } from '../lib/truth-formatters'
+import type { ShoppingSummaryInput } from '../lib/shopping-summary'
 import {
   AS_OF,
   CAMPAIGN_CURRENT,
@@ -30,6 +30,7 @@ import {
   OFFER_MULTI_BUY,
   OFFER_NO_REFERENCE,
   OFFER_NULL_CATEGORY,
+  OFFER_PWP,
   OFFER_SANIA,
   OFFER_SANIA_INDOMARET,
   OFFER_SURABAYA,
@@ -75,6 +76,7 @@ export {
   OFFER_MULTI_BUY,
   OFFER_NO_REFERENCE,
   OFFER_NULL_CATEGORY,
+  OFFER_PWP,
   OFFER_SANIA,
   OFFER_SANIA_INDOMARET,
   OFFER_SURABAYA,
@@ -342,6 +344,30 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
             multiBuyQuantity: null,
             multiBuyTotal: null,
             quantityLimit: 2,
+          },
+        ],
+      })
+
+    case 'pwp':
+      return buildStandardSet({
+        offers: [OFFER_PWP],
+        campaigns: [{ ...CAMPAIGN_CURRENT, verifiedOfferCount: 1 }],
+        shoppingItems: [
+          {
+            id: 'pwp-1',
+            name: 'Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+            kind: 'offer',
+            quantity: 1,
+            unitLabel: 'pcs',
+            status: 'current',
+            shelfAmount: '94900',
+            memberAmount: null,
+            memberRequired: false,
+            multiBuyQuantity: null,
+            multiBuyTotal: null,
+            quantityLimit: 14,
+            storeName: 'Superindo',
+            pwpMinSpendIdr: 120000,
           },
         ],
       })

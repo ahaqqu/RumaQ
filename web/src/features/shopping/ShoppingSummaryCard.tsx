@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { InfoHint } from '../../components/InfoHint'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
-import { formatIdr, type ShoppingSummaryResult } from '../../lib/truth-formatters'
+import type { ShoppingSummaryResult } from '../../lib/shopping-summary'
+import { formatIdr } from '../../lib/truth-formatters'
 
 export interface ShoppingSummaryCardProps {
   totalItems: number
@@ -101,6 +102,28 @@ export function ShoppingSummaryCard({
           <span>{t('shopping.memberNotice', { count: summary.memberItemCount })}</span>
         </p>
       ) : null}
+
+      {summary.pwpMinSpendWarnings.map((warning) => {
+        const minAmount = `Rp ${formatIdr(String(warning.pwpMinSpendIdr), locale)}`
+        return (
+          <p
+            key={`pwp-${warning.itemId}`}
+            className="flex items-start gap-1.5 font-semibold text-warn-ink"
+          >
+            <span className="min-w-0 flex-1">
+              {warning.name}: {t('truth.pwpMinSpendUnmetShort', { amount: minAmount })}
+            </span>
+            <InfoHint
+              className="mt-px"
+              detail={t('truth.pwpMinSpendUnmetDetail', {
+                current: `Rp ${formatIdr(warning.storeTotalIdr, locale)}`,
+                shortfall: `Rp ${formatIdr(warning.shortfallIdr, locale)}`,
+                min: minAmount,
+              })}
+            />
+          </p>
+        )
+      })}
 
       {summary.overflowWarnings.map((warning) => (
         <p

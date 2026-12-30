@@ -164,6 +164,8 @@
     "pwpBadge": "Tebus Murah (PWP)",
     "pwpBadgeShort": "PWP",
     "pwpMinSpend": "Min. belanja {{amount}}",
+    "pwpMinSpendUnmetShort": "Min. belanja {{amount}} belum tercapai",
+    "pwpMinSpendUnmetDetail": "Total belanja di toko ini {{current}}, kurang {{shortfall}} dari minimal {{min}}. Harga PWP belum termasuk dalam perkiraan total.",
     "addToShopping": "Tambah ke Belanja",
     "addToShoppingShort": "Belanja",
     "inShopping": "Di Belanja",

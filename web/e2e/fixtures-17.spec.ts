@@ -7,7 +7,7 @@ import {
   gotoWithLocale,
 } from './helpers'
 
-test.describe('Deterministic fixtures truth & edge-state verification (19-key registry)', () => {
+test.describe('Deterministic fixtures truth & edge-state verification (20-key registry)', () => {
   test('1. empty: shows zero-offer empty state and zero demo offers', async ({ page }) => {
     await gotoWithLocale(page, '/?fixture=empty', 'id')
     await expect(page.getByText('Belum ada promo terverifikasi saat ini')).toBeVisible()
@@ -92,6 +92,23 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     // The proactive Maksimal info chip never renders alongside overflow.
     await expect(page.getByText('Maksimal 2 barang')).toHaveCount(0)
     await expect(page.getByText('Maks. 2 pcs/transaksi')).toHaveCount(0)
+  })
+
+  test('9b. pwp: shows the PWP chip and minimum-spend warning, then unlocks at the minimum', async ({
+    page,
+  }) => {
+    await gotoWithLocale(page, '/shopping?fixture=pwp', 'id')
+    await expect(page.getByText('PWP', { exact: true })).toBeVisible()
+    await expect(page.getByText('Maksimal 14 barang')).toHaveCount(0)
+    await expect(page.getByText('Min. belanja Rp 120.000 belum tercapai')).toBeVisible()
+    await page
+      .getByRole('button', {
+        name: 'Tambah jumlah Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+      })
+      .click()
+    await expect(page.getByText('Min. belanja Rp 120.000 belum tercapai')).toHaveCount(0)
+    await expect(page.getByText('PWP', { exact: true })).toBeVisible()
+    await expect(page.getByText(/Rp 189\.800/).first()).toBeVisible()
   })
 
   test('multi-buy shortfall/remainder keep bundle copy separate from quantity-limit overflow in id and en (#1167)', async ({

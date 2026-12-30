@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createI18nInstance, type AppLocale } from '../../i18n'
 import { createWebQueryClient } from '../../lib/public-queries'
-import { computeShoppingSummary } from '../../lib/truth-formatters'
+import { computeShoppingSummary } from '../../lib/shopping-summary'
 import { createAppRouter } from '../../router'
 import { ShoppingItemRow, type ShoppingItemRowProps } from './ShoppingItemRow'
 import { toSummaryInput, type ShoppingItemView } from './shopping-view'
@@ -53,6 +53,7 @@ function customItem(overrides: Partial<ShoppingItemView> = {}): ShoppingItemView
     multiBuyQuantity: null,
     multiBuyTotal: null,
     quantityLimit: null,
+    pwpMinSpendIdr: null,
     lastSeenPrice: null,
     ...overrides,
   }
@@ -79,6 +80,7 @@ function offerItem(overrides: Partial<ShoppingItemView> = {}): ShoppingItemView 
     multiBuyQuantity: null,
     multiBuyTotal: null,
     quantityLimit: null,
+    pwpMinSpendIdr: null,
     lastSeenPrice: '25900',
     ...overrides,
   }
@@ -528,5 +530,40 @@ describe('ShoppingItemRow (#1137)', () => {
       })
     ).toBeInTheDocument()
     english.unmount()
+  })
+
+  it('always shows the PWP chip instead of Maksimal N barang and warns below minimum spend', async () => {
+    const item = offerItem({
+      name: 'Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+      shelfAmount: '94900',
+      quantity: 1,
+      quantityLimit: 14,
+      pwpMinSpendIdr: 120000,
+    })
+    const unmet = await renderRow(item, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(item)]).lines[0],
+    })
+
+    expect(screen.getByText('PWP')).toHaveClass(...INFO_CHIP_CLASSES)
+    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
+    expect(screen.getByText('Min. belanja Rp 120.000 belum tercapai').parentElement).toHaveClass(
+      ...WARNING_TEXT_CLASSES
+    )
+    expect(
+      screen.getByRole('button', {
+        name: 'Total belanja di toko ini Rp 94.900, kurang Rp 25.100 dari minimal Rp 120.000. Harga PWP belum termasuk dalam perkiraan total.',
+      })
+    ).toBeInTheDocument()
+    expect(screen.getByText('94.900').parentElement).toHaveClass('text-ink-2')
+    unmet.unmount()
+
+    const metItem = { ...item, quantity: 2 }
+    await renderRow(metItem, 'id', {
+      lineResult: computeShoppingSummary([toSummaryInput(metItem)]).lines[0],
+    })
+    expect(screen.getByText('PWP')).toHaveClass(...INFO_CHIP_CLASSES)
+    expect(screen.queryByText('Maksimal 14 barang')).not.toBeInTheDocument()
+    expect(screen.queryByText('Min. belanja Rp 120.000 belum tercapai')).not.toBeInTheDocument()
+    expect(screen.getByText('189.800').parentElement).not.toHaveClass('text-ink-2')
   })
 })

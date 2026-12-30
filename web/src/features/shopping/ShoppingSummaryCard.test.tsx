@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { createI18nInstance, type AppLocale } from '../../i18n'
-import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/truth-formatters'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/shopping-summary'
 import { ShoppingSummaryCard } from './ShoppingSummaryCard'
 
 function bundleInput(overrides: Partial<ShoppingSummaryInput> = {}): ShoppingSummaryInput {
@@ -430,5 +430,34 @@ describe('ShoppingSummaryCard (#1167)', () => {
     )
     expect(screen.getByText('Member only: Rp 39,700 (2 items) — not included')).toBeInTheDocument()
     expect(screen.getByText('Price unavailable')).toBeInTheDocument()
+  })
+
+  it('shows the PWP minimum-spend warning and keeps the excluded line out of the subtotal', () => {
+    renderCard([
+      bundleInput({
+        id: 'pwp-1',
+        name: 'Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+        quantity: 1,
+        shelfAmount: '94900',
+        multiBuyQuantity: null,
+        multiBuyTotal: null,
+        storeName: 'Superindo',
+        pwpMinSpendIdr: 120000,
+      }),
+    ])
+
+    expect(screen.getByText('Harga tidak tersedia')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Head & Shoulders Shampoo Anti Dandruff Pump 680 ml: Min. belanja Rp 120.000 belum tercapai/
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Total belanja di toko ini Rp 94.900, kurang Rp 25.100 dari minimal Rp 120.000. Harga PWP belum termasuk dalam perkiraan total.',
+      })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/barang tanpa harga terverifikasi/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/barang dihitung sebagian/)).not.toBeInTheDocument()
   })
 })

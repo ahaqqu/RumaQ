@@ -4,6 +4,8 @@ import type { GuestShoppingItem } from '../../lib/guest-store'
 import {
   buildGuestShoppingViews,
   mapAccountItemToView,
+  mapFixtureShoppingItems,
+  shoppingItemViewFromOffer,
   type AccountListItem,
   type ProductOffersLookupState,
 } from './shopping-view'
@@ -35,6 +37,7 @@ function accountItem(overrides: {
   offerId?: string | null
   productId?: string | null
   customLabel?: string | null
+  pwpMinSpendIdr?: number | null
 }): AccountListItem {
   const product = overrides.product ?? null
   const offer = product
@@ -43,6 +46,7 @@ function accountItem(overrides: {
         productId: product.id,
         product,
         prices: [{ basis: 'shelf', amount: '19900' }],
+        pwpMinSpendIdr: overrides.pwpMinSpendIdr ?? null,
       })
     : null
   return {
@@ -316,5 +320,78 @@ describe('shopping-view display name and descriptor formatting (#1092)', () => {
     })
     expect(view.name).toBe('garam dapur pck')
     expect(view.sizeLabel).toBeNull()
+  })
+
+  it('propagates pwpMinSpendIdr for offer views, account rows, and matched guest offers', () => {
+    const product = rawProduct({
+      id: 'prod-pwp',
+      name: 'head shoulders shampoo',
+      brand: 'head & shoulders',
+      sizeLabel: '680ML',
+      packLabel: 'btl',
+    })
+    const offer = makeOffer({
+      offerId: 'offer-pwp',
+      productId: product.id,
+      product,
+      prices: [{ basis: 'shelf', amount: '94900' }],
+      pwpMinSpendIdr: 120000,
+    })
+
+    expect(shoppingItemViewFromOffer(offer, 'row-pwp').pwpMinSpendIdr).toBe(120000)
+    expect(
+      mapAccountItemToView(
+        accountItem({
+          id: 'account-pwp',
+          kind: 'offer',
+          product,
+          pwpMinSpendIdr: 120000,
+        }),
+        'id'
+      ).pwpMinSpendIdr
+    ).toBe(120000)
+
+    const [guestView] = buildGuestShoppingViews({
+      items: [
+        guestItem({
+          localId: 'guest-pwp',
+          kind: 'offer',
+          offerId: offer.offerId,
+          productId: offer.product.id,
+        }),
+      ],
+      locale: 'id',
+      isOffline: false,
+      isStaleFixture: false,
+      offersByProductId: new Map([
+        [offer.product.id, { isSuccess: true, data: buildOffersDto([offer]) }],
+      ]),
+      fallbackOffersState: null,
+    })
+    expect(guestView.pwpMinSpendIdr).toBe(120000)
+  })
+
+  it('uses the fixture storeName with a Superindo fallback for non-custom rows', () => {
+    const base = {
+      id: 'fixture-1',
+      name: 'Sania 2L',
+      kind: 'offer' as const,
+      quantity: 1,
+      status: 'current' as const,
+      shelfAmount: '34900',
+      memberAmount: null,
+      memberRequired: false,
+      multiBuyQuantity: null,
+      multiBuyTotal: null,
+      quantityLimit: null,
+    }
+    const [explicit, fallback, custom] = mapFixtureShoppingItems([
+      { ...base, storeName: 'Indomaret' },
+      base,
+      { ...base, id: 'custom-1', kind: 'custom' },
+    ])
+    expect(explicit?.storeName).toBe('Indomaret')
+    expect(fallback?.storeName).toBe('Superindo')
+    expect(custom?.storeName).toBeNull()
   })
 })

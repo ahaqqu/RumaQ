@@ -1,9 +1,6 @@
 import type { AppLocale } from '../../i18n'
-import {
-  formatIdr,
-  type ShoppingItemStatus,
-  type ShoppingSummaryResult,
-} from '../../lib/truth-formatters'
+import type { ShoppingItemStatus, ShoppingSummaryResult } from '../../lib/shopping-summary'
+import { formatIdr } from '../../lib/truth-formatters'
 
 export interface WhatsAppShoppingItem {
   id: string
@@ -41,6 +38,9 @@ export function formatShoppingListForWhatsApp(input: {
 }): string {
   const { listTitle, groups, summary, locale } = input
   const lineById = new Map(summary.lines.map((line) => [line.itemId, line]))
+  const pwpMinSpendById = new Map(
+    summary.pwpMinSpendWarnings.map((warning) => [warning.itemId, warning.pwpMinSpendIdr])
+  )
   const unpricedLabel = locale === 'en' ? 'price unavailable' : 'Harga tidak tersedia'
   const lines: string[] = [`*${listTitle}*`]
 
@@ -90,7 +90,16 @@ export function formatShoppingListForWhatsApp(input: {
       if (item.kind !== 'custom' && item.status === 'current' && summaryLine?.lineSubtotalIdr) {
         const formatted = formatIdr(summaryLine.lineSubtotalIdr, locale)
         const parts: string[] = [`Rp ${formatted}`]
-        if (summaryLine.pricedStatus === 'excluded-member-only') {
+        if (summaryLine.pricedStatus === 'excluded-pwp') {
+          const pwpMinSpendIdr = pwpMinSpendById.get(item.id)
+          const min =
+            pwpMinSpendIdr !== undefined ? formatIdr(String(pwpMinSpendIdr), locale) : null
+          parts.push(
+            locale === 'en'
+              ? `PWP min. spend${min ? ` Rp ${min}` : ''} not reached (not included)`
+              : `Min. belanja PWP${min ? ` Rp ${min}` : ''} belum tercapai (belum termasuk)`
+          )
+        } else if (summaryLine.pricedStatus === 'excluded-member-only') {
           parts.push(
             locale === 'en' ? 'Member only (not included)' : 'Khusus member (belum termasuk)'
           )
@@ -152,6 +161,15 @@ export function formatShoppingListForWhatsApp(input: {
         `Khusus member: Rp ${excludedFmt} (${summary.memberOnlyExcludedCount} barang) — belum termasuk`
       )
     }
+  }
+
+  if (summary.pwpMinSpendWarnings.length > 0) {
+    const count = summary.pwpMinSpendWarnings.length
+    lines.push(
+      locale === 'en'
+        ? `PWP: ${count} ${englishItemNoun(count)} not included — minimum spend not reached`
+        : `PWP: ${count} barang belum termasuk — minimal belanja belum tercapai`
+    )
   }
 
   if (summary.unpricedCount > 0) {

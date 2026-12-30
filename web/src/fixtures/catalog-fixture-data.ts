@@ -1,5 +1,6 @@
 import type { JsonSuccessResponse } from '../lib/api-client'
-import { computeOfferDiscountPercent, type ShoppingSummaryInput } from '../lib/truth-formatters'
+import type { ShoppingSummaryInput } from '../lib/shopping-summary'
+import { computeOfferDiscountPercent } from '../lib/truth-formatters'
 
 export type PublicMetaDto = JsonSuccessResponse<'/api/v1/meta', 'get'>
 export type PublicHomeDto = JsonSuccessResponse<'/api/v1/home', 'get'>
@@ -112,6 +113,27 @@ export const OFFER_SANIA = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001001',
   productId: '01930000-0000-7000-8000-000000002001',
   quantityLimit: 2,
+})
+
+/** PWP preview fixture: 94.900 promo price gated by 120.000 minimum spend (Maks. 14). */
+export const OFFER_PWP = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001020',
+  productId: '01930000-0000-7000-8000-000000002020',
+  product: {
+    id: '01930000-0000-7000-8000-000000002020',
+    name: 'head shoulders shampoo anti dandruff pump cool menthol',
+    brand: 'head & shoulders',
+    sizeLabel: '680ML',
+    packLabel: 'btl',
+    variant: null,
+    categorySlug: 'alat-mandi',
+    image: null,
+  },
+  prices: [{ basis: 'shelf', amount: '94900' }],
+  referenceAmount: '138790',
+  quantityLimit: 14,
+  pwpMinSpendIdr: 120000,
+  evidence: [makeEvidence('a3')],
 })
 
 /** Preview twin: the same Sania pouch at a second supermarket with a lower shelf price. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { AppLocale } from '../../i18n'
-import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/truth-formatters'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../../lib/shopping-summary'
 import {
   formatShoppingListForWhatsApp,
   type WhatsAppShoppingItem,
@@ -190,6 +190,50 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     )
     expect(bothEn).not.toContain('exceeds max')
     expect(bothEn).not.toMatch(/Rp\s*0\b/)
+  })
+})
+
+describe('formatShoppingListForWhatsApp PWP minimum spend', () => {
+  const pwpItem = bundleItem({
+    id: 'pwp-1',
+    name: 'Head & Shoulders Shampoo Anti Dandruff Pump 680 ml',
+    quantity: 1,
+    shelfAmount: '94900',
+    multiBuyQuantity: null,
+    multiBuyTotal: null,
+    quantityLimit: 14,
+    storeName: 'Superindo',
+    pwpMinSpendIdr: 120000,
+  })
+
+  it('names the PWP minimum-spend exclusion in id and en when the store total is short', () => {
+    const id = formatItems([pwpItem], 'id')
+    expect(id).toContain(
+      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (1 pcs) — Rp 94.900 · Min. belanja PWP Rp 120.000 belum tercapai (belum termasuk)'
+    )
+    expect(id).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
+    expect(id).toContain('PWP: 1 barang belum termasuk — minimal belanja belum tercapai')
+    expect(id).not.toContain('barang tanpa harga terverifikasi')
+    expect(id).not.toMatch(/Rp\s*0\b/)
+
+    const en = formatItems([pwpItem], 'en')
+    expect(en).toContain(
+      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (1 pcs) — Rp 94,900 · PWP min. spend Rp 120,000 not reached (not included)'
+    )
+    expect(en).toContain('Verified estimated subtotal: Price unavailable')
+    expect(en).toContain('PWP: 1 item not included — minimum spend not reached')
+    expect(en).not.toContain('items without verified price')
+    expect(en).not.toMatch(/Rp\s*0\b/)
+  })
+
+  it('includes the PWP price when the quantity reaches the minimum spend', () => {
+    const id = formatItems([{ ...pwpItem, quantity: 2 }], 'id')
+    expect(id).toContain(
+      '- [ ] Head & Shoulders Shampoo Anti Dandruff Pump 680 ml (2 pcs) — Rp 189.800'
+    )
+    expect(id).toContain('Perkiraan total terverifikasi: Rp 189.800')
+    expect(id).not.toContain('Min. belanja PWP')
+    expect(id).not.toContain('PWP: 1 barang')
   })
 })
 

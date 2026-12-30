@@ -3,12 +3,18 @@ import type { AppLocale } from '../../i18n'
 import type { AccountListsDto } from '../../lib/account-queries'
 import type { GuestShoppingItem } from '../../lib/guest-store'
 import {
+  SHOPPING_OTHER_STORE_KEY,
+  shoppingStoreGroupKey,
+  type ShoppingItemStatus,
+  type ShoppingSummaryInput,
+} from '../../lib/shopping-summary'
+import {
   formatProductDescriptor,
   formatProductTitle,
   formatSizeLabel,
-  type ShoppingItemStatus,
-  type ShoppingSummaryInput,
 } from '../../lib/truth-formatters'
+
+export { SHOPPING_OTHER_STORE_KEY, shoppingStoreGroupKey }
 
 export type AccountList = AccountListsDto['lists'][number]
 export type AccountListItem = AccountList['items'][number]
@@ -41,6 +47,7 @@ export interface ShoppingItemView {
   multiBuyQuantity: number | null
   multiBuyTotal: boolean | null
   quantityLimit: number | null
+  pwpMinSpendIdr: number | null
   lastSeenPrice: string | null
 }
 
@@ -93,6 +100,7 @@ export function shoppingItemViewFromOffer(offer: PublicOfferDto, id: string): Sh
     multiBuyQuantity: offer.multiBuyQuantity,
     multiBuyTotal: offer.multiBuyTotal,
     quantityLimit: offer.quantityLimit,
+    pwpMinSpendIdr: offer.pwpMinSpendIdr,
     lastSeenPrice: shelfAmount ?? memberAmount ?? null,
   }
 }
@@ -106,7 +114,7 @@ export function mapFixtureShoppingItems(items: ShoppingSummaryInput[]): Shopping
     name: item.name,
     brand: null,
     sizeLabel: null,
-    storeName: item.kind === 'custom' ? null : 'Superindo',
+    storeName: item.kind === 'custom' ? null : (item.storeName ?? 'Superindo'),
     quantity: item.quantity,
     unitLabel: item.unitLabel ?? null,
     checked: false,
@@ -118,6 +126,7 @@ export function mapFixtureShoppingItems(items: ShoppingSummaryInput[]): Shopping
     multiBuyQuantity: item.multiBuyQuantity,
     multiBuyTotal: item.multiBuyTotal,
     quantityLimit: item.quantityLimit,
+    pwpMinSpendIdr: item.pwpMinSpendIdr ?? null,
     lastSeenPrice: item.shelfAmount ?? item.memberAmount ?? null,
   }))
 }
@@ -145,6 +154,7 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
       multiBuyQuantity: null,
       multiBuyTotal: null,
       quantityLimit: null,
+      pwpMinSpendIdr: null,
       lastSeenPrice: null,
     }
   }
@@ -191,6 +201,7 @@ export function mapAccountItemToView(item: AccountListItem, locale: AppLocale): 
     multiBuyQuantity: effectiveOffer?.multiBuyQuantity ?? null,
     multiBuyTotal: effectiveOffer?.multiBuyTotal ?? null,
     quantityLimit: effectiveOffer?.quantityLimit ?? null,
+    pwpMinSpendIdr: effectiveOffer?.pwpMinSpendIdr ?? null,
     lastSeenPrice: shelfAmount ?? memberAmount ?? null,
   }
 }
@@ -227,6 +238,7 @@ export function buildGuestShoppingViews(opts: {
         multiBuyQuantity: null,
         multiBuyTotal: null,
         quantityLimit: null,
+        pwpMinSpendIdr: null,
         lastSeenPrice: null,
       }
     }
@@ -277,6 +289,7 @@ export function buildGuestShoppingViews(opts: {
         multiBuyQuantity: matchedOffer.multiBuyQuantity,
         multiBuyTotal: matchedOffer.multiBuyTotal,
         quantityLimit: matchedOffer.quantityLimit,
+        pwpMinSpendIdr: matchedOffer.pwpMinSpendIdr,
         lastSeenPrice: shelfAmount ?? memberAmount ?? snap?.lastSeenPrice ?? null,
       }
     }
@@ -308,6 +321,7 @@ export function buildGuestShoppingViews(opts: {
       multiBuyQuantity: null,
       multiBuyTotal: null,
       quantityLimit: null,
+      pwpMinSpendIdr: null,
       lastSeenPrice: snap?.lastSeenPrice ?? null,
     }
   })
@@ -327,11 +341,9 @@ export function toSummaryInput(item: ShoppingItemView): ShoppingSummaryInput {
     multiBuyQuantity: item.multiBuyQuantity,
     multiBuyTotal: item.multiBuyTotal,
     quantityLimit: item.quantityLimit,
+    storeName: item.storeName,
+    pwpMinSpendIdr: item.pwpMinSpendIdr,
   }
-}
-
-export function shoppingStoreGroupKey(item: Pick<ShoppingItemView, 'storeName'>): string {
-  return item.storeName?.trim() || '__other__'
 }
 
 export function groupShoppingItems(
@@ -354,7 +366,7 @@ export function groupShoppingItems(
     const sortedItems = [...groupItems].sort((a, b) => Number(a.checked) - Number(b.checked))
     groups.push({
       key,
-      storeLabel: key === '__other__' ? otherLabel : key,
+      storeLabel: key === SHOPPING_OTHER_STORE_KEY ? otherLabel : key,
       hasUnchecked: sortedItems.some((item) => !item.checked),
       items: sortedItems,
     })
@@ -364,8 +376,8 @@ export function groupShoppingItems(
     if (a.hasUnchecked !== b.hasUnchecked) {
       return a.hasUnchecked ? -1 : 1
     }
-    if (a.key === '__other__' && b.key !== '__other__') return 1
-    if (b.key === '__other__' && a.key !== '__other__') return -1
+    if (a.key === SHOPPING_OTHER_STORE_KEY && b.key !== SHOPPING_OTHER_STORE_KEY) return 1
+    if (b.key === SHOPPING_OTHER_STORE_KEY && a.key !== SHOPPING_OTHER_STORE_KEY) return -1
     return 0
   })
 }

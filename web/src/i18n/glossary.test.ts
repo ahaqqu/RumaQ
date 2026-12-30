@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { CATALOG_COPY } from '../features/catalog/catalog-copy'
 import { formatShoppingListForWhatsApp } from '../features/shopping/WhatsAppExport'
-import { computeShoppingSummary, type ShoppingSummaryInput } from '../lib/truth-formatters'
+import { computeShoppingSummary, type ShoppingSummaryInput } from '../lib/shopping-summary'
 import id from './locales/id.json'
 import en from './locales/en.json'
 
