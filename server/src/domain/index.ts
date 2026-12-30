@@ -79,6 +79,8 @@ export type {
   WatchDiffAdd,
   WatchItemKind,
 } from './personal'
+export { hasPwpCue, isPwpCondition, resolvePwpMinSpendIdr } from './pwp'
+export type { PwpConditionSource } from './pwp'
 export {
   MAX_EXTRACTED_IDR,
   MIN_EXTRACTED_IDR,

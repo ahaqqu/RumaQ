@@ -67,6 +67,7 @@ export interface PublicOffer {
   quantityLimit: number | null
   referenceBasis: 'printed_original' | 'dated_prior_approved' | null
   referenceAmount: string | null
+  /** Non-null marks a PWP offer; 0 means PWP without a known minimum spend. */
   pwpMinSpendIdr: number | null
   prices: PublicPrice[]
   regionIds: string[]
@@ -378,6 +379,8 @@ export type RawHydratedOfferRow = {
   reference_basis: 'printed_original' | 'dated_prior_approved' | null
   reference_amount: string | null
   pwp_min_spend_idr: string | number | null
+  promo_labels: string[] | null
+  payment_or_channel_condition: string | null
   prices: Array<{ basis: 'shelf' | 'member'; amount: string }>
   region_ids: string[]
   evidence: Array<{

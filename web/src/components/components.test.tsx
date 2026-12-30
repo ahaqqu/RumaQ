@@ -297,6 +297,14 @@ describe('shared UI primitives', () => {
 
     rerender(
       <Wrapper>
+        <OfferTile offer={{ ...OFFER_SANIA, pwpMinSpendIdr: 0, quantityLimit: 14 }} />
+      </Wrapper>
+    )
+    expect(screen.getByText('PWP')).toBeInTheDocument()
+    expect(screen.queryByText('Maks 14')).not.toBeInTheDocument()
+
+    rerender(
+      <Wrapper>
         <ConditionBadges
           prices={[{ basis: 'shelf', amount: '34900' }]}
           memberRequired={false}
@@ -312,6 +320,24 @@ describe('shared UI primitives', () => {
     expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
       'Tebus Murah (PWP) · Min. belanja Rp 75.000 · Maks. 2 pcs/transaksi'
     )
+
+    rerender(
+      <Wrapper>
+        <ConditionBadges
+          prices={[{ basis: 'shelf', amount: '34900' }]}
+          memberRequired={false}
+          multiBuyQuantity={null}
+          multiBuyTotal={null}
+          quantityLimit={2}
+          pwpMinSpendIdr={0}
+          locale="id"
+        />
+      </Wrapper>
+    )
+    expect(screen.getByTestId('pwp-badge')).toHaveTextContent(
+      'Tebus Murah (PWP) · Maks. 2 pcs/transaksi'
+    )
+    expect(screen.queryByText(/Min\. belanja/)).not.toBeInTheDocument()
 
     rerender(
       <Wrapper>

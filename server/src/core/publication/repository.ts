@@ -1,4 +1,5 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
+import { resolvePwpMinSpendIdr } from '../../domain'
 import { canonicalJson, sha256Hex } from '../../platform/crypto'
 import {
   readProductBenchmarkVersionTx,
@@ -1293,6 +1294,8 @@ async function hydrateOffersByIds(
       ov.reference_basis::text                 as reference_basis,
       ov.reference_amount                      as reference_amount,
       ov.pwp_min_spend_idr                     as pwp_min_spend_idr,
+      ov.promo_labels                          as promo_labels,
+      ov.payment_or_channel_condition          as payment_or_channel_condition,
       coalesce((
         select jsonb_agg(
           jsonb_build_object('basis', p.basis::text, 'amount', p.amount::text)
@@ -3485,7 +3488,11 @@ export async function listLiveOffersForAdmin(
       validFrom: r.valid_from,
       validUntilInclusive: r.valid_until_inclusive,
       memberRequired: Boolean(r.member_required),
-      pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+      pwpMinSpendIdr: resolvePwpMinSpendIdr({
+        pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+        promoLabels: r.promo_labels,
+        paymentOrChannelCondition: r.payment_or_channel_condition,
+      }),
       promoLabels: r.promo_labels ?? [],
       paymentOrChannelCondition: r.payment_or_channel_condition,
       regionalNote: r.regional_note,
@@ -3719,7 +3726,11 @@ function mapAdminHeldTileRow(
     shelfPriceIdr: r.shelf_price_idr === null ? null : Number(r.shelf_price_idr),
     memberPriceIdr: r.member_price_idr === null ? null : Number(r.member_price_idr),
     originalPriceIdr: r.original_price_idr === null ? null : Number(r.original_price_idr),
-    pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+    pwpMinSpendIdr: resolvePwpMinSpendIdr({
+      pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+      promoLabels: r.promo_labels,
+      paymentOrChannelCondition: r.payment_or_channel_condition,
+    }),
     memberRequired: Boolean(r.member_required),
     promoLabels: r.promo_labels ?? [],
     paymentOrChannelCondition: r.payment_or_channel_condition,
@@ -4278,7 +4289,11 @@ export async function getRevisionPageTiles(
         validFrom: r.valid_from,
         validUntilInclusive: r.valid_until_inclusive,
         memberRequired: Boolean(r.member_required),
-        pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+        pwpMinSpendIdr: resolvePwpMinSpendIdr({
+          pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+          promoLabels: r.promo_labels,
+          paymentOrChannelCondition: r.payment_or_channel_condition,
+        }),
         promoLabels: r.promo_labels ?? [],
         paymentOrChannelCondition: r.payment_or_channel_condition,
         regionalNote: r.regional_note,

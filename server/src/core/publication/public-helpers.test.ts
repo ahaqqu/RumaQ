@@ -60,6 +60,8 @@ function makeRawOffer(evidence: RawHydratedOfferRow['evidence']): RawHydratedOff
     reference_basis: null,
     reference_amount: null,
     pwp_min_spend_idr: null,
+    promo_labels: [],
+    payment_or_channel_condition: null,
     prices: [{ basis: 'shelf', amount: '18500' }],
     region_ids: [],
     evidence,
@@ -182,6 +184,46 @@ describe('evidence tile mapping', () => {
       tileUrl: null,
       pageNo: null,
     })
+  })
+})
+
+describe('PWP public offer mapping', () => {
+  test('maps a PWP label with no stored minimum to the zero sentinel', () => {
+    const raw = makeRawOffer([])
+    const offer = mapHydratedOffer(
+      {
+        ...raw,
+        pwp_min_spend_idr: null,
+        promo_labels: ['PWP', 'DISKON 30%'],
+      },
+      BASE
+    )
+    expect(offer.pwpMinSpendIdr).toBe(0)
+  })
+
+  test('maps a PWP channel cue with no stored minimum to the zero sentinel', () => {
+    const raw = makeRawOffer([])
+    const offer = mapHydratedOffer(
+      {
+        ...raw,
+        pwp_min_spend_idr: null,
+        payment_or_channel_condition: 'Tebus Murah di aplikasi My Super Indo',
+      },
+      BASE
+    )
+    expect(offer.pwpMinSpendIdr).toBe(0)
+  })
+
+  test('keeps explicit minima and leaves non-PWP offers null', () => {
+    const raw = makeRawOffer([])
+    expect(mapHydratedOffer({ ...raw, pwp_min_spend_idr: '120000' }, BASE).pwpMinSpendIdr).toBe(
+      120000
+    )
+    expect(mapHydratedOffer({ ...raw, pwp_min_spend_idr: 0 }, BASE).pwpMinSpendIdr).toBe(0)
+    expect(
+      mapHydratedOffer({ ...raw, pwp_min_spend_idr: null, promo_labels: ['Diskon 30%'] }, BASE)
+        .pwpMinSpendIdr
+    ).toBeNull()
   })
 })
 

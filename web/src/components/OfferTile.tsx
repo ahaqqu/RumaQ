@@ -252,10 +252,9 @@ export function OfferTile({
     sizeLabel: offer.product.sizeLabel,
     packLabel: offer.product.packLabel,
   })
-  // Conditions are the one shared card contract (member-only, bundle/min-buy,
-  // then PWP or Maks N). PWP cards show a compact PWP chip instead of the
-  // numeric maximum; per-unit and PWP minimum/maximum detail stay on the
-  // product page (ConditionBadges) (#1121, #1132).
+  // Conditions follow the shared card contract: member-only, bundle/min-buy,
+  // then PWP or Maks N. PWP offers show the compact PWP chip instead of the
+  // numeric maximum; per-unit and PWP detail stay on the product page.
   const conditionChips = deriveOfferConditionChips(deriveOfferConditionFacts(offer), {
     isMember,
   })

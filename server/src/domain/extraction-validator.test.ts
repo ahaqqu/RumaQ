@@ -783,6 +783,20 @@ describe('extraction-validator Gate C2 guards & pure validators', () => {
     expect(pwpRegexFallback.disposition).toBe('accepted')
     expect(pwpRegexFallback.pwpMinSpendIdr).toBe(75000)
 
+    const pwpWithoutMin = validateExtractedTile(
+      baseTile({
+        promoConditions: {
+          promoLabels: ['PWP'],
+          multiBuy: null,
+          paymentOrChannelCondition: null,
+          regionalNote: null,
+        },
+      }),
+      { printedPageValidity: null }
+    )
+    expect(pwpWithoutMin.disposition).toBe('accepted')
+    expect(pwpWithoutMin.pwpMinSpendIdr).toBe(0)
+
     // Genuine unverified member-only price (not PWP) must STILL quarantine
     const genuineMemberOnly = validateExtractedTile(
       baseTile({

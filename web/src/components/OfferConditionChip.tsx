@@ -18,7 +18,7 @@ export function OfferConditionChip({ chip }: OfferConditionChipProps) {
   const { t } = useTranslation()
 
   return (
-    <span className={FACT_CHIP_CLASS}>
+    <span className={FACT_CHIP_CLASS} title={chip.kind === 'pwp' ? t('truth.pwpBadge') : undefined}>
       {chip.kind === 'bundle'
         ? t('home.multiBuyChip', { qty: chip.quantity })
         : chip.kind === 'min-buy'

@@ -10,6 +10,7 @@ const bundleTotalOffer = {
   multiBuyTotal: true,
   quantityLimit: null,
   memberRequired: false,
+  pwpMinSpendIdr: null,
 }
 
 function chipsFor(
@@ -49,6 +50,7 @@ describe('offer-conditions', () => {
       multiBuyTotal: false,
       quantityLimit: 4,
       memberRequired: true,
+      pwpMinSpendIdr: null,
     })
     expect(deriveOfferConditionChips(facts, { isMember: false })).toEqual([
       { kind: 'member-only' },
@@ -71,6 +73,7 @@ describe('offer-conditions', () => {
       multiBuyTotal: true,
       quantityLimit: 4,
       memberRequired: false,
+      pwpMinSpendIdr: null,
     }
     const facts = deriveOfferConditionFacts(offer)
     expect(deriveOfferConditionChips(facts, { isMember: true })).toEqual([
@@ -97,6 +100,7 @@ describe('offer-conditions', () => {
       multiBuyTotal: null,
       quantityLimit: null,
       memberRequired: true,
+      pwpMinSpendIdr: null,
     }
     expect(chipsFor(offer, { isMember: false })).toEqual([{ kind: 'member-only' }])
     expect(chipsFor(offer, { isMember: true })).toEqual([])

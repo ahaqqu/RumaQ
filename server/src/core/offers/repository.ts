@@ -1,4 +1,5 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
+import { resolvePwpMinSpendIdr } from '../../domain'
 
 // The offers' only SQL home (architecture rule R3). `OffersSql` is a
 // re-exported `Sql` type so the service needs no `postgres` import (only
@@ -58,6 +59,11 @@ export async function insertOfferVersion(
     row.validDuring === undefined || row.validDuring === null
       ? null
       : sql`daterange(${row.validDuring.lower}::date, ${row.validDuring.upper}::date, '[)')`
+  const pwpMinSpendIdr = resolvePwpMinSpendIdr({
+    pwpMinSpendIdr: row.pwpMinSpendIdr,
+    promoLabels: row.promoLabels,
+    paymentOrChannelCondition: row.paymentOrChannelCondition,
+  })
   await sql`
     insert into app.offer_versions
       (id, offer_id, offer_seq, campaign_revision_id, product_id, state, valid_during, member_required,
@@ -83,7 +89,7 @@ export async function insertOfferVersion(
       ${row.paymentOrChannelCondition ?? null},
       ${row.regionalNote ?? null},
       ${row.quantityLimitDetail === undefined || row.quantityLimitDetail === null ? null : sql.json(row.quantityLimitDetail as postgres.JSONValue)}::jsonb,
-      ${row.pwpMinSpendIdr ?? null}::bigint
+      ${pwpMinSpendIdr}::bigint
     )`
 }
 
@@ -322,7 +328,11 @@ export async function findOfferVersionDetail(
     paymentOrChannelCondition: r.payment_or_channel_condition,
     regionalNote: r.regional_note,
     quantityLimitDetail: r.quantity_limit_detail,
-    pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+    pwpMinSpendIdr: resolvePwpMinSpendIdr({
+      pwpMinSpendIdr: r.pwp_min_spend_idr === null ? null : Number(r.pwp_min_spend_idr),
+      promoLabels: r.promo_labels,
+      paymentOrChannelCondition: r.payment_or_channel_condition,
+    }),
     version: Number(r.version),
     prices: priceRows.map((pr) => {
       const p = pr as { basis: PriceBasis; amount: string | number; per_unit_basis: string | null }
