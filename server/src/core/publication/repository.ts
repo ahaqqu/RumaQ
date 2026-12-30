@@ -4330,34 +4330,60 @@ export function isRecordablePublicSearchTerm(term: string): boolean {
   return true
 }
 
-export async function recordPublicSearchTerm(
+export interface PublicSearchTermBatchEntry {
+  term: string
+  day: string
+  searches: number
+  zeroResultSearches: number
+  lastResultCount: number
+}
+
+// Batch upsert (W5 §3.2): one statement for every buffered term/day row.
+// Terms that fail the privacy guard are dropped here too, so no caller can
+// bypass `isRecordablePublicSearchTerm`. Duplicate (term, day) pairs in one
+// batch are merged first: PostgreSQL's ON CONFLICT DO UPDATE cannot affect a
+// row twice in the same statement. Returns the number of rows written.
+export async function recordPublicSearchTerms(
   sql: PublicationSql,
-  input: { q: string; resultCount: number; now?: Date }
-): Promise<boolean> {
-  const term = normalizePublicSearchTerm(input.q)
-  if (!isRecordablePublicSearchTerm(term)) return false
-  const zeroResult = input.resultCount === 0 ? 1 : 0
-  const nowInstant = input.now ? input.now.toISOString() : null
-  await sql.begin(async (tx) => {
-    await tx`
-      insert into app.public_search_term_daily
-        (term, day, searches, zero_result_searches, last_result_count)
-      values (
-        ${term},
-        (
-          coalesce(${nowInstant}::timestamptz, now()) at time zone 'Asia/Jakarta'
-        )::date,
-        1,
-        ${zeroResult},
-        ${input.resultCount}
-      )
-      on conflict (term, day) do update
-      set searches = app.public_search_term_daily.searches + 1,
-          zero_result_searches =
-            app.public_search_term_daily.zero_result_searches + excluded.zero_result_searches,
-          last_result_count = excluded.last_result_count`
-  })
-  return true
+  entries: ReadonlyArray<PublicSearchTermBatchEntry>
+): Promise<number> {
+  const merged = new Map<string, PublicSearchTermBatchEntry>()
+  for (const entry of entries) {
+    if (!isRecordablePublicSearchTerm(entry.term)) continue
+    const key = `${entry.day}\u0000${entry.term}`
+    const existing = merged.get(key)
+    if (existing === undefined) {
+      merged.set(key, { ...entry })
+    } else {
+      existing.searches += entry.searches
+      existing.zeroResultSearches += entry.zeroResultSearches
+      existing.lastResultCount = entry.lastResultCount
+    }
+  }
+  const rows = Array.from(merged.values())
+  if (rows.length === 0) return 0
+  const result = await sql`
+    insert into app.public_search_term_daily
+      (term, day, searches, zero_result_searches, last_result_count)
+    select
+      t.term,
+      t.day::date,
+      t.searches,
+      t.zero_result_searches,
+      t.last_result_count
+    from unnest(
+      ${rows.map((row) => row.term)}::text[],
+      ${rows.map((row) => row.day)}::date[],
+      ${rows.map((row) => row.searches)}::integer[],
+      ${rows.map((row) => row.zeroResultSearches)}::integer[],
+      ${rows.map((row) => row.lastResultCount)}::integer[]
+    ) as t(term, day, searches, zero_result_searches, last_result_count)
+    on conflict (term, day) do update
+    set searches = app.public_search_term_daily.searches + excluded.searches,
+        zero_result_searches =
+          app.public_search_term_daily.zero_result_searches + excluded.zero_result_searches,
+        last_result_count = excluded.last_result_count`
+  return result.count
 }
 
 // 400-day retention (plan decision 6): each process runs this at most once a

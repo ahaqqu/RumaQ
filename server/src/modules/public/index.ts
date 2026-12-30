@@ -9,10 +9,8 @@ import {
   getPublicMeta,
   getPublicProductById,
   InvalidCursorError,
-  purgePublicSearchTerms,
   queryPublicCampaigns,
   queryPublicOffers,
-  recordPublicSearchTerm,
   type PublicationSql,
 } from '../../core/publication'
 import {
@@ -26,6 +24,7 @@ import { noStoreJson, tooManyRequests } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
 import { respondCachedJson } from './cache'
 import { createReportPreFilter, type PublicEnv, type ReportPreFilter } from './report-rate-limit'
+import type { SearchTermRecorder } from './search-terms'
 import {
   badRequestErrorSchema,
   campaignDetailQuerySchema,
@@ -119,38 +118,6 @@ function requireSql(sql: PublicationSql | undefined): PublicationSql {
   return sql
 }
 
-const PUBLIC_SEARCH_TERM_RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000
-let lastPublicSearchTermRetentionAt: number | null = null
-
-function maybeRunPublicSearchTermRetention(sql: PublicationSql, log: Logger): void {
-  const now = Date.now()
-  if (
-    lastPublicSearchTermRetentionAt !== null &&
-    now - lastPublicSearchTermRetentionAt < PUBLIC_SEARCH_TERM_RETENTION_INTERVAL_MS
-  ) {
-    return
-  }
-  lastPublicSearchTermRetentionAt = now
-  void purgePublicSearchTerms(sql).catch((error: unknown) => {
-    log.warn('public search term retention failed', { error })
-  })
-}
-
-// Best effort, outside the response path: the write is detached, its errors
-// are caught and logged at warning level, and it never changes the response,
-// its status, or its timing (#1011 decision 5). The raw term is never logged.
-function recordPublicSearchTermBestEffort(
-  sql: PublicationSql,
-  rawTerm: string,
-  resultCount: number,
-  log: Logger
-): void {
-  void recordPublicSearchTerm(sql, { q: rawTerm, resultCount }).catch((error: unknown) => {
-    log.warn('public search term recording failed', { error })
-  })
-  maybeRunPublicSearchTermRetention(sql, log)
-}
-
 export interface AndroidAssetLinksConfig {
   readonly packageName: string
   readonly sha256CertFingerprints: readonly string[]
@@ -163,6 +130,7 @@ export function publicRoutes({
   log = noopLogger,
   androidAssetLinks,
   reportPreFilter,
+  searchTerms,
 }: {
   ready: () => Promise<ReadinessReport>
   sql?: PublicationSql
@@ -170,6 +138,7 @@ export function publicRoutes({
   log?: Logger
   androidAssetLinks?: AndroidAssetLinksConfig
   reportPreFilter?: ReportPreFilter
+  searchTerms?: SearchTermRecorder
 }): Hono<PublicEnv> {
   const app = new Hono<PublicEnv>()
   const reportLimiter = reportPreFilter ?? createReportPreFilter({ log })
@@ -306,6 +275,7 @@ export function publicRoutes({
           content: { 'application/json': { schema: resolver(publicMetaResponseSchema) } },
         },
         400: badRequestResponse('Invalid query parameters.'),
+        429: tooManyRequestsResponse('Too many requests; retry after the Retry-After delay.'),
       },
     }),
     validator('query', metaQuerySchema, validationHook),
@@ -330,6 +300,7 @@ export function publicRoutes({
           content: { 'application/json': { schema: resolver(publicHomeResponseSchema) } },
         },
         400: badRequestResponse('Invalid query parameters.'),
+        429: tooManyRequestsResponse('Too many requests; retry after the Retry-After delay.'),
       },
     }),
     validator('query', homeQuerySchema, validationHook),
@@ -355,6 +326,7 @@ export function publicRoutes({
           content: { 'application/json': { schema: resolver(publicOffersResponseSchema) } },
         },
         400: badRequestResponse('Invalid query parameters or cursor.'),
+        429: tooManyRequestsResponse('Too many searches; retry after the Retry-After delay.'),
       },
     }),
     validator('query', offersQuerySchema, validationHook),
@@ -406,15 +378,14 @@ export function publicRoutes({
           cursor: query.cursor,
           publicEvidenceBaseUrl,
         })
-        if (query.q !== undefined) {
-          recordPublicSearchTermBestEffort(
-            db,
-            query.q,
-            envelope.data.meta.totalVerifiedInScope,
-            log
-          )
+        const response = respondCachedJson(c, envelope)
+        // W5 §3.2: record only a real 200 to a GET — never 304, HEAD, 400,
+        // 404 or 429. The recorder buffers in memory and never waits on the
+        // response path.
+        if (query.q !== undefined && c.req.method === 'GET' && response.status === 200) {
+          searchTerms?.record(query.q, envelope.data.meta.totalVerifiedInScope)
         }
-        return respondCachedJson(c, envelope)
+        return response
       } catch (error) {
         if (error instanceof InvalidCursorError) {
           return noStoreJson(c, { error: 'invalid_cursor' }, 400)
@@ -435,6 +406,7 @@ export function publicRoutes({
           content: { 'application/json': { schema: resolver(publicCampaignsResponseSchema) } },
         },
         400: badRequestResponse('Invalid query parameters or cursor.'),
+        429: tooManyRequestsResponse('Too many requests; retry after the Retry-After delay.'),
       },
     }),
     validator('query', campaignsQuerySchema, validationHook),
@@ -472,6 +444,7 @@ export function publicRoutes({
         },
         400: badRequestResponse('Invalid path or query parameters.'),
         404: notFoundResponse('Campaign not found or not publicly visible.'),
+        429: tooManyRequestsResponse('Too many requests; retry after the Retry-After delay.'),
       },
     }),
     validator('param', idPathParamSchema, validationHook),
@@ -515,6 +488,7 @@ export function publicRoutes({
         },
         400: badRequestResponse('Invalid path or query parameters.'),
         404: notFoundResponse('Campaign or brochure page not found.'),
+        429: tooManyRequestsResponse('Too many requests; retry after the Retry-After delay.'),
       },
     }),
     validator('param', campaignPageParamsSchema, validationHook),
@@ -548,6 +522,7 @@ export function publicRoutes({
         },
         400: badRequestResponse('Invalid path or query parameters.'),
         404: notFoundResponse('Product not found or never published on a public source.'),
+        429: tooManyRequestsResponse('Too many requests; retry after the Retry-After delay.'),
       },
     }),
     validator('param', idPathParamSchema, validationHook),
@@ -635,3 +610,23 @@ export function publicRoutes({
 
   return app
 }
+
+export {
+  createPublicRateLimits,
+  type PublicRateLimits,
+  type PublicRateLimitsOptions,
+} from './rate-limits'
+export {
+  createSearchTermRecorder,
+  type SearchTermRecorder,
+  type SearchTermRecorderOptions,
+} from './search-terms'
+export {
+  PUBLIC_PAGE_RATE_LIMIT,
+  PUBLIC_RATE_LIMIT_MAX_KEYS,
+  PUBLIC_READ_RATE_LIMIT,
+  PUBLIC_REPORT_RATE_LIMIT,
+  PUBLIC_SEARCH_RATE_LIMIT,
+  classifyPublicRateLimitRequest,
+  isPublicRateLimitSkippedPath,
+} from './rate-policy'

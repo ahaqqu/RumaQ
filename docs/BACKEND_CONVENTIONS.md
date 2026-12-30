@@ -57,6 +57,7 @@ Enforced boundaries (`server/src/architecture.test.ts`):
 - Return structured, consistent error shapes; never leak stack traces or raw database errors to clients.
 - Resolve the client address only through `resolveClientKey` (`src/platform/http/client-ip.ts`) — never read `x-forwarded-for` or `cf-connecting-ip`, and never build an ad-hoc header chain.
 - Apply rate limits only through the shared `FixedWindowLimiter` / `tooManyRequests` helpers (`src/platform/http/rate-limit.ts`); every `429` carries an integer `Retry-After` (≥ 1 second) and `cache-control: no-store`.
+- Public reads never write per request: public read/search handlers stay read-only; search-term analytics are buffered and flushed in bounded batches off the request path, and public read rate limits are in-memory (`modules/public/rate-policy.ts`), never per-request DB writes.
 - Log structured JSON via `src/platform/log/`; never log tokens, cookies, or secrets.
 
 ## CSP and SSR HTML

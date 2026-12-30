@@ -135,6 +135,7 @@ export {
   PUBLIC_SEARCH_TERM_RETENTION_DAYS,
   normalizePublicSearchTerm,
   isRecordablePublicSearchTerm,
-  recordPublicSearchTerm,
+  recordPublicSearchTerms,
   purgePublicSearchTerms,
 } from './repository'
+export type { PublicSearchTermBatchEntry } from './repository'

@@ -1370,6 +1370,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
+                    };
+                };
+            };
         };
     };
     getApiV1Home: {
@@ -1640,6 +1653,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
+                    };
+                };
+            };
         };
     };
     getApiV1Offers: {
@@ -1842,6 +1868,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many searches; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
+                    };
+                };
+            };
         };
     };
     getApiV1Campaigns: {
@@ -1925,6 +1964,19 @@ export interface operations {
                             path?: string;
                             message: string;
                         }[];
+                    };
+                };
+            };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
                     };
                 };
             };
@@ -2099,6 +2151,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
+                    };
+                };
+            };
         };
     };
     getApiV1CampaignsByIdPagesByPageNoOffers: {
@@ -2220,6 +2285,19 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         error: "not_found";
+                    };
+                };
+            };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
                     };
                 };
             };
@@ -2360,6 +2438,19 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         error: "not_found";
+                    };
+                };
+            };
+            /** @description Too many requests; retry after the Retry-After delay. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        error: "too_many_requests";
+                        message?: string;
                     };
                 };
             };

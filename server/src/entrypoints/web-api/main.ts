@@ -179,6 +179,8 @@ export async function start(env: WebApiEnvInput): Promise<WebApiHandle> {
     stopPromise ??= (async () => {
       process.removeListener('SIGTERM', onSigterm)
       await server.stop()
+      await app.searchTerms.dispose()
+      await app.rateLimits.dispose()
       await closeDatabase(sql)
       log.info('web-api stopped')
       resolveDone()

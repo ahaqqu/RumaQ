@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   SESSION_COOKIE,
   SESSION_HINT_COOKIE,
   sessionHintCookie,
 } from '../../modules/account/helpers'
-import type { WebSsrLoaders } from '../../modules/public/web'
+import { webRoutes, type WebSsrLoaders } from '../../modules/public/web'
 import type { ProviderPort } from '../../platform/auth'
+import { createBaseApp } from '../../platform/http'
 import { noopLogger } from '../../platform/log'
 import { buildWebApiApp } from './app'
 
@@ -504,6 +505,101 @@ describe('web-api unknown route 404 (#1122)', () => {
         expect(invalidLang.headers.get('cache-control'), path).toBe('no-store')
         expect(await invalidLang.text(), path).toContain('<html lang="id">')
       }
+    }
+  })
+})
+
+describe('web-api public read limits mounting (#1146)', () => {
+  let tempDist: string
+
+  beforeAll(() => {
+    tempDist = createTempWebDist()
+  })
+
+  afterAll(() => {
+    rmSync(tempDist, { recursive: true, force: true })
+  })
+
+  function buildLimitedApp(
+    options: {
+      mode?: 'on' | 'off'
+      now?: () => number
+    } = {}
+  ): ReturnType<typeof buildWebApiApp> {
+    return buildWebApiApp({
+      log: noopLogger,
+      ready: async () => ({
+        ok: true,
+        checks: {
+          database: true,
+          privileges: true,
+          migrations: { artifactHead: null, databaseHead: null, ahead: false, behind: false },
+        },
+      }),
+      sql: undefined as unknown as Parameters<typeof buildWebApiApp>[0]['sql'],
+      provider: stubProvider,
+      redirectUri: `${ORIGIN}/account/callback`,
+      webDistDir: tempDist,
+      webLoaders: stubLoaders,
+      rateLimits: { mode: options.mode ?? 'on', now: options.now ?? (() => 1_000_000) },
+    })
+  }
+
+  test('the createBaseApp + webRoutes SSR harness is never limited, while buildWebApiApp is', async () => {
+    // Mirrors web/e2e/ssr-csp-server.ts: createBaseApp + webRoutes only.
+    const harnessSource = readFileSync(
+      resolve(import.meta.dir, '../../../../web/e2e/ssr-csp-server.ts'),
+      'utf8'
+    )
+    expect(harnessSource).toContain('createBaseApp')
+    expect(harnessSource).toContain('webRoutes(')
+    expect(harnessSource).not.toContain('buildWebApiApp')
+    expect(harnessSource).not.toContain('createPublicRateLimits')
+
+    const harnessApp = createBaseApp({ log: noopLogger })
+    harnessApp.route(
+      '/',
+      webRoutes({
+        sql: undefined as never,
+        webDistDir: tempDist,
+        log: noopLogger,
+        loaders: stubLoaders,
+      })
+    )
+    for (let i = 0; i < 130; i += 1) {
+      const res = await harnessApp.request(`${ORIGIN}/privacy`)
+      expect(res.status).toBe(200)
+    }
+
+    const limitedApp = buildLimitedApp()
+    try {
+      for (let i = 0; i < 120; i += 1) {
+        const res = await limitedApp.request(`${ORIGIN}/privacy`)
+        expect(res.status).toBe(200)
+      }
+      const limited = await limitedApp.request(`${ORIGIN}/privacy`)
+      expect(limited.status).toBe(429)
+      expect(limited.headers.get('cache-control')).toBe('no-store')
+      const retryAfter = Number(limited.headers.get('retry-after'))
+      expect(Number.isInteger(retryAfter)).toBe(true)
+      expect(retryAfter).toBeGreaterThanOrEqual(1)
+      expect(retryAfter).toBeLessThanOrEqual(60)
+    } finally {
+      await limitedApp.searchTerms.dispose()
+      limitedApp.rateLimits.dispose()
+    }
+  })
+
+  test('mode off opts the app out of the public limiter', async () => {
+    const offApp = buildLimitedApp({ mode: 'off' })
+    try {
+      for (let i = 0; i < 130; i += 1) {
+        const res = await offApp.request(`${ORIGIN}/privacy`)
+        expect(res.status).toBe(200)
+      }
+    } finally {
+      await offApp.searchTerms.dispose()
+      offApp.rateLimits.dispose()
     }
   })
 })
