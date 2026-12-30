@@ -23,8 +23,9 @@ All code changes are done by subagents.
 
 Route every subagent and swarm worker to the first available model for its step:
 
-- Design, research/audit, planning, and code review (`code-review` skill): `gemini-4-neon-high`, `glm-5.4-high`.
-- Implementation, review-fix commits, deployment/QA verification: `gemini-helium-high`, `glm-5.3-flash-max`, `deepseek-v4.1-flash-max`.
+- Design, research/audit, planning, and read-only code review (`code-review` skill): `gemini-4-neon-high`, `glm-5.4-high`.
+- Implementation, review fixes (step 6 fix dispatch), deployment/QA verification: `gemini-helium-high`, `glm-5.3-flash-max`, `deepseek-v4.1-flash-max`.
+- A review-tier agent must not commit or push; an implementation-tier agent must not perform the review pass.
 
 Never use a model outside these lists unless explicitly instructed by the owner.
 
@@ -74,8 +75,10 @@ Run each work unit through these 9 steps; skip only steps recorded as pre-comple
 3. **Design** — spawn TWO background subagents in parallel: a **product manager** persona (product decisions: user value, scope cuts, UX/acceptance criteria) and a **product architect** persona (technical design: components, data model, conventions compliance, integration points, alternatives rejected). Manager reconciles both into one design doc and posts it to the issue.
 4. **Plan** — the manager writes the implementation plan doc from research + design (hold for user approval under Active autonomy; proceed under the other AFK levels). The plan states execution phases if large.
 5. **Implement** — spawn implementation subagent(s) (background) instructed to: follow the `guided-implementation` skill on the plan doc; obey repo `AGENTS.md` + conventions docs; work in a dedicated git worktree + branch (never `main`); run the repo test entrypoints (`scripts/test.sh`); open the PR per the `pr-creation` skill at the end. Split large plans into sequential phases on the same branch to bound agent context. For any UI change, stop before unit/e2e tests, commits, pushes, or CI and follow the UI approval gate below.
-6. **Review** — spawn a review subagent to run the `code-review` skill on the PR (docs/skill-only changes and temporary/one-off/disposable code/tasks → normal depth; durable code → whatever code-review mandates). It then fixes ALL findings it reported, pushes, and reports finding→resolution pairs.
-7. **Merge or re-review** — the manager evaluates. Substantial findings / failed checks → fresh review agent (back to step 6). Clean → verify CI green (`gh pr checks`) → squash-merge matching repo history — only under Full autonomy; under the other AFK levels hold and report.
+6. **Review** — two dispatches, never one combined review+fix agent:
+   - **Review-only** — spawn a read-only review subagent on the review tier to run the `code-review` skill on the PR (docs/skill-only changes and temporary/one-off/disposable code/tasks → normal depth; durable code → whatever code-review mandates) and post its findings; it must not edit files, commit, or push.
+   - **Fix** — spawn a fix subagent on the implementation tier to consume the findings; it must fix ALL findings, run the repo test entrypoints, commit, push, and report finding→resolution pairs.
+7. **Merge or re-review** — the manager evaluates. Substantial findings, substantial fix diffs, or failed checks → fresh review-only pass (back to step 6). Clean → verify CI green (`gh pr checks`) → squash-merge matching repo history — only under Full autonomy; under the other AFK levels hold and report.
 8. **Verify** — spawn a verification subagent: deploy via the repo's deploy entrypoints (`scripts/deploy.sh`) and verify on the LIVE URL (browser automation where possible; note evidence in the issue). Limits: admin-only surfaces need the user's admin login → verify via `web/e2e/` and flag for user spot-check; operator/root steps are surfaced as blocked items, never skipped silently.
 9. **Complete** — anything discovered that needs implementing becomes a new GitHub issue (entry step judged per Entry-point judgment) and the loop runs on it. Then `gh issue close` the original with a completion comment.
 
