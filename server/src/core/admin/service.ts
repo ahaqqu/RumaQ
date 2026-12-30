@@ -1,4 +1,5 @@
 import {
+  HARD_SAFETY_BLOCKER_CODES,
   currentWibDate,
   formatCanonicalSizeLabel,
   isSafeToAutoSplit,
@@ -5352,14 +5353,6 @@ export async function mergeProductsAdmin(
 
 // --- 10. Optimistic Auto-Publish & Live Post-Publish Management (#961) ---
 
-const HARD_SAFETY_BLOCKER_CODES = new Set([
-  'harga_mulai_unresolved_variant',
-  'price_missing',
-  'price_out_of_bounds',
-  'unit_basis_conflict',
-  'multi_buy_exceeds_quantity_limit',
-])
-
 function detectHardBlockerForTile(input: {
   tileReasonCode: string | null
   validatorWarnings: string[]
@@ -5382,11 +5375,11 @@ function detectHardBlockerForTile(input: {
   ) {
     return 'multi_variant_quarantine'
   }
-  if (input.tileReasonCode && HARD_SAFETY_BLOCKER_CODES.has(input.tileReasonCode)) {
+  if (input.tileReasonCode && HARD_SAFETY_BLOCKER_CODES.includes(input.tileReasonCode)) {
     return input.tileReasonCode
   }
   for (const w of input.validatorWarnings) {
-    if (HARD_SAFETY_BLOCKER_CODES.has(w)) {
+    if (HARD_SAFETY_BLOCKER_CODES.includes(w)) {
       return w
     }
   }
@@ -5429,12 +5422,6 @@ async function detectHardBlockerForLoadedTile(
   })
 }
 
-// Pending attached offers are examined up to a multiple of the acceptance
-// budget so skipped rows in one auto-publish call stay bounded while valid
-// candidates behind a few skipped ones are still reached (#1205, #1316 B2).
-const CANDIDATE_EXAMINATION_FACTOR = 5
-const MAX_CANDIDATE_EXAMINATIONS = 1000
-
 async function acceptPendingAttachedOffersForRevision(
   sql: AdminSql,
   input: {
@@ -5446,17 +5433,13 @@ async function acceptPendingAttachedOffersForRevision(
 ): Promise<number> {
   const maxCandidates = Math.max(0, Math.min(200, input.maxCandidates))
   if (maxCandidates === 0) return 0
-  // `maxCandidates` bounds accepted offers, not examined rows: a skipped
-  // candidate must not starve valid ones later in the list (#1205). The
-  // candidate query pre-filters stable blockers and takes a separate derived
-  // examination limit so one call with `maxTasks: 1` cannot walk the whole
-  // pending list (#1316 B2). Stop as soon as the acceptance budget is spent.
-  const examinationLimit = Math.min(
-    MAX_CANDIDATE_EXAMINATIONS,
-    maxCandidates * CANDIDATE_EXAMINATION_FACTOR
-  )
+  // The candidate query pre-filters every stable blocker the safety floor
+  // checks, so returned rows are accept-eligible and `maxCandidates` (the
+  // acceptance budget) alone bounds the work. A skipped row can only come
+  // from a concurrent change, never from deterministic data starving valid
+  // candidates later in the list (#1205, #1316 B2/C2).
   const candidates = await listPendingAttachedOfferVersionsForRevision(sql, input.revisionId, {
-    limit: examinationLimit,
+    limit: maxCandidates,
   })
   let acceptedCount = 0
   for (const candidate of candidates) {

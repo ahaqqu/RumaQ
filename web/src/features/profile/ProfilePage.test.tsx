@@ -1263,6 +1263,201 @@ describe('ProfilePage', () => {
     )
   })
 
+  it('omits the untouched region on a pre-resolution signed-in language save (C1)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'en',
+        retailerRegionId: FIXTURE_REGION_SBY_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const meta = getCatalogFixture('two-region').meta
+    let saved = {
+      locale: 'en',
+      retailerRegionId: FIXTURE_REGION_JKT_ID as string | null,
+      version: 1,
+      updatedAt: '2026-12-01T00:00:00.000Z' as string | null,
+    }
+    let settingsRequested = false
+    let releaseSettings!: () => void
+    const settingsGate = new Promise<void>((resolve) => {
+      releaseSettings = resolve
+    })
+    const patches: Array<Record<string, unknown>> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-preload-lang',
+          email: 'preload-lang@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          locale?: 'id' | 'en'
+          retailerRegionId?: string | null
+        }
+        patches.push(body)
+        // Mirror the server PATCH: omitted fields keep the saved row.
+        saved = {
+          locale: body.locale ?? saved.locale,
+          retailerRegionId:
+            body.retailerRegionId !== undefined ? body.retailerRegionId : saved.retailerRegionId,
+          version: saved.version + 1,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        }
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/settings')) {
+        settingsRequested = true
+        await settingsGate
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const { queryClient } = await renderProfile('/profile', 'en')
+    await waitFor(() => {
+      expect(screen.getByText('preload-lang@rumaq.test')).toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(settingsRequested).toBe(true)
+    })
+    expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('pending')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bahasa Indonesia' }))
+    await waitFor(() => {
+      expect(patches).toHaveLength(1)
+    })
+    // Before /account/settings resolves, the shell/guest region (Surabaya) is
+    // a fallback: the language PATCH must not send it and clear the saved JKT.
+    expect(patches[0]).toEqual({ locale: 'id' })
+    expect(saved.retailerRegionId).toBe(FIXTURE_REGION_JKT_ID)
+    await waitFor(() => {
+      expect(screen.getByTestId('shell-probe')).toHaveAttribute('data-locale', 'id')
+    })
+    expect(screen.getByLabelText(/Preferred region|Wilayah pilihan/i)).toHaveValue(
+      FIXTURE_REGION_JKT_ID
+    )
+
+    releaseSettings()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('success')
+    })
+    expect(saved.retailerRegionId).toBe(FIXTURE_REGION_JKT_ID)
+    expect(screen.getByLabelText(/Preferred region|Wilayah pilihan/i)).toHaveValue(
+      FIXTURE_REGION_JKT_ID
+    )
+  })
+
+  it('omits the untouched locale on a pre-resolution signed-in region save (C1)', async () => {
+    window.localStorage.setItem(
+      GUEST_STORE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        locale: 'en',
+        retailerRegionId: FIXTURE_REGION_SBY_ID,
+        watchlistItems: [],
+        shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
+      })
+    )
+    setSignedInHint()
+    const meta = getCatalogFixture('two-region').meta
+    let saved = {
+      locale: 'id',
+      retailerRegionId: FIXTURE_REGION_JKT_ID as string | null,
+      version: 1,
+      updatedAt: '2026-12-01T00:00:00.000Z' as string | null,
+    }
+    let settingsRequested = false
+    let releaseSettings!: () => void
+    const settingsGate = new Promise<void>((resolve) => {
+      releaseSettings = resolve
+    })
+    const patches: Array<Record<string, unknown>> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes('/account/me')) {
+        return jsonResponse({
+          user_id: 'u-preload-region',
+          email: 'preload-region@rumaq.test',
+          roles: ['user'],
+        })
+      }
+      if (url.includes('/account/settings') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body ?? '{}')) as {
+          locale?: 'id' | 'en'
+          retailerRegionId?: string | null
+        }
+        patches.push(body)
+        // Mirror the server PATCH: omitted fields keep the saved row.
+        saved = {
+          locale: body.locale ?? saved.locale,
+          retailerRegionId:
+            body.retailerRegionId !== undefined ? body.retailerRegionId : saved.retailerRegionId,
+          version: saved.version + 1,
+          updatedAt: '2026-12-01T00:05:00.000Z',
+        }
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/settings')) {
+        settingsRequested = true
+        await settingsGate
+        return jsonResponse(saved)
+      }
+      if (url.includes('/account/household')) {
+        return emptyHouseholdResponse()
+      }
+      if (url.includes('/api/v1/meta')) {
+        return jsonResponse(meta)
+      }
+      throw new Error(`Unexpected fetch: ${url}`)
+    })
+
+    const { queryClient } = await renderProfile('/profile', 'en')
+    await waitFor(() => {
+      expect(screen.getByText('preload-region@rumaq.test')).toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(settingsRequested).toBe(true)
+    })
+    expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('pending')
+
+    fireEvent.change(screen.getByLabelText(/Preferred region|Wilayah pilihan/i), {
+      target: { value: FIXTURE_REGION_JKT_ID },
+    })
+    await waitFor(() => {
+      expect(patches).toHaveLength(1)
+    })
+    // Before /account/settings resolves, the shell/guest locale (en) is a
+    // fallback: the region PATCH must not send it and clear the saved 'id'.
+    expect(patches[0]).toEqual({ retailerRegionId: FIXTURE_REGION_JKT_ID })
+    expect(saved.locale).toBe('id')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Bahasa Indonesia' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    })
+
+    releaseSettings()
+    await waitFor(() => {
+      expect(queryClient.getQueryState(accountSettingsQueryKey)?.status).toBe('success')
+    })
+    expect(saved.locale).toBe('id')
+  })
+
   it('returns the sign-in card after sign-out without a continue-without-login detour', async () => {
     setSignedInHint()
     let loggedOut = false

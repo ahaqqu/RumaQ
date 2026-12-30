@@ -4103,7 +4103,7 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
     expect((auditRows[0] as { cnt: number }).cnt).toBe(1)
   })
 
-  test('autoPublishRevision bounds pending candidate examinations separately from the acceptance budget (#1316 B2)', async () => {
+  test('autoPublishRevision pre-filters stable pending blockers so valid candidates are not dropped (#1316 C2)', async () => {
     const db = pgDb()
     const admin = await signInUser(db, `admin-autopub-exam-${newId()}`, { admin: true })
     const source = await makeSource(db, {
@@ -4215,55 +4215,94 @@ describePg('/api/admin/* review, product image, report, publication & kill-switc
       expect(item.disposition).toBe('accepted')
       expect(item.identityDisposition).toBe('attach_existing_approved')
     }
-    // Candidates are ordered by source_tile_id; mark the first five as hard
-    // blockers (still accepted-disposition tiles, so the SQL filter keeps
-    // them) so reaching the last valid candidate requires examining six rows.
+    // Candidates are ordered by source_tile_id; block the first five through
+    // every stable pre-filter dimension — tile reason_code, latest
+    // extraction-item validator warning and identity disposition, and
+    // multi-size canonicalization — so maxTasks: 1 can reach the valid sixth
+    // only when the SQL pre-filter excludes all deterministic blockers (#1316 C2).
     const orderedItems = [...ingested.items].sort((a, b) =>
       a.sourceTileId < b.sourceTileId ? -1 : a.sourceTileId > b.sourceTileId ? 1 : 0
     )
     const blockedItems = orderedItems.slice(0, 5)
     const validItem = orderedItems[5]!
-    for (const blocked of blockedItems) {
+    const reasonCodeBlockers = blockedItems.slice(0, 2)
+    const reasonCodeBlockersValues = ['harga_mulai_unresolved_variant', 'price_missing']
+    for (let i = 0; i < reasonCodeBlockers.length; i += 1) {
+      const blocked = reasonCodeBlockers[i]!
       await db.app`
         update app.source_tiles
-        set reason_code = 'harga_mulai_unresolved_variant'
+        set reason_code = ${reasonCodeBlockersValues[i]!}
         where id = ${blocked.sourceTileId}::uuid`
     }
+    const warningBlocker = blockedItems[2]!
+    const quarantineBlocker = blockedItems[3]!
+    const bundleBlocker = blockedItems[4]!
+    await db.migrator.begin(async (tx) => {
+      await tx`select set_config('rumaq.allow_mutation', 'on', true)`
+      await tx`
+        update app.extraction_items
+        set validator_warnings = array['price_missing']
+        where id = ${warningBlocker.extractionItemId}::uuid`
+      await tx`
+        update app.extraction_items
+        set identity_disposition = 'multi_variant_quarantine'
+        where id = ${quarantineBlocker.extractionItemId}::uuid`
+    })
+    await db.app`
+      insert into app.extraction_item_canonicalizations (
+        id, extraction_item_id, provider_call_id, prompt_version_id,
+        canonical_name, is_multi_size_bundle, suggested_split_skus
+      ) values (
+        ${newId()}::uuid, ${bundleBlocker.extractionItemId}::uuid, ${ingested.providerCallId}::uuid,
+        ${rel.promptVersion.id}::uuid, ${'Exam Bundle ' + tag}, true, '[]'::jsonb
+      )`
 
-    // maxTasks: 1 => acceptance budget 1 and derived examination limit 5: the
-    // blocked prefix consumes the examination allowance before the valid
-    // sixth candidate is reached.
-    const boundedResult = await autoPublishRevision(db.app, {
+    // The SQL pre-filter excludes all five stable blockers, so `maxTasks: 1`
+    // (acceptance budget 1) reaches the valid sixth candidate directly instead
+    // of spending an examination allowance on deterministic blockers (#1316 C2).
+    const result = await autoPublishRevision(db.app, {
       revisionId: campaign.revisionId,
       actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}` },
       maxTasks: 1,
     })
-    expect(boundedResult).toMatchObject({
+    expect(result).toMatchObject({
+      publishedCount: 1,
+      remainingCount: 0,
+      revisionCompleted: true,
+    })
+    expect(result.batchId).toBeTruthy()
+    const [acceptedValidRow] = await db.readonly`
+      select state::text as state from app.offer_versions where id = ${validItem.offerVersionId}::uuid`
+    expect((acceptedValidRow as { state: string }).state).toBe('accepted')
+    for (const blocked of blockedItems) {
+      const [blockedRow] = await db.readonly`
+        select state::text as state from app.offer_versions where id = ${blocked.offerVersionId}::uuid`
+      expect((blockedRow as { state: string }).state).toBe('pending_review')
+    }
+
+    const live = await listCurrentOffers(db.readonly, { asOf: '2026-12-05' })
+    expect(live.rows.some((r) => r.offerId === validItem.offerId)).toBe(true)
+    expect(live.rows.some((r) => blockedItems.some((b) => b.offerId === r.offerId))).toBe(false)
+    const auditRows = await db.app`
+      select count(*)::int as cnt
+      from private.audit_events
+      where action = 'review.auto_publish_accept_pending_attached'
+        and subject_id = ${validItem.offerVersionId}::uuid`
+    expect((auditRows[0] as { cnt: number }).cnt).toBe(1)
+
+    // Progress matches the reported completion/remaining: an identical retry
+    // is a no-op while the stable blockers stay pending.
+    const retry = await autoPublishRevision(db.app, {
+      revisionId: campaign.revisionId,
+      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}-retry` },
+      maxTasks: 1,
+    })
+    expect(retry).toMatchObject({
       publishedCount: 0,
       remainingCount: 0,
       revisionCompleted: true,
       batchId: null,
     })
-    const [boundedValidRow] = await db.readonly`
-      select state::text as state from app.offer_versions where id = ${validItem.offerVersionId}::uuid`
-    expect((boundedValidRow as { state: string }).state).toBe('pending_review')
-
-    // A larger acceptance budget raises the derived examination limit and
-    // reaches the valid candidate behind the blocked prefix.
-    const expandedResult = await autoPublishRevision(db.app, {
-      revisionId: campaign.revisionId,
-      actor: { userId: admin.userId, role: 'admin', requestId: `test-${tag}-expanded` },
-      maxTasks: 2,
-    })
-    expect(expandedResult).toMatchObject({
-      publishedCount: 1,
-      remainingCount: 0,
-      revisionCompleted: true,
-    })
-    expect(expandedResult.batchId).toBeTruthy()
-    const [acceptedValidRow] = await db.readonly`
-      select state::text as state from app.offer_versions where id = ${validItem.offerVersionId}::uuid`
-    expect((acceptedValidRow as { state: string }).state).toBe('accepted')
     for (const blocked of blockedItems) {
       const [blockedRow] = await db.readonly`
         select state::text as state from app.offer_versions where id = ${blocked.offerVersionId}::uuid`
