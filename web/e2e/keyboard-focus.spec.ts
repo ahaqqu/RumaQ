@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, contrastRatio, gotoWithLocale } from './helpers'
+import {
+  CAMPAIGN_CURRENT_ID,
+  E2E_LOCALES,
+  GUEST_STORE_KEY,
+  contrastRatio,
+  gotoWithLocale,
+} from './helpers'
 
 test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochure arrow keys', () => {
   test('Skip link jumps to #main-content and :focus-visible outline renders', async ({ page }) => {
@@ -370,7 +376,7 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
   test('Campaign tabs follow the WAI-ARIA tabs keyboard pattern at 390px in id and en (#1129)', async ({
     page,
   }) => {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       await page.setViewportSize({ width: 390, height: 844 })
       await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, locale)
       const allLabel = locale === 'id' ? 'Semua' : 'All'
@@ -419,7 +425,7 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
   test('Shopping quantity group is a labelled role=group and its steppers work from the keyboard (#1129)', async ({
     page,
   }) => {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.addInitScript(
         ({ key, lang }) => {

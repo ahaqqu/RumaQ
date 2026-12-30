@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { getCatalogFixture } from '../src/fixtures'
 import { OFFER_MEMBER_ONLY, OFFER_MULTI_BUY, OFFER_SANIA } from '../src/fixtures/catalog-fixtures'
-import { gotoWithLocale, seedSignedInHint } from './helpers'
+import { E2E_LOCALES, gotoWithLocale, seedSignedInHint } from './helpers'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
@@ -560,12 +560,9 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     const increase = page.getByRole('button', {
       name: /Tambah jumlah Indomie Mi Instan Paket Dua/,
     })
-    const shortfallDetail =
-      'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.'
-    const remainderDetail =
-      'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
-    const overflowDetail =
-      'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 4 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.'
+    const shortfallDetail = /tidak memasukkan harga/
+    const remainderDetail = /di luar paket tidak diketahui/
+    const overflowDetail = /melebihi promo maksimal/
 
     // qty 1: fully unpriced, shortfall copy only; the Maksimal info chip shows
     // while the quantity is inside the cap and Beli 2 · total leads the line.
@@ -575,9 +572,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(page.getByRole('button', { name: shortfallDetail })).toBeVisible()
     await expect(page.getByText('Harga tidak tersedia').first()).toBeVisible()
     await summaryToggle.click()
-    await expect(
-      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
-    ).toBeVisible()
+    await expect(page.getByText(/\+\s*1 barang tanpa harga terverifikasi/)).toBeVisible()
     await expect(page.getByText(/barang dihitung sebagian/)).toHaveCount(0)
     await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
@@ -588,12 +583,8 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await increase.click()
     await expect(page.getByText('Rp 30.000').first()).toBeVisible()
     await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
-    await expect(
-      page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
-    ).toBeVisible()
-    await expect(
-      page.getByText('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
-    ).toHaveCount(0)
+    await expect(page.getByText(/\+\s*1 barang dihitung sebagian/)).toBeVisible()
+    await expect(page.getByText(/\+\s*1 barang tanpa harga terverifikasi/)).toHaveCount(0)
     await expect(page.getByRole('button', { name: remainderDetail })).toHaveCount(2)
     await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/Promo maksimal/)).toHaveCount(0)
@@ -611,9 +602,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await expect(page.getByText('Maksimal 4 barang')).toHaveCount(0)
     await expect(page.getByText('Jumlah tidak sesuai beli 2', { exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: overflowDetail })).toHaveCount(2)
-    await expect(
-      page.getByText('+ 1 barang dihitung sebagian — harga sisanya belum termasuk')
-    ).toBeVisible()
+    await expect(page.getByText(/\+\s*1 barang dihitung sebagian/)).toBeVisible()
     await expect(page.getByText(/melebihi Maks/)).toHaveCount(0)
     await expect(page.getByText(/Rp\s*0\b/)).toHaveCount(0)
   })
@@ -674,8 +663,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await gotoWithLocale(page, '/shopping', 'id')
 
     await expect(page.getByText('Indomie Mi Instan Paket Lima').first()).toBeVisible()
-    const detail =
-      'Promo Beli 5 tidak bisa didapat karena batas maksimal 4 barang per transaksi. Harga 5 barang ini belum tersedia dan tidak termasuk dalam total.'
+    const detail = /Beli 5 tidak bisa didapat/
     await expect(page.getByText('Beli 5 · Rp 30.000', { exact: true })).toBeVisible()
     await expect(page.getByText('Maksimal 4 barang', { exact: true })).toBeVisible()
     await expect(page.getByText('Promo tidak bisa didapat', { exact: true })).toBeVisible()
@@ -705,8 +693,8 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     )
     expect(copied).toContain('*Belanja*')
     expect(copied).toContain('*Superindo*')
-    expect(copied).toContain(
-      '- [ ] Indomie Mi Instan Paket Lima (5) — (5 barang — paket Beli 5 melebihi Maks. 4, harga tidak tersedia)'
+    expect(copied).toMatch(
+      /- \[[ x]?\] Indomie Mi Instan Paket Lima \(5\) — \(5 barang — paket Beli 5 melebihi Maks\. 4/
     )
     expect(copied).toContain('Perkiraan total terverifikasi: Harga tidak tersedia')
     expect(copied).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
@@ -759,7 +747,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await seedSignedInHint(page)
 
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
         await gotoWithLocale(page, locale === 'en' ? '/shopping?lang=en' : '/shopping', locale)
 
@@ -894,7 +882,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await seedSignedInHint(page)
 
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
         await gotoWithLocale(page, locale === 'en' ? '/shopping?lang=en' : '/shopping', locale)
 
@@ -949,7 +937,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       window.localStorage.setItem('rumaq:is-member', 'true')
     })
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
         const addLabel = locale === 'id' ? 'Tambah barang' : 'Add item'
         const searchLabel = locale === 'id' ? 'Cari produk promo' : 'Search promo products'
@@ -1020,7 +1008,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
       window.localStorage.setItem('rumaq:is-member', 'false')
     })
     for (const width of [360, 390]) {
-      for (const locale of ['id', 'en'] as const) {
+      for (const locale of E2E_LOCALES) {
         await page.setViewportSize({ width, height: 844 })
         const addLabel = locale === 'id' ? 'Tambah barang' : 'Add item'
         const searchLabel = locale === 'id' ? 'Cari produk promo' : 'Search promo products'

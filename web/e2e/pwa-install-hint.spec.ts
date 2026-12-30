@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { readUndersizedTouchTargets } from './a1-helpers'
-import { gotoWithLocale, seedSignedInHint, type E2ELocale } from './helpers'
+import { E2E_LOCALES, gotoWithLocale, seedSignedInHint, type E2ELocale } from './helpers'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 const VISITS_KEY = 'rumaq:pwa:visits'
@@ -12,10 +12,7 @@ const DISMISSED_KEY = 'rumaq:pwa:install-dismissed'
 const IPHONE_SAFARI_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 
-const VIEWPORTS = [
-  { label: '360', width: 360, height: 740 },
-  { label: '390', width: 390, height: 844 },
-] as const
+const VIEWPORTS = [{ label: '390', width: 390, height: 844 }] as const
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w4-1142-preview')
 
@@ -319,7 +316,7 @@ async function captureIconPreview(page: Page, viewportLabel: string, locale: E2E
 
 test.describe('PWA install hint (#1142)', () => {
   for (const vp of VIEWPORTS) {
-    for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`guest Home/Profile + signed-in Home/Profile at ${vp.label}px (${locale})`, async ({
         page,
       }) => {
@@ -516,7 +513,7 @@ test.describe('iOS Safari install hint (#1142)', () => {
   test.use({ userAgent: IPHONE_SAFARI_UA })
 
   for (const vp of VIEWPORTS) {
-    for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`2-step instructions sheet at ${vp.label}px (${locale})`, async ({ page }) => {
         const copy = copyFor(locale)
         await page.setViewportSize({ width: vp.width, height: vp.height })

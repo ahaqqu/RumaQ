@@ -1,0 +1,49 @@
+name: E2E nightly
+
+# Full Playwright matrix on main (owner decision 2026-12-30): every spec,
+# both locales, geometry/a11y/screenshot lanes included. Per-PR web-qa runs
+# only the flow-logic subset (ci.yml), so this job is the regression net for
+# everything units and the per-PR lane do not cover. Failures are
+# informational — triage next day, no release gate.
+
+on:
+  schedule:
+    # 02:00 WIB (UTC+7) — off-peak for the runner and the owner's machine.
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-qa-full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - run: bun install --frozen-lockfile
+
+      - env:
+          VITE_ENABLE_FIXTURES: "true"
+        run: bun run --cwd web build
+
+      - run: bunx playwright install chromium --with-deps
+
+      # Default lane: no E2E_SUITE/E2E_LOCALES overrides — full 28-spec,
+      # id+en matrix. The step above already built the fixture bundle.
+      - env:
+          E2E_SKIP_BUILD: "1"
+        run: bun run --cwd web e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-nightly
+          path: web/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore

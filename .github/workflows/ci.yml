@@ -105,7 +105,15 @@ jobs:
       - if: steps.web-scope.outputs.run == 'true'
         run: bunx playwright install chromium --with-deps
 
+      # Per-PR lane (owner decision 2026-12-30): flow-logic specs only, id
+      # locale; the full matrix (both locales, copy/geometry/a11y) runs in the
+      # nightly E2E workflow. The step above already built the fixture bundle,
+      # so the webServer rebuild is skipped.
       - if: steps.web-scope.outputs.run == 'true'
+        env:
+          E2E_SUITE: pr
+          E2E_LOCALES: id
+          E2E_SKIP_BUILD: "1"
         run: bun run --cwd web e2e
 
       - name: Upload C1 screenshots

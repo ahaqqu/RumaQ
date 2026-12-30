@@ -1,10 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
+import { CAMPAIGN_CURRENT_ID, E2E_LOCALES, GUEST_STORE_KEY, gotoWithLocale } from './helpers'
 
 const CARD_MODE_KEY = 'rumaq:card-mode'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
-const LOCALES = ['id', 'en'] as const
+const LOCALES = E2E_LOCALES
 const VIEWPORTS = [
   { width: 320, height: 568 },
   { width: 360, height: 740 },

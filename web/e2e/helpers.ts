@@ -2,6 +2,20 @@ import { expect, type Page } from '@playwright/test'
 
 export type E2ELocale = 'id' | 'en'
 
+/**
+ * Locale matrix every spec loops over. `E2E_LOCALES=id` (per-PR web-qa) runs
+ * the id lane only — i18n key parity is unit-tested (`i18n/parity.test.ts`),
+ * so the en lane is a nightly concern, not a per-PR one. Default: both.
+ */
+export const E2E_LOCALES: readonly E2ELocale[] = process.env.E2E_LOCALES?.split(',').filter(
+  (value): value is E2ELocale => {
+    if (value !== 'id' && value !== 'en') {
+      throw new Error(`Unknown E2E_LOCALES entry: ${value}`)
+    }
+    return true
+  }
+) ?? ['id', 'en']
+
 export const CAMPAIGN_CURRENT_ID = '01930000-0000-7000-8000-000000000401'
 export const CAMPAIGN_UPCOMING_ID = '01930000-0000-7000-8000-000000000402'
 export const CAMPAIGN_ENDED_ID = '01930000-0000-7000-8000-000000000403'

@@ -7,7 +7,7 @@ import {
   OFFER_SANIA,
 } from '../src/fixtures/catalog-fixtures'
 import { readDeviceLineGeometry, readPersonalHeaderGeometry } from './a1-helpers'
-import { GUEST_STORE_KEY, gotoWithLocale, seedSignedInHint } from './helpers'
+import { E2E_LOCALES, GUEST_STORE_KEY, gotoWithLocale, seedSignedInHint } from './helpers'
 
 test.describe('A1 personal headers, Watchlist counts & guest device line (#1125, #1161)', () => {
   test('guest keyword cards keep a long match count inside the card at 320 and 390 (#1125)', async ({
@@ -224,7 +224,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     }
   })
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Personal tab titles stay accessible: Belanja and Favorit restore from sm up, Profil stays visually hidden at every width (${locale}) (#1161)`, async ({
       page,
     }) => {
@@ -515,7 +515,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Signed-in Shopping keeps create-list visible in the compact list bar (${locale}) (#1161)`, async ({
       page,
     }) => {
@@ -603,7 +603,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Guest device line sits visually below empty and non-empty content at 320/390 (${locale}) (#1161)`, async ({
       page,
     }) => {
@@ -760,7 +760,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Guest Shopping copy and clear-all actions stay on one row at 390 and 393 (${locale}) (#1171)`, async ({
       page,
     }) => {
@@ -899,7 +899,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     })
   }
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`Signed-in Shopping CTA classes and list switcher stay within viewport at 320/393 (${locale}) (#1171)`, async ({
       page,
     }) => {

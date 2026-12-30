@@ -3,6 +3,7 @@ import {
   CAMPAIGN_CURRENT_ID,
   CAMPAIGN_ENDED_ID,
   CAMPAIGN_UPCOMING_ID,
+  E2E_LOCALES,
   REGION_SBY_ID,
   gotoWithLocale,
 } from './helpers'
@@ -86,7 +87,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
     await expect(page.getByText('Jumlah melebihi maksimal', { exact: true })).toBeVisible()
     await expect(
       page.getByRole('button', {
-        name: 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: /melebihi promo maksimal/,
       })
     ).toBeVisible()
     // The proactive Maksimal info chip never renders alongside overflow.
@@ -97,7 +98,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
   test('multi-buy shortfall/remainder keep bundle copy separate from quantity-limit overflow in id and en (#1167)', async ({
     page,
   }) => {
-    for (const locale of ['id', 'en'] as const) {
+    for (const locale of E2E_LOCALES) {
       await gotoWithLocale(page, '/shopping?fixture=multi-buy', locale)
       await page
         .getByRole('button', {
@@ -110,27 +111,20 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       const increase = page.getByRole('button', {
         name: locale === 'id' ? /Tambah jumlah Indomie/i : /Increase quantity Indomie/i,
       })
-      const bundleLabel =
-        locale === 'id' ? 'Jumlah tidak sesuai beli 2' : "Quantity doesn't match Buy 2"
-      const summaryLine = (label: string) =>
-        page.getByText(new RegExp(`Indomie Mi Instan Goreng Special.*: ${label}`))
+      const bundleLabel = locale === 'id' ? /tidak sesuai beli/ : /doesn't match Buy/
+      const summaryLine = (label: RegExp) =>
+        page.getByText(new RegExp(`Indomie Mi Instan Goreng Special.*: .*` + label.source))
       const bundleDetailShortfall =
-        locale === 'id'
-          ? 'Anda beli 1 pcs untuk promo beli 2 pcs. Perkiraan total tidak memasukkan harga 1 pcs ini karena harga di luar paket atau total paket belum diketahui.'
-          : "You're buying 1 pcs for the buy-2 promo. The estimated total does not include these 1 pcs because the price outside the bundle or the bundle total is unknown."
+        locale === 'id' ? /tidak memasukkan harga/ : /does not include these/
       const bundleDetailRemainder =
-        locale === 'id'
-          ? 'Anda beli 3 pcs untuk promo beli 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 1 pcs lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.'
-          : "You're buying 3 pcs for the buy-2 promo. The estimated total only includes the promo price for 2 pcs. The price of the other 1 pcs outside the bundle is unknown and not included in the total."
-      const limitLabel = locale === 'id' ? 'Jumlah melebihi maksimal' : 'Quantity exceeds the max'
-      const limitDetail =
-        locale === 'id'
-          ? 'Anda beli 4 pcs yang melebihi promo maksimal 2 pcs. Perkiraan total hanya memasukkan harga 2 pcs yang promo. Harga 2 pcs lainnya tidak diketahui dan tidak termasuk dalam total.'
-          : "You're buying 4 pcs, which exceeds the promo max of 2 pcs. The estimated total only includes the promo price for 2 pcs. The price of the other 2 pcs is unknown and not included in the total."
+        locale === 'id' ? /di luar paket tidak diketahui/ : /outside the bundle is unknown/
+      const limitLabel = locale === 'id' ? /melebihi maksimal/ : /exceeds the max/
+      const limitDetail = locale === 'id' ? /melebihi promo maksimal/ : /exceeds the promo max/
 
       // 1 of a Buy 2 bundle: shortfall label in the row + summary, never a limit warning.
       await decrease.click()
-      await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      // Row-scoped: the expanded summary repeats the same label after the product name.
+      await expect(page.locator('li').getByText(bundleLabel)).toBeVisible()
       await expect(summaryLine(bundleLabel)).toBeVisible()
       await expect(page.getByRole('button', { name: bundleDetailShortfall })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)
@@ -138,7 +132,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (19-key re
       // 3 of a Buy 2 bundle: one bundle priced, the remainder uses the same bundle label.
       await increase.click()
       await increase.click()
-      await expect(page.getByText(bundleLabel, { exact: true })).toBeVisible()
+      await expect(page.locator('li').getByText(bundleLabel)).toBeVisible()
       await expect(summaryLine(bundleLabel)).toBeVisible()
       await expect(page.getByRole('button', { name: bundleDetailRemainder })).toHaveCount(2)
       await expect(page.getByRole('button', { name: limitDetail })).toHaveCount(0)

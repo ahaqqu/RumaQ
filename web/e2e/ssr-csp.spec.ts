@@ -6,6 +6,7 @@ import {
   SSR_CSP_PRODUCT_ID,
   SSR_CSP_STREAMING_CAMPAIGN_ID,
 } from './ssr-csp-fixtures'
+import { E2E_LOCALES } from './helpers'
 
 const WEB_ROOT = resolve(import.meta.dirname, '..')
 const SERVER_LISTENING_PATTERN = /RumaQ SSR CSP server listening at (http:\/\/127\.0\.0\.1:\d+)/
@@ -546,7 +547,7 @@ async function pressTabKeyAndExpectDefaultPrevented(
 test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () => {
   test.use({ serviceWorkers: 'block' })
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     for (const width of [360, 390, 1440] as const) {
       test(`direct SSR campaign load activates tabs with Arrow/Home/End at ${width}px (${locale})`, async ({
         page,
@@ -617,7 +618,7 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
 })
 
 test.describe('unknown-route 404 pages (#1122)', () => {
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     for (const route of UNKNOWN_ROUTE_CASES) {
       const expected = UNKNOWN_ROUTE_COPY[locale]
       const label = `${route.path} (${locale})`
@@ -719,7 +720,7 @@ test.describe('unknown-route 404 pages (#1122)', () => {
     expect(await account.json()).toEqual({ error: 'unauthorized', message: 'Not authenticated' })
   })
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     for (const path of TRAILING_SLASH_PATHS) {
       const expected = UNKNOWN_ROUTE_COPY[locale]
       const label = `${path} (${locale})`
@@ -804,7 +805,7 @@ const DETAIL_NOT_FOUND_CASES = [
 ] as const
 
 test.describe('malformed and missing detail IDs render localized 404s and hydrate cleanly (#1124)', () => {
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     for (const testCase of DETAIL_NOT_FOUND_CASES) {
       const expected = DETAIL_NOT_FOUND_COPY[locale][testCase.kind]
       const label = `${testCase.path} (${locale})`
@@ -927,7 +928,7 @@ test.describe('static, CSR and API responses keep the nonce-less static CSP (#11
     expectNoBrowserErrors(errors, '/watchlist')
   })
 
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     for (const detail of [
       {
         path: `/products/${SSR_CSP_PRODUCT_ID}`,

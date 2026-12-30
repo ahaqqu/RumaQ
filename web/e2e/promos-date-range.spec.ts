@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { formatWibDate, formatWibDateRange } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
-import { gotoWithLocale, type E2ELocale } from './helpers'
+import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w3-1140-preview')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -16,7 +16,7 @@ const VIEWPORTS = [
   { label: '1440', width: 1440, height: 900 },
 ] as const
 
-const LOCALES = ['id', 'en'] as const satisfies readonly E2ELocale[]
+const LOCALES = E2E_LOCALES
 
 const RANGE_FROM = '2026-11-28'
 const RANGE_TO = '2026-12-04'

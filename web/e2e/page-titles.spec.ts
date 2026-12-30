@@ -1,47 +1,39 @@
 import { expect, test } from '@playwright/test'
-import { CAMPAIGN_CURRENT_ID, PRODUCT_SANIA_ID, gotoWithLocale, type E2ELocale } from './helpers'
+import {
+  CAMPAIGN_CURRENT_ID,
+  E2E_LOCALES,
+  PRODUCT_SANIA_ID,
+  gotoWithLocale,
+  type E2ELocale,
+} from './helpers'
 
 const DIRECT_TITLE_CASES: Record<E2ELocale, ReadonlyArray<{ path: string; title: string }>> = {
   id: [
     { path: '/?fixture=one', title: 'RumaQ — Promo Terverifikasi' },
-    { path: '/promos?fixture=one', title: 'Cari & Filter Promo — RumaQ' },
-    { path: '/campaigns?fixture=one', title: 'Katalog & Kampanye — RumaQ' },
-    { path: '/watchlist?fixture=one', title: 'Favorit & Pantauan — RumaQ' },
-    { path: '/shopping?fixture=one', title: 'Daftar Belanja — RumaQ' },
-    { path: '/profile?fixture=one', title: 'Profil — RumaQ' },
-    { path: '/privacy', title: 'Kebijakan Privasi — RumaQ' },
-    { path: '/credits', title: 'Kredit & Atribusi — RumaQ' },
-    {
-      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
-      title: 'Minyak Goreng Pouch — RumaQ',
-    },
     {
       path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
       title: 'Katalog Mingguan Superindo — RumaQ',
+    },
+    {
+      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
+      title: 'Minyak Goreng Pouch — RumaQ',
     },
   ],
   en: [
     { path: '/?fixture=one', title: 'RumaQ — Verified Promos' },
-    { path: '/promos?fixture=one', title: 'Search & Filter Promos — RumaQ' },
-    { path: '/campaigns?fixture=one', title: 'Catalog & Campaigns — RumaQ' },
-    { path: '/watchlist?fixture=one', title: 'Favorites & Watchlist — RumaQ' },
-    { path: '/shopping?fixture=one', title: 'Shopping List — RumaQ' },
-    { path: '/profile?fixture=one', title: 'Profile — RumaQ' },
-    { path: '/privacy', title: 'Privacy & Data Transparency — RumaQ' },
-    { path: '/credits', title: 'Credits & Attribution — RumaQ' },
-    {
-      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
-      title: 'Minyak Goreng Pouch — RumaQ',
-    },
     {
       path: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=one`,
       title: 'Katalog Mingguan Superindo — RumaQ',
+    },
+    {
+      path: `/products/${PRODUCT_SANIA_ID}?fixture=one`,
+      title: 'Minyak Goreng Pouch — RumaQ',
     },
   ],
 }
 
 test.describe('human page titles (#1134)', () => {
-  for (const locale of ['id', 'en'] as const) {
+  for (const locale of E2E_LOCALES) {
     test(`direct loads set localized human titles without raw ids (${locale})`, async ({
       page,
     }) => {

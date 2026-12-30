@@ -2,11 +2,11 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import {
   CAMPAIGN_CURRENT_ID,
+  E2E_LOCALES,
   GUEST_STORE_KEY,
   PRODUCT_SANIA_ID,
   gotoWithLocale,
   seedSignedInHint,
-  type E2ELocale,
 } from './helpers'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -90,7 +90,7 @@ const GUEST_ITEM_WITH_UNCHECKED = {
   },
 }
 
-for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+for (const locale of E2E_LOCALES) {
   test.describe(`#1129 accessibility regression checks (${locale})`, () => {
     test(`labels, landmarks, tabs and qty group stay accessible (${locale})`, async ({ page }) => {
       // 1. Home: the global search sits in a labelled search landmark and
@@ -214,7 +214,7 @@ const CAMPAIGN_PANEL_CASES = [
   },
 ] as const
 
-for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+for (const locale of E2E_LOCALES) {
   test.describe(`#1135 campaign panel heading regression (${locale})`, () => {
     for (const width of [360, 390, 1440] as const) {
       test(`static tab labels and informative visible panel headings at ${width}px (${locale})`, async ({
@@ -295,7 +295,7 @@ for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
   })
 }
 
-for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+for (const locale of E2E_LOCALES) {
   test.describe(`WCAG 2.2 AA axe-core audit (${locale})`, () => {
     for (const routeCase of ROUTE_CASES) {
       test(`${routeCase.name} (${locale}) has 0 critical/serious violations`, async ({ page }) => {
@@ -345,7 +345,7 @@ for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
   })
 }
 
-for (const locale of ['id', 'en'] as const satisfies readonly E2ELocale[]) {
+for (const locale of E2E_LOCALES) {
   test(`Import Preview modal (${locale}) has 0 critical/serious violations`, async ({ page }) => {
     await page.route('**/account/me', async (route) => {
       await route.fulfill({

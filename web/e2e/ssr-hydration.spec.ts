@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { E2E_LOCALES } from './helpers'
 
 type SsrLocale = 'id' | 'en'
 
@@ -63,7 +64,7 @@ function expectCleanHydration(monitor: HydrationMonitor, url: string): void {
 
 test.describe('SSR hydration (#1034)', () => {
   for (const route of PRERENDER_ROUTES) {
-    for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`${route.path} (${locale}) hydrates without React #418 and keeps the image preload in <head>`, async ({
         page,
       }) => {
@@ -127,7 +128,7 @@ test.describe('SSR hydration (#1034)', () => {
     }
   }
 
-  for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+  for (const locale of E2E_LOCALES) {
     test(`/promos direct query link (${locale}) hydrates without React #418 and applies the filters (#1162)`, async ({
       page,
     }) => {
@@ -347,7 +348,7 @@ test.describe('SSR hydration (#1034)', () => {
   ]
 
   for (const testCase of PROMO_DIRECT_LOAD_CASES) {
-    for (const locale of ['id', 'en'] as const satisfies readonly SsrLocale[]) {
+    for (const locale of E2E_LOCALES) {
       test(`/promos direct load ${testCase.name} (${locale}) hydrates without React #418 and applies URL state (#1123)`, async ({
         page,
       }) => {

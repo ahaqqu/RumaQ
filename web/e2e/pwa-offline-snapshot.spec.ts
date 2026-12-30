@@ -6,7 +6,7 @@ import { FIXTURE_REGION_JKT_ID, getCatalogFixture } from '../src/fixtures'
 import { PUBLIC_SNAPSHOT_STORAGE_KEY, nextWibMidnightAfter } from '../src/lib/pwa/public-snapshot'
 import { formatWibShortDateTime } from '../src/lib/truth-formatters'
 import { readUndersizedTouchTargets } from './a1-helpers'
-import { gotoWithLocale, type E2ELocale } from './helpers'
+import { E2E_LOCALES, gotoWithLocale, type E2ELocale } from './helpers'
 
 const PREVIEW_ROOT = resolve(import.meta.dirname, '..', 'test-results', 'w4-1130-preview')
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
@@ -16,7 +16,7 @@ const VIEWPORTS = [
   { label: '390', width: 390, height: 844 },
 ] as const
 
-const LOCALES = ['id', 'en'] as const satisfies readonly E2ELocale[]
+const LOCALES = E2E_LOCALES
 
 const AGED_SAVED_AT = '2026-12-01T02:15:00.000Z'
 const AGED_FRESH_UNTIL = '2026-12-01T17:00:00.000Z'
