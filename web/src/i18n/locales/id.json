@@ -141,12 +141,10 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "onlyVerifiedShown": "Hanya produk yang lolos pemeriksaan ditampilkan",
-    "campaignCoverage": "{{count}} promo terverifikasi · Hanya produk yang lolos pemeriksaan ditampilkan",
+    "campaignCoverage": "{{count}} promo terverifikasi",
     "neverChecked": "Belum ada pemeriksaan selesai",
     "lastChecked": "Terakhir diperiksa {{checkedAt}}",
     "validRange": "Berlaku {{dateRange}}",
-    "discountBasisPrinted": "Harga tertera di brosur",
     "discountBasisPrior": "Harga terverifikasi {{refDate}}",
     "discountBasisPriorUndated": "Harga terverifikasi sebelumnya",
     "cheapestMultiStore": "Termurah dari {{storeCount}} toko yang tercakup",

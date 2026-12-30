@@ -1028,6 +1028,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const priceSection = await screen.findByTestId('product-price-section')
     expect(within(priceSection).getByText('Maks 2 barang')).toBeInTheDocument()
+    // #1317: the printed-basis note is retired from every public surface.
     expect(within(priceSection).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Pilih toko' })).not.toBeInTheDocument()
     expect(screen.queryByText('Pilih toko')).not.toBeInTheDocument()

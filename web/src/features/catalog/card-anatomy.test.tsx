@@ -98,7 +98,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the brochure product tab with OfferTile cards and shows store, dates and the printed-price note once in the header', async () => {
+  it('renders the brochure product tab with OfferTile cards and shows store, dates and coverage once in the header', async () => {
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
 
     const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
@@ -138,14 +138,22 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(
       within(header).getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).toHaveLength(1)
-    expect(within(header).getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    // #1317: coverage line shows only the verified count; the verified-products
+    // claim and the printed-basis note are retired.
+    expect(within(header).getAllByText('4 promo terverifikasi')).toHaveLength(1)
+    expect(
+      within(header).queryByText(/Hanya produk yang lolos pemeriksaan/)
+    ).not.toBeInTheDocument()
+    expect(within(header).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(within(header).queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
 
     // Each repeated fact appears once on the page (in the header), not per card.
-    expect(screen.getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    expect(screen.getAllByText('4 promo terverifikasi')).toHaveLength(1)
     expect(screen.getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))).toHaveLength(
       1
     )
+    expect(screen.queryByText(/Hanya produk yang lolos pemeriksaan/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
   })
 
   it('explains dated_prior_approved discounts once in the header and only when a discount is computable', async () => {
@@ -185,7 +193,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(screen.getAllByText('-25%')).toHaveLength(1)
   })
 
-  it('shows both discount-basis notes once each when printed and dated_prior_approved offers carry discounts', async () => {
+  it('shows only the dated-prior discount-basis note once when printed and dated_prior_approved offers carry discounts', async () => {
     const datedPriorOffer = makeBasisOffer({
       offerId: '01930000-0000-7000-8000-000000001941',
       productId: '01930000-0000-7000-8000-000000002941',
@@ -199,9 +207,9 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const header = (
       await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
     ).closest('header') as HTMLElement
-    expect(within(header).getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    expect(within(header).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(within(header).getAllByText('Harga terverifikasi sebelumnya')).toHaveLength(1)
-    expect(screen.getAllByText('Harga tertera di brosur')).toHaveLength(1)
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.getAllByText('Harga terverifikasi sebelumnya')).toHaveLength(1)
   })
 

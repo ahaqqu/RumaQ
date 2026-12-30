@@ -57,25 +57,22 @@ export interface CampaignDetailPageProps {
 }
 
 /**
- * Returns the offer's discount basis only when OfferTile renders a struck reference
- * and a discount pill for it (same shelf-first price rule as the old ConditionBadges).
+ * True when OfferTile renders a struck dated-prior reference and a discount pill for
+ * it (same shelf-first price rule as the old ConditionBadges). The printed-basis
+ * reference note is retired (#1317).
  */
-function discountedOfferBasis(
-  offer: PublicOfferDto
-): 'printed_original' | 'dated_prior_approved' | null {
-  if (!offer.referenceBasis || !offer.referenceAmount) {
-    return null
+function hasDatedPriorDiscount(offer: PublicOfferDto): boolean {
+  if (offer.referenceBasis !== 'dated_prior_approved' || !offer.referenceAmount) {
+    return false
   }
   const primaryAmount =
     offer.prices.find((price) => price.basis === 'shelf')?.amount ??
     offer.prices.find((price) => price.basis === 'member')?.amount ??
     null
   if (primaryAmount === null) {
-    return null
+    return false
   }
   return computeOfferDiscountPercent(primaryAmount, offer.referenceAmount) !== null
-    ? offer.referenceBasis
-    : null
 }
 
 /**
@@ -469,114 +466,114 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       ))}
     </div>
   )
-  // The per-card discount basis moved to the brochure header (one note, not one per tile),
-  // derived from the offers the active tab renders (Semua → all pages; others → active page).
+  // The dated-prior basis note moved to the brochure header (one note, not one per
+  // tile), derived from the offers the active tab renders (Semua → all pages; others
+  // → active page). The printed-basis note is retired (#1317).
   const basisOffers = activeTab === 'all' ? allOffers : activePageOffers
-  const hasDiscountedBasis = (basis: 'printed_original' | 'dated_prior_approved') =>
-    basisOffers.some((offer) => discountedOfferBasis(offer) === basis)
-  const hasPrintedReference = hasDiscountedBasis('printed_original')
-  const hasPriorReference = hasDiscountedBasis('dated_prior_approved')
+  const hasPriorReference = basisOffers.some(hasDatedPriorDiscount)
 
   return (
     <div className="space-y-6">
+      {/* The back link and hero share one tight stack: the 44px touch target
+          overlaps the hero's top padding by 4px so the visible gap stays ~10px
+          while the target stays 44×44px (#1317). */}
       <div>
-        {navBack.kind === 'history' ? (
-          <button
-            type="button"
-            onClick={navBack.go}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
-          >
-            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
-            <span>{t(navBack.labelKey)}</span>
-          </button>
-        ) : (
-          <Link
-            to={navBack.to}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
-          >
-            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
-            <span>{navBack.label ?? t(navBack.labelKey)}</span>
-          </Link>
-        )}
-      </div>
+        <div className="relative z-10 -mb-1">
+          {navBack.kind === 'history' ? (
+            <button
+              type="button"
+              onClick={navBack.go}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
+            >
+              <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+              <span>{t(navBack.labelKey)}</span>
+            </button>
+          ) : (
+            <Link
+              to={navBack.to}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
+            >
+              <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+              <span>{navBack.label ?? t(navBack.labelKey)}</span>
+            </Link>
+          )}
+        </div>
 
-      {/* Coverage Header — A1 espresso hero with gold hairline, cream title and
-          gold accents (#1163). */}
-      <header className="a1-hero space-y-3 p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <StoreBadge
-                retailerSlug={campaign.retailerSlug}
-                retailerName={campaign.retailerName}
-                label={campaign.retailerName}
-                tone="a1"
-              />
-              <span className="text-xs font-bold text-a1-cream-2">
-                {regionName ?? t('nav.allRegions')}
-              </span>
+        {/* Coverage Header — A1 espresso hero with gold hairline, cream title and
+            gold accents (#1163). */}
+        <header className="a1-hero space-y-3 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <StoreBadge
+                  retailerSlug={campaign.retailerSlug}
+                  retailerName={campaign.retailerName}
+                  label={campaign.retailerName}
+                  tone="a1"
+                />
+                <span className="text-xs font-bold text-a1-cream-2">
+                  {regionName ?? t('nav.allRegions')}
+                </span>
+              </div>
+              <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
+                {campaign.title}
+              </h1>
             </div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
-              {campaign.title}
-            </h1>
+
+            <div className="flex items-center gap-2">
+              {officialSourceUrl ? (
+                <a
+                  href={officialSourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
+                >
+                  <span>{t('common.openOfficialSource')}</span>
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              ) : null}
+              <ShareButton
+                label={t('share.buttonCampaign')}
+                testId="campaign-share-button"
+                payload={() =>
+                  buildCampaignSharePayload({
+                    title: campaign.title,
+                    storeName: campaign.storeName || campaign.retailerName,
+                    validFrom: campaign.validFrom,
+                    validUntilInclusive: campaign.validUntilInclusive,
+                    offerCount: campaign.verifiedOfferCount,
+                    locale,
+                    url: currentShareUrl(locale),
+                  })
+                }
+              />
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {officialSourceUrl ? (
-              <a
-                href={officialSourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
-              >
-                <span>{t('common.openOfficialSource')}</span>
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
-            ) : null}
-            <ShareButton
-              label={t('share.buttonCampaign')}
-              testId="campaign-share-button"
-              payload={() =>
-                buildCampaignSharePayload({
-                  title: campaign.title,
-                  storeName: campaign.storeName || campaign.retailerName,
-                  validFrom: campaign.validFrom,
-                  validUntilInclusive: campaign.validUntilInclusive,
-                  offerCount: campaign.verifiedOfferCount,
-                  locale,
-                  url: currentShareUrl(locale),
-                })
-              }
-            />
-          </div>
-        </div>
-
-        <div className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-a1-cream-2">
-          {campaign.validFrom && campaign.validUntilInclusive ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
-              <span>
-                {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
+          <div className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-a1-cream-2">
+            {campaign.validFrom && campaign.validUntilInclusive ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
+                <span>
+                  {formatWibDateRange(campaign.validFrom, campaign.validUntilInclusive, locale)}
+                </span>
               </span>
+            ) : null}
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
+              <span>{t('truth.campaignCoverage', { count: campaign.verifiedOfferCount })}</span>
             </span>
-          ) : null}
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
-            <span>{t('truth.campaignCoverage', { count: campaign.verifiedOfferCount })}</span>
-          </span>
-          <span className="text-a1-muted">
-            {t('truth.lastChecked', {
-              checkedAt: formatWibDateTime(campaign.createdAt, locale),
-            })}
-          </span>
-          {hasPrintedReference ? (
-            <span className="text-a1-muted">{t('truth.discountBasisPrinted')}</span>
-          ) : null}
-          {hasPriorReference ? (
-            <span className="text-a1-muted">{t('truth.discountBasisPriorUndated')}</span>
-          ) : null}
-        </div>
-      </header>
+            <span className="text-a1-muted">
+              {t('truth.lastChecked', {
+                checkedAt: formatWibDateTime(campaign.createdAt, locale),
+              })}
+            </span>
+            {hasPriorReference ? (
+              <span className="text-a1-muted">{t('truth.discountBasisPriorUndated')}</span>
+            ) : null}
+          </div>
+        </header>
+      </div>
 
       {/* Temporal / Verification Status Banners */}
       {status === 'upcoming' ? <StatusBanner status="upcoming" date={campaign.validFrom} /> : null}
