@@ -101,6 +101,7 @@ export function ProductWatchRow({
     <Link
       to="/products/$productId"
       params={{ productId: content.productId }}
+      draggable={false}
       className={cn(
         "relative inline text-left hover:text-berry-deep after:absolute after:-inset-x-1 after:-inset-y-[13px] after:content-[''] focus-visible:outline-2 focus-visible:outline-berry",
         WATCH_TITLE_CLASS
@@ -206,6 +207,7 @@ export function KeywordWatchRow({
                 <Link
                   to="/promos"
                   search={{ q: content.keyword }}
+                  draggable={false}
                   className="relative inline-flex w-fit shrink-0 items-center gap-1 rounded-full border border-emerald-ink/20 bg-emerald-soft px-2 py-0.5 text-xs font-bold text-emerald-ink transition-colors after:absolute after:inset-x-0 after:-inset-y-3 after:content-[''] hover:border-berry/30 hover:bg-berry-soft hover:text-berry-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
                 >
                   <span className="tabular-nums whitespace-nowrap">
@@ -282,6 +284,7 @@ function WatchOfferRow({
     <Link
       to="/products/$productId"
       params={{ productId: offer.product.id }}
+      draggable={false}
       className="flex min-h-[44px] items-stretch gap-2.5 py-1.5 transition-colors hover:bg-surface-2/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-berry"
     >
       <CompactOfferContent
