@@ -98,13 +98,28 @@ export function createSearchTermRecorder(options: SearchTermRecorderOptions): Se
   let lastFailureLogAt: number | null = null
   let lastRetentionAt: number | null = null
 
-  function logRecordingFailure(error: unknown): void {
-    const at = now()
-    if (lastFailureLogAt !== null && at - lastFailureLogAt < SEARCH_TERM_FAILURE_LOG_INTERVAL_MS) {
-      return
+  function safeWarn(message: string, fields: Record<string, unknown>): void {
+    try {
+      log.warn(message, fields)
+    } catch {
+      // Logging must never affect request-path recording or shutdown.
     }
-    lastFailureLogAt = at
-    log.warn('public search term recording failed', { error })
+  }
+
+  function logRecordingFailure(error: unknown): void {
+    try {
+      const at = now()
+      if (
+        lastFailureLogAt !== null &&
+        at - lastFailureLogAt < SEARCH_TERM_FAILURE_LOG_INTERVAL_MS
+      ) {
+        return
+      }
+      lastFailureLogAt = at
+      safeWarn('public search term recording failed', { error })
+    } catch {
+      // Recording failures must never throw out of record() or a flush tick.
+    }
   }
 
   // 400-day retention stays unchanged; it runs from the flush tick at most
@@ -116,7 +131,7 @@ export function createSearchTermRecorder(options: SearchTermRecorderOptions): Se
     }
     lastRetentionAt = at
     void purgePublicSearchTerms(sql).catch((error: unknown) => {
-      log.warn('public search term retention failed', { error })
+      safeWarn('public search term retention failed', { error })
     })
   }
 
@@ -184,9 +199,9 @@ export function createSearchTermRecorder(options: SearchTermRecorderOptions): Se
           droppedTerms += 1
           if (droppedLoggedDay !== day) {
             droppedLoggedDay = day
-            log.warn('public search terms dropped', {
+            safeWarn('public search terms saturated', {
               day,
-              droppedTerms,
+              admittedTerms: admittedTerms.size,
               maxDistinctTermsPerDay,
             })
           }

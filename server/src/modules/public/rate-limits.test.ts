@@ -5,6 +5,7 @@ import { createLogger } from '../../platform/log'
 import {
   PUBLIC_PAGE_RATE_LIMIT,
   PUBLIC_RATE_LIMIT_MAX_KEYS,
+  PUBLIC_RATE_LIMIT_POLICIES,
   PUBLIC_READ_RATE_LIMIT,
   PUBLIC_REPORT_RATE_LIMIT,
   PUBLIC_SEARCH_RATE_LIMIT,
@@ -38,6 +39,12 @@ describe('public rate-limit policy', () => {
       maxKeys: PUBLIC_RATE_LIMIT_MAX_KEYS,
     })
     expect(PUBLIC_RATE_LIMIT_MAX_KEYS).toBe(20_000)
+    expect(PUBLIC_RATE_LIMIT_POLICIES).toEqual({
+      read: PUBLIC_READ_RATE_LIMIT,
+      search: PUBLIC_SEARCH_RATE_LIMIT,
+      page: PUBLIC_PAGE_RATE_LIMIT,
+      report: PUBLIC_REPORT_RATE_LIMIT,
+    })
   })
 
   it('classifies API reads, q searches, SSR pages and the report POST', () => {

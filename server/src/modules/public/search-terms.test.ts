@@ -90,9 +90,14 @@ describe('createSearchTermRecorder', () => {
 
       const dropLogs = lines
         .map((line) => JSON.parse(line) as Record<string, unknown>)
-        .filter((line) => line.msg === 'public search terms dropped')
+        .filter((line) => line.msg === 'public search terms saturated')
       expect(dropLogs).toHaveLength(1)
-      expect(dropLogs[0]).toMatchObject({ day: '2026-12-03', maxDistinctTermsPerDay: 2000 })
+      expect(dropLogs[0]).toMatchObject({
+        level: 'warn',
+        day: '2026-12-03',
+        admittedTerms: 2000,
+        maxDistinctTermsPerDay: 2000,
+      })
 
       // Drain 2000 rows in four 500-row batches.
       for (let i = 0; i < 4; i += 1) await recorder.flush()
@@ -195,6 +200,58 @@ describe('createSearchTermRecorder', () => {
       await recorder.flush()
       expect(insertCalls(calls)).toHaveLength(3)
       expect(warnings()).toHaveLength(2)
+    } finally {
+      await recorder.dispose()
+    }
+  })
+
+  it('never throws from record when the logger write itself throws', async () => {
+    const { sql, calls } = createFakeSql()
+    const throwingLog = createLogger({
+      level: 'warn',
+      service: 'search-terms-test',
+      write: () => {
+        throw new Error('closed stdout')
+      },
+    })
+    const recorder = createSearchTermRecorder({
+      sql,
+      log: throwingLog,
+      now: () => DAY_ONE,
+      maxDistinctTermsPerDay: 1,
+    })
+    try {
+      expect(() => recorder.record('sampo', 1)).not.toThrow()
+      expect(() => recorder.record('sampo', 1)).not.toThrow()
+      // Saturation logs through the throwing writer.
+      expect(() => recorder.record('sabun', 1)).not.toThrow()
+      // A throw inside record enters the catch path, which logs the failure
+      // through the same throwing writer.
+      expect(() => recorder.record(undefined as unknown as string, 1)).not.toThrow()
+      await recorder.flush()
+      const inserts = insertCalls(calls)
+      expect(inserts).toHaveLength(1)
+      expect(inserts[0]!.values[0]).toEqual(['sampo'])
+      expect(inserts[0]!.values[2]).toEqual([2])
+    } finally {
+      await recorder.dispose()
+    }
+  })
+
+  it('contains a failed flush even when the failure logger write throws', async () => {
+    const { sql, calls } = createFakeSql({ failInsert: true })
+    const throwingLog = createLogger({
+      level: 'warn',
+      service: 'search-terms-test',
+      write: () => {
+        throw new Error('closed stdout')
+      },
+    })
+    const recorder = createSearchTermRecorder({ sql, log: throwingLog, now: () => DAY_ONE })
+    try {
+      recorder.record('sampo', 1)
+      await recorder.flush()
+      expect(insertCalls(calls)).toHaveLength(1)
     } finally {
       await recorder.dispose()
     }

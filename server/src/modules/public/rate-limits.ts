@@ -8,13 +8,7 @@ import {
   type ServeBindings,
 } from '../../platform/http'
 import { noopLogger, type Logger } from '../../platform/log'
-import {
-  PUBLIC_PAGE_RATE_LIMIT,
-  PUBLIC_READ_RATE_LIMIT,
-  PUBLIC_REPORT_RATE_LIMIT,
-  PUBLIC_SEARCH_RATE_LIMIT,
-  classifyPublicRateLimitRequest,
-} from './rate-policy'
+import { PUBLIC_RATE_LIMIT_POLICIES, classifyPublicRateLimitRequest } from './rate-policy'
 
 // W5 §1.3 — public read/search/page limits mounted once in buildWebApiApp
 // before sameOriginMutations and every route (invalid-query floods are
@@ -46,10 +40,10 @@ export function createPublicRateLimits(options: PublicRateLimitsOptions = {}): P
   const now = options.now ?? Date.now
   const log = options.log ?? noopLogger
   const limiters: Record<RateLimitClass, FixedWindowLimiter> = {
-    read: new FixedWindowLimiter(PUBLIC_READ_RATE_LIMIT),
-    search: new FixedWindowLimiter(PUBLIC_SEARCH_RATE_LIMIT),
-    page: new FixedWindowLimiter(PUBLIC_PAGE_RATE_LIMIT),
-    report: new FixedWindowLimiter(PUBLIC_REPORT_RATE_LIMIT),
+    read: new FixedWindowLimiter(PUBLIC_RATE_LIMIT_POLICIES.read),
+    search: new FixedWindowLimiter(PUBLIC_RATE_LIMIT_POLICIES.search),
+    page: new FixedWindowLimiter(PUBLIC_RATE_LIMIT_POLICIES.page),
+    report: new FixedWindowLimiter(PUBLIC_RATE_LIMIT_POLICIES.report),
   }
   const eventLog = createRateLimitEventLogger({ log, now })
 
