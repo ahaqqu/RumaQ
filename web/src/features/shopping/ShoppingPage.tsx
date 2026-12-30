@@ -299,6 +299,7 @@ export function ShoppingPage() {
             offerId: input.offer.offerId,
             productId: input.offer.product.id,
             quantity: input.quantity ?? 1,
+            unitLabel: 'pcs',
           }
         : {
             kind: 'custom',
@@ -478,6 +479,7 @@ export function ShoppingPage() {
     const res = addGuestOfferShoppingItem({
       offerId: offer.offerId,
       productId: offer.product.id,
+      unitLabel: 'pcs',
       displaySnapshot: {
         brand: offer.product.brand,
         name: offer.product.name,

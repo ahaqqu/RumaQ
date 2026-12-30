@@ -170,7 +170,10 @@ async function mockAccount(
       itemCounter += 1
       const created: MockAccountItem =
         body.kind === 'offer'
-          ? makeOfferItem(listId, `created-offer-${itemCounter}`)
+          ? {
+              ...makeOfferItem(listId, `created-offer-${itemCounter}`),
+              unitLabel: typeof body.unitLabel === 'string' ? body.unitLabel : null,
+            }
           : {
               ...makeCustomItem(listId, `created-custom-${itemCounter}`, String(body.customLabel)),
               quantity: Number(body.quantity ?? 1),
@@ -268,9 +271,10 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     await gotoWithLocale(page, '/shopping', 'id')
 
     const switcher = page.getByRole('region', { name: copy('id', 'shopping.listSwitcherLabel') })
-    const toggle = switcher.locator('button[aria-controls]')
+    const toggle = switcher.getByRole('button', { name: copy('id', 'shopping.showAllLists') })
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await switcher.getByRole('tab', { name: /Mingguan/ }).click()
+    await expect(toggle).not.toHaveAttribute('aria-controls')
+    await switcher.getByRole('button', { name: /Mingguan/ }).click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByText('Kopi Bubuk')).toBeVisible()
 
@@ -315,6 +319,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         offerId: OFFER_SANIA.offerId,
         productId: OFFER_SANIA.product.id,
         quantity: 1,
+        unitLabel: 'pcs',
       },
     })
     await expect(page.getByText('Sania Minyak Goreng Pouch').first()).toBeVisible()
@@ -409,6 +414,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
         offerId: fixture.productDetail.currentOffers[0]?.offerId,
         productId: fixture.productDetail.product.id,
         quantity: 1,
+        unitLabel: 'pcs',
       },
     })
     expect(posted[1]?.listId).toBe(weeklyId)

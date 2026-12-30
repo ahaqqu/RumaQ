@@ -419,7 +419,7 @@ export function ShoppingItemRow({
             </button>
             <span
               aria-hidden="true"
-              className="min-w-[1.5rem] break-words text-center tabular-nums text-[11px] font-extrabold leading-none text-ink"
+              className="min-w-[1.5rem] break-words text-center tabular-nums text-xs font-extrabold leading-none text-ink"
             >
               {quantityText}
             </span>

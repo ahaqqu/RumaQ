@@ -88,6 +88,17 @@ expect web 'server crypto source runs'     run  server/src/platform/crypto/index
 expect web 'server log source runs'        run  server/src/platform/log/index.ts
 expect web 'server publication source runs' run server/src/core/publication/public-helpers.ts
 expect web 'server public SSR source runs' run  server/src/modules/public/web.ts
+expect web 'server public SSR static assets runs' run server/src/modules/public/static-assets.ts
+expect web 'server public SSR state runs' run   server/src/modules/public/web-ssr-state.ts
+expect web 'server public SSR shell runs' run   server/src/modules/public/web-shell.ts
+expect web 'server public SSR titles runs' run  server/src/modules/public/web-titles.ts
+expect web 'server SSR transitive core runs' run server/src/core/runs/service.ts
+expect web 'server SSR transitive contract runs' run server/src/contract/offers.ts
+expect web 'server SSR transitive domain runs' run server/src/domain/extraction-validator.ts
+expect web 'server SSR transitive db runs' run  server/src/platform/db/index.ts
+expect web 'server storage port runs'      run  server/src/platform/storage/port.ts
+expect web 'server storage impl skips'     skip server/src/platform/storage/r2.ts
+expect web 'server admin module skips'     skip server/src/modules/admin/helpers.ts
 expect web 'test runner runs'              run  scripts/test/unit.sh
 expect web 'workflow runs'                 run  .github/workflows/ci.yml
 expect web 'root manifest runs'            run  package.json

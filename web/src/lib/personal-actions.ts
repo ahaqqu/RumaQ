@@ -130,6 +130,7 @@ export function usePersonalActions(regionId?: string | null): PersonalActionsRes
           offerId: opts.offer.offerId,
           productId: opts.offer.product.id,
           quantity: 1,
+          unitLabel: 'pcs',
         },
       }),
     onSuccess: async () => {

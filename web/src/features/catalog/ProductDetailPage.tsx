@@ -53,7 +53,12 @@ import {
   currentShareUrl,
   type SharePriceBasis,
 } from '../share/share-payload'
-import { normalizeEvidencePageNo, selectBrochureEvidence } from './brochure-evidence'
+import {
+  normalizeEvidencePageNo,
+  selectBrochureEvidence,
+  selectOfferProofEvidence,
+  selectOfferProofTileUrl,
+} from './brochure-evidence'
 import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import {
   getRetryAfterSeconds,
@@ -324,22 +329,23 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const hasCategory = Boolean(product.categorySlug && product.categorySlug.trim().length > 0)
 
   const watched = personal.isProductWatched(product.id)
-  const selectedEvidence = selectedOffer
-    ? (selectedOffer.evidence.find((e) => e.url !== null) ?? selectedOffer.evidence[0] ?? null)
-    : null
-  const selectedEvidenceUrl = selectedEvidence?.url ?? null
-  const selectedBbox = parseEvidenceBbox(selectedEvidence?.bbox)
   // The brochure link uses the offer's page-scoped evidence (#1119): page
-  // number, bbox and URL must agree even when the proof panel still shows the
-  // first evidence row (e.g. tile-only fixtures).
+  // number, bbox and URL must agree. The proof surface (tile, crop fallback
+  // and zoom dialog) derives from that same row (#1192), so the link, tile
+  // and crop never point at different evidence rows.
   const brochureEvidence = selectedOffer ? selectBrochureEvidence(selectedOffer.evidence) : null
+  const proofEvidence = selectedOffer ? selectOfferProofEvidence(selectedOffer.evidence) : null
+  const selectedEvidenceUrl = proofEvidence?.url ?? null
+  const selectedBbox = parseEvidenceBbox(proofEvidence?.bbox)
   const brochurePageNo = normalizeEvidencePageNo(brochureEvidence?.pageNo) ?? 1
   const brochureBbox = parseEvidenceBbox(brochureEvidence?.bbox)
   const showSelectedEvidenceImg = selectedEvidenceUrl !== null
   const showPageCrop = selectedBbox !== null && showSelectedEvidenceImg
   // The brochure tile is the proof image itself (the card shows the same one);
   // the full-page CSS crop stays as the fallback and as the zoom dialog content.
-  const proofTileUrl = selectedOffer?.evidence.find((entry) => entry.tileUrl)?.tileUrl ?? null
+  const proofTileUrl = selectedOffer
+    ? selectOfferProofTileUrl(selectedOffer.evidence, proofEvidence)
+    : null
   const showProofTile = proofTileUrl !== null && failedProofTileUrl !== proofTileUrl
   const selectedInShopping = selectedOffer
     ? personal.isOfferInShopping(selectedOffer.offerId)

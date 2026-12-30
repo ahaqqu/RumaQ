@@ -225,6 +225,41 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     view.unmount()
   })
 
+  it('derives the header discount basis note from the Semua tab offer set (#1199)', async () => {
+    const paged = buildPagedCampaign(2)
+    const offersWithPriorBasis = paged.offers.map((offer, index) =>
+      index === 1 ? { ...offer, referenceBasis: 'dated_prior_approved' as const } : offer
+    )
+    const view = await renderCatalogRoute(`/campaigns/${paged.campaignId}?view=all`, {
+      seedQueryClient: (qc) => {
+        paged.seedDetail(qc, { ...paged.detail, offers: offersWithPriorBasis })
+        paged.pages.forEach((page) => {
+          qc.setQueryData(
+            publicCampaignPageOffersQueryKey(paged.campaignId, page.pageNo),
+            paged.pageOffersPayload(page.pageNo, [offersWithPriorBasis[page.pageNo - 1]!])
+          )
+        })
+      },
+    })
+
+    const allHeading = await screen.findByRole('heading', { name: 'Semua produk (2)' })
+    const allPanel = allHeading.parentElement as HTMLElement
+    await waitFor(() =>
+      expect(within(allPanel).getByText('Sania Produk Halaman 2')).toBeInTheDocument()
+    )
+    expect(screen.getByText('Harga tertera di brosur')).toBeInTheDocument()
+    expect(screen.getByText('Harga terverifikasi sebelumnya')).toBeInTheDocument()
+
+    // Switching to the page-1 Produk tab narrows the note to that page's offers only.
+    fireEvent.click(screen.getByRole('tab', { name: 'Produk' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Harga tertera di brosur')).toBeInTheDocument()
+    expect(screen.queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
+    view.unmount()
+  })
+
   it('shows all page offers on the Semua tab without a pager and keeps tab labels short', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=all`, {

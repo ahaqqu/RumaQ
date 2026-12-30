@@ -131,10 +131,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
 
     await renderShopping('/shopping')
-    const defaultTab = await screen.findByRole('tab', { name: /Belanja/ })
-    expect(defaultTab).toHaveAttribute('aria-selected', 'true')
-    expect(defaultTab).toHaveClass('min-h-[44px]')
-    expect(defaultTab.querySelector('span')).toHaveClass('truncate')
+    const switcher = await screen.findByRole('region', { name: 'Pilih daftar belanja' })
+    const defaultButton = within(switcher).getByRole('button', { name: /Belanja/ })
+    expect(defaultButton).toHaveAttribute('aria-pressed', 'true')
+    expect(defaultButton).toHaveClass('min-h-[44px]')
+    expect(defaultButton.querySelector('span')).toHaveClass('truncate')
     expect(screen.queryByRole('button', { name: 'Buat daftar baru' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Buat baru' })).not.toBeInTheDocument()
     const signedHeading = screen.getByRole('heading', { level: 1, name: 'Daftar Belanja' })
@@ -145,7 +146,6 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const toggle = screen.getByRole('button', { name: 'Tampilkan semua daftar' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
-    const switcher = screen.getByRole('region', { name: 'Pilih daftar belanja' })
     const createButton = within(switcher).getByRole('button', { name: 'Buat baru' })
     expect(createButton).toBeVisible()
     expect(createButton).toHaveClass(
@@ -561,7 +561,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
 
     await renderShopping('/shopping')
-    await screen.findByRole('tab', { name: /Belanja/ })
+    await screen.findByRole('button', { name: /Belanja/ })
     fireEvent.click(screen.getByRole('button', { name: 'Tampilkan semua daftar' }))
     const createButton = screen.getByRole('button', { name: 'Buat baru' })
     expect(createButton).toBeVisible()
@@ -676,11 +676,11 @@ describe('ShoppingPage & WhatsAppExport', () => {
 
     await waitFor(() => {
       const parsed = JSON.parse(window.localStorage.getItem(GUEST_STORE_KEY) as string)
-      expect(
-        parsed.shoppingList.items.some(
-          (item: { offerId?: string }) => item.offerId === OFFER_SANIA.offerId
-        )
-      ).toBe(true)
+      const added = parsed.shoppingList.items.find(
+        (item: { offerId?: string }) => item.offerId === OFFER_SANIA.offerId
+      )
+      expect(added).toBeTruthy()
+      expect(added.unitLabel).toBe('pcs')
     })
     // The dialog stays open for multiple adds and marks the added offer in place.
     expect(screen.getByRole('dialog', { name: 'Tambah barang' })).toBeInTheDocument()
@@ -697,6 +697,9 @@ describe('ShoppingPage & WhatsAppExport', () => {
     fireEvent.click(within(dialog).getByTestId('shopping-add-item-close'))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: 'Jumlah 1 pcs' })).toBeInTheDocument()
     })
   })
 
@@ -842,7 +845,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
           productId: OFFER_SANIA.product.id,
           customLabel: null,
           quantity: 1,
-          unitLabel: null,
+          unitLabel: (body.unitLabel as string | null | undefined) ?? null,
           checked: false,
           note: null,
           version: 1,
@@ -864,7 +867,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     await renderShopping('/shopping')
 
     const switcher = await screen.findByRole('region', { name: 'Pilih daftar belanja' })
-    fireEvent.click(within(switcher).getByRole('tab', { name: /Mingguan/ }))
+    fireEvent.click(within(switcher).getByRole('button', { name: /Mingguan/ }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Tambah barang' }))
     const dialog = await screen.findByRole('dialog', { name: 'Tambah barang' })
@@ -911,6 +914,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       offerId: OFFER_SANIA.offerId,
       productId: OFFER_SANIA.product.id,
       quantity: 1,
+      unitLabel: 'pcs',
     })
     expect(screen.getByRole('dialog', { name: 'Tambah barang' })).toBeInTheDocument()
     const addedOption = await within(dialog).findByRole('option', {
@@ -919,6 +923,15 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(addedOption).toHaveAttribute('aria-disabled', 'true')
     expect(within(addedOption).getByText('Sudah ada')).toBeInTheDocument()
     expect(screen.getAllByText(/Sania Minyak Goreng Pouch/).length).toBeGreaterThan(0)
+
+    fireEvent.click(within(dialog).getByTestId('shopping-add-item-close'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    // The signed-in row keeps the canonical 'pcs' unit like guest rows.
+    await waitFor(() => {
+      expect(screen.getByRole('group', { name: 'Jumlah 1 pcs' })).toBeInTheDocument()
+    })
   })
 
   it('formatShoppingListForWhatsApp prints clean store sections and unpriced labels', () => {

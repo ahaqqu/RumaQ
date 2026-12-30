@@ -26,6 +26,33 @@ export function selectBrochureEvidence(
   )
 }
 
+/**
+ * Selects the one evidence row that drives the product's proof surface (crop
+ * fallback and zoom dialog): the page-scoped brochure row when it carries a
+ * public URL, otherwise the first row with a URL (legacy payloads), otherwise
+ * the brochure selection (#1192).
+ */
+export function selectOfferProofEvidence(
+  evidence: readonly OfferEvidenceDto[]
+): OfferEvidenceDto | null {
+  const brochure = selectBrochureEvidence(evidence)
+  if (brochure !== null && brochure.url !== null) {
+    return brochure
+  }
+  return evidence.find((entry) => entry.url !== null) ?? brochure
+}
+
+/**
+ * Returns the proof tile URL for the same evidence row: the proof row's tile
+ * wins, then the first row with a tile URL as the legacy fallback (#1192).
+ */
+export function selectOfferProofTileUrl(
+  evidence: readonly OfferEvidenceDto[],
+  proof: OfferEvidenceDto | null
+): string | null {
+  return proof?.tileUrl || evidence.find((entry) => entry.tileUrl)?.tileUrl || null
+}
+
 /** Normalises a bbox to the 3-decimal key used for hotspot grouping and highlight matching. */
 export function normalizeBboxKey(bbox: EvidenceBbox): string {
   return bbox.map((value) => value.toFixed(3)).join(',')

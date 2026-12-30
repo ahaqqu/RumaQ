@@ -1,5 +1,10 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres'
-import { resolvePwpMinSpendIdr } from '../../domain'
+import {
+  HARD_SAFETY_BLOCKER_CODES,
+  MAX_EXTRACTED_IDR,
+  MIN_EXTRACTED_IDR,
+  resolvePwpMinSpendIdr,
+} from '../../domain'
 
 // The offers' only SQL home (architecture rule R3). `OffersSql` is a
 // re-exported `Sql` type so the service needs no `postgres` import (only
@@ -515,24 +520,80 @@ export async function supersedeOfferVersionTx(
 
 export async function listPendingAttachedOfferVersionsForRevision(
   sql: OffersSqlOrTx,
-  revisionId: string
+  revisionId: string,
+  options: { limit?: number } = {}
 ): Promise<Array<{ offerVersionId: string; offerId: string; sourceTileId: string }>> {
+  const limit = options.limit === undefined ? null : Math.max(0, Math.floor(options.limit))
+  if (limit === 0) return []
+  const hardBlockerCodes = [...HARD_SAFETY_BLOCKER_CODES]
+  // Mirror every stable blocker checked by the auto-publish safety floor
+  // (tile reason code, latest extraction-item warnings and identity
+  // disposition, latest multi-size canonicalization, multi-buy quantity limit,
+  // price bounds, validity, approved product, region/evidence prerequisites,
+  // and one accepted version per offer) so every returned row is
+  // accept-eligible and a retried auto-publish never re-examines or starves
+  // behind deterministic blockers (#1205, #1316 B2/C2).
   const rows = await sql`
     select ov.id as offer_version_id, ov.offer_id, o.source_tile_id
     from app.offer_versions ov
     join app.offers o on o.id = ov.offer_id
+    join app.source_tiles st on st.id = o.source_tile_id
     join app.products p on p.id = ov.product_id
+    left join lateral (
+      select ei.id, ei.identity_disposition, ei.validator_warnings
+      from app.extraction_items ei
+      join app.raw_extractions re on re.id = ei.raw_extraction_id
+      where ei.campaign_page_id = st.page_id
+        and ei.tile_no = st.tile_no
+      order by re.created_at desc, ei.created_at desc
+      limit 1
+    ) latest_ei on true
+    left join lateral (
+      select canon.is_multi_size_bundle
+      from app.extraction_item_canonicalizations canon
+      where canon.extraction_item_id = latest_ei.id
+      order by canon.created_at desc, canon.id desc
+      limit 1
+    ) latest_canon on true
     where ov.campaign_revision_id = ${revisionId}::uuid
       and ov.state = 'pending_review'
       and ov.product_id is not null
       and p.approved_at is not null
       and p.merged_into_product_id is null
+      and st.disposition = 'accepted'
+      and (st.reason_code is null or not (st.reason_code = any(${hardBlockerCodes}::text[])))
+      and (
+        latest_ei.id is null
+        or (
+          latest_ei.identity_disposition <> 'multi_variant_quarantine'
+          and not (latest_ei.validator_warnings && ${hardBlockerCodes}::text[])
+        )
+      )
+      and latest_canon.is_multi_size_bundle is not true
       and ov.valid_during is not null
       and not isempty(ov.valid_during)
       and not lower_inf(ov.valid_during)
       and not upper_inf(ov.valid_during)
+      and (
+        ov.multi_buy_quantity is null
+        or ov.quantity_limit is null
+        or ov.multi_buy_quantity <= ov.quantity_limit
+      )
       and exists (
-        select 1 from app.offer_version_prices p2 where p2.offer_version_id = ov.id
+        select 1
+        from app.offer_version_prices p2
+        where p2.offer_version_id = ov.id
+          and p2.amount >= ${MIN_EXTRACTED_IDR}::bigint
+          and p2.amount <= ${MAX_EXTRACTED_IDR}::bigint
+      )
+      and not exists (
+        select 1
+        from app.offer_version_prices p3
+        where p3.offer_version_id = ov.id
+          and (
+            p3.amount < ${MIN_EXTRACTED_IDR}::bigint
+            or p3.amount > ${MAX_EXTRACTED_IDR}::bigint
+          )
       )
       and exists (
         select 1 from app.offer_version_regions r where r.offer_version_id = ov.id
@@ -546,7 +607,8 @@ export async function listPendingAttachedOfferVersionsForRevision(
         where accepted.offer_id = ov.offer_id
           and accepted.state = 'accepted'
       )
-    order by o.source_tile_id asc, o.source_line asc, ov.offer_seq asc, ov.id asc`
+    order by o.source_tile_id asc, o.source_line asc, ov.offer_seq asc, ov.id asc
+    ${limit === null ? sql`` : sql`limit ${limit}::int`}`
   return rows.map((raw) => {
     const r = raw as { offer_version_id: string; offer_id: string; source_tile_id: string }
     return {

@@ -4,6 +4,8 @@ import {
   normalizeEvidencePageNo,
   resolveEvidencePageNos,
   selectBrochureEvidence,
+  selectOfferProofEvidence,
+  selectOfferProofTileUrl,
   type BrochurePageDto,
 } from './brochure-evidence'
 
@@ -60,6 +62,43 @@ describe('brochure evidence page helpers (#1119)', () => {
     const validPage = evidence({ pageNo: 6, url: null })
     expect(selectBrochureEvidence([invalidPage, validPage])).toBe(validPage)
     expect(selectBrochureEvidence([invalidPage])).toBe(invalidPage)
+  })
+
+  it('derives the proof evidence row and tile from the same row as the brochure link (#1192)', () => {
+    const bbox: [number, number, number, number] = [0.2, 0.3, 0.4, 0.5]
+    const urlOnlyFirst = evidence({
+      url: 'data:image/svg+xml;utf8,<svg data-row="first"></svg>',
+      bbox: null,
+      tileUrl: null,
+      pageNo: null,
+    })
+    const pageScoped = evidence({
+      url: 'data:image/svg+xml;utf8,<svg data-row="page"></svg>',
+      bbox,
+      tileUrl: 'data:image/svg+xml;utf8,<svg data-tile="page"></svg>',
+      pageNo: 6,
+    })
+    expect(selectOfferProofEvidence([urlOnlyFirst, pageScoped])).toBe(pageScoped)
+    expect(selectOfferProofTileUrl([urlOnlyFirst, pageScoped], pageScoped)).toBe(pageScoped.tileUrl)
+
+    // Legacy payloads without page metadata keep the first-URL row and its tile.
+    expect(selectOfferProofEvidence([urlOnlyFirst])).toBe(urlOnlyFirst)
+    expect(selectOfferProofTileUrl([urlOnlyFirst], urlOnlyFirst)).toBeNull()
+
+    // A page-scoped row without a URL falls back to the first URL row for the
+    // crop source, while its own tile still wins over the fallback row's lack of one.
+    const tileOnlyPage = evidence({
+      url: null,
+      bbox,
+      tileUrl: 'data:image/svg+xml;utf8,<svg data-tile="page-only"></svg>',
+      pageNo: 6,
+    })
+    expect(selectOfferProofEvidence([urlOnlyFirst, tileOnlyPage])).toBe(urlOnlyFirst)
+    expect(selectOfferProofTileUrl([urlOnlyFirst, tileOnlyPage], urlOnlyFirst)).toBe(
+      tileOnlyPage.tileUrl
+    )
+    expect(selectOfferProofEvidence([])).toBeNull()
+    expect(selectOfferProofTileUrl([], null)).toBeNull()
   })
 
   it('prefers the explicit evidence pageNo over the sha lookup when resolving the highlight page', () => {

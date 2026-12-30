@@ -21,6 +21,7 @@ import {
   accountMeQueryOptions,
   accountSettingsQueryKey,
   accountSettingsQueryOptions,
+  isSavedAccountSettings,
   type AccountSettingsDto,
 } from '../../lib/account-queries'
 import { ApiError, apiRequest } from '../../lib/api-client'
@@ -131,12 +132,18 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
     },
   })
 
-  const effectiveLocale: AppLocale =
-    isSignedIn && settingsQuery.data ? settingsQuery.data.locale : locale
-  const effectiveRegionId: string =
-    isSignedIn && settingsQuery.data
-      ? (settingsQuery.data.retailerRegionId ?? '')
-      : (regionId ?? '')
+  // GET /account/settings returns default placeholders with version 0 and no
+  // updatedAt when the account has no saved row; fall back to the shell's
+  // current locale/region instead of letting those defaults hide guest choices.
+  const savedSettings =
+    isSignedIn && settingsQuery.data && isSavedAccountSettings(settingsQuery.data)
+      ? settingsQuery.data
+      : null
+  const effectiveLocale: AppLocale = savedSettings ? savedSettings.locale : locale
+  const effectiveRegionId: string = savedSettings
+    ? (savedSettings.retailerRegionId ?? '')
+    : (regionId ?? '')
+  const settingsResolved = settingsQuery.data !== undefined
 
   const handleLanguageChange = async (nextLocale: AppLocale) => {
     setStatusMessage(null)
@@ -144,6 +151,15 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       try {
         await patchSettingsMutation.mutateAsync({
           locale: nextLocale,
+          // Once /account/settings has resolved (including the version-0
+          // placeholder), send the full effective pair: the first save after
+          // the placeholder would otherwise let the server insert defaults
+          // for omitted fields (locale 'id', retailerRegionId null) and reset
+          // the untouched guest preference (#1316 A1). While the query is
+          // pending or errored the effective region is a shell/guest fallback,
+          // so omitting it avoids overwriting saved server preferences without
+          // a version guard (#1316 C1).
+          ...(settingsResolved ? { retailerRegionId: effectiveRegionId || null } : {}),
           expectedVersion: settingsQuery.data?.version,
         })
         setLocale(nextLocale, { persistGuest: false })
@@ -171,6 +187,9 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       try {
         await patchSettingsMutation.mutateAsync({
           retailerRegionId: nextRegion,
+          // Same pending/failed-settings guard as the language save: only
+          // send the untouched locale once the server pair is known (#1316 C1).
+          ...(settingsResolved ? { locale: effectiveLocale } : {}),
           expectedVersion: settingsQuery.data?.version,
         })
         setRegionId(nextRegion, { persistGuest: false })

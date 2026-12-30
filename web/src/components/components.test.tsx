@@ -2230,6 +2230,64 @@ describe('shared UI primitives', () => {
     second.unmount()
   })
 
+  it('AppShell keeps guest preferences when the signed-in account settings are unsaved (version 0)', async () => {
+    seedStoredLocale('en', FIXTURE_REGION_SBY_ID)
+    setSignedInHint()
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/account/me') {
+        return json({ user_id: 'u-unsaved', email: 'unsaved@rumaq.test', roles: ['user'] })
+      }
+      if (url === '/account/settings') {
+        return json({ locale: 'id', retailerRegionId: null, version: 0, updatedAt: null })
+      }
+      if (url.startsWith('/account/lists')) {
+        return json({ lists: [] })
+      }
+      return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 })
+    })
+
+    function PreferenceProbe() {
+      const { locale, regionId } = useAppShell()
+      return (
+        <div>
+          <span data-testid="account-unsaved-locale">{locale}</span>
+          <span data-testid="account-unsaved-region">{regionId ?? 'none'}</span>
+        </div>
+      )
+    }
+
+    const Wrapper = await createRouterWrapper('en')
+    render(
+      <Wrapper>
+        <AppShell>
+          <div>Content</div>
+        </AppShell>
+        <PreferenceProbe />
+      </Wrapper>
+    )
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/account/settings')).toBe(
+        true
+      )
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(screen.getByTestId('account-unsaved-locale')).toHaveTextContent('en')
+    expect(screen.getByTestId('account-unsaved-region')).toHaveTextContent(FIXTURE_REGION_SBY_ID)
+    expect(document.documentElement.lang).toBe('en')
+    expect(readGuestStoreSafe()).toMatchObject({
+      locale: 'en',
+      retailerRegionId: FIXTURE_REGION_SBY_ID,
+    })
+  })
+
   it('ignores a saved signed-in account region that is not a valid UUID (#1246)', async () => {
     setSignedInHint()
     const json = (body: unknown) =>

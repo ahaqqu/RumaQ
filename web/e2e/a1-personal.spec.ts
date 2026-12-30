@@ -954,6 +954,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
               rename: 'Ubah nama',
               remove: 'Hapus',
               switcher: 'Pilih daftar belanja',
+              actions: 'Opsi daftar',
               toggle: 'Tampilkan semua daftar',
               defaultTab: /Belanja/,
               weekly: /Mingguan/,
@@ -964,6 +965,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
               rename: 'Rename',
               remove: 'Delete',
               switcher: 'Select shopping list',
+              actions: 'List actions',
               toggle: 'Show all lists',
               defaultTab: /Groceries/,
               weekly: /Weekly/,
@@ -980,9 +982,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         const selector = switcher.getByRole('button', { name: copy.toggle })
         await expect(selector).toHaveAttribute('aria-expanded', 'false')
         await expect(selector).toHaveClass(/min-h-\[44px\].*min-w-\[44px\]/)
-        const defaultTab = switcher.getByRole('tab', { name: copy.defaultTab })
-        const weeklyTab = switcher.getByRole('tab', { name: copy.weekly })
-        await expect(defaultTab).toHaveAttribute('aria-selected', 'true')
+        const defaultTab = switcher.getByRole('button', { name: copy.defaultTab })
+        const weeklyTab = switcher.getByRole('button', { name: copy.weekly })
+        await expect(defaultTab).toHaveAttribute('aria-pressed', 'true')
         await expect(weeklyTab).toBeVisible()
         const collapsedSwitcherBox = await switcher.boundingBox()
         const collapsedSelectorBox = await selector.boundingBox()
@@ -1017,11 +1019,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         const deleteButton = switcher.getByRole('button', { name: copy.remove })
         await expect(renameButton).toBeVisible()
         await expect(deleteButton).toBeVisible()
-        await expect(switcher.getByRole('group').getByRole('button')).toHaveText([
-          copy.createShort,
-          copy.rename,
-          copy.remove,
-        ])
+        await expect(
+          switcher.getByRole('group', { name: copy.actions }).getByRole('button')
+        ).toHaveText([copy.createShort, copy.rename, copy.remove])
         await expect(deleteButton).toBeDisabled()
         await weeklyTab.click()
         // Switching lists keeps the disclosure open so its state is preserved.

@@ -82,6 +82,7 @@ export type {
 export { hasPwpCue, isPwpCondition, resolvePwpMinSpendIdr } from './pwp'
 export type { PwpConditionSource } from './pwp'
 export {
+  HARD_SAFETY_BLOCKER_CODES,
   MAX_EXTRACTED_IDR,
   MIN_EXTRACTED_IDR,
   box2dToEvidenceBbox,

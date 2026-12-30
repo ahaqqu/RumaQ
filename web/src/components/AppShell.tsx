@@ -9,6 +9,7 @@ import {
   accountListsQueryOptions,
   accountMeQueryOptions,
   accountSettingsQueryOptions,
+  isSavedAccountSettings,
 } from '../lib/account-queries'
 import { cn } from '../lib/cn'
 import { rememberCatalogTabRoute, useLastCatalogTabRoute } from '../lib/last-catalog-tab'
@@ -104,6 +105,14 @@ function AccountPreferenceSync() {
       return
     }
     if (!settings) {
+      return
+    }
+    // GET /account/settings returns { locale: 'id', retailerRegionId: null,
+    // version: 0, updatedAt: null } when the account has no saved row yet.
+    // That placeholder must not overwrite guest preferences: only sync a row
+    // that was actually saved.
+    if (!isSavedAccountSettings(settings)) {
+      syncAccountPreferences(null)
       return
     }
     const locale = settings.locale === 'en' || settings.locale === 'id' ? settings.locale : null

@@ -81,6 +81,18 @@ export function accountMeQueryOptions() {
 
 export const accountSettingsQueryKey = ['account', 'settings'] as const
 
+/**
+ * True when the account has a saved settings row. `GET /account/settings`
+ * returns a `{ version: 0, updatedAt: null }` placeholder when none exists yet;
+ * that placeholder must not overwrite guest preferences or drive the profile
+ * controls as if it were a real saved choice.
+ */
+export function isSavedAccountSettings(
+  settings: Pick<AccountSettingsDto, 'version' | 'updatedAt'>
+): boolean {
+  return settings.version > 0 && settings.updatedAt !== null
+}
+
 export function accountSettingsQueryOptions() {
   return queryOptions<AccountSettingsDto>({
     queryKey: accountSettingsQueryKey,

@@ -25,10 +25,10 @@ const PERSONAL_SEGMENTS: readonly PersonalSegmentDefinition[] = [
  * `/household/pantry` are routes, so switching segments navigates and the
  * selected cell carries `aria-current="page"`. In A1 wave 4 (#1164) the
  * segment is a dark espresso glass rail with a gold hairline; the selected
- * cell uses the berry selected-state gradient with white content. The segment
- * itself is a labelled group, so a page's only tablist remains the list
- * switcher. Icons stay `aria-hidden` so each link's accessible name is just
- * its label.
+ * cell uses the berry selected-state gradient with white content. Both this
+ * segment and the list switcher are labelled groups of pressed buttons/links
+ * (no tablist on the page). Icons stay `aria-hidden` so each link's accessible
+ * name is just its label.
  */
 export function PersonalSegment() {
   const { t } = useTranslation()

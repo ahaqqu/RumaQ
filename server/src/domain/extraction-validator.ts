@@ -172,6 +172,18 @@ export interface AutoSplitTileContextInput {
 export const MIN_EXTRACTED_IDR = 100
 export const MAX_EXTRACTED_IDR = 50_000_000
 
+/**
+ * Stable hard-blocker codes shared by the auto-publish safety floor and the
+ * SQL candidate pre-filter so both layers reject the same deterministic rows.
+ */
+export const HARD_SAFETY_BLOCKER_CODES: readonly string[] = Object.freeze([
+  'harga_mulai_unresolved_variant',
+  'price_missing',
+  'price_out_of_bounds',
+  'unit_basis_conflict',
+  'multi_buy_exceeds_quantity_limit',
+])
+
 const HARGA_MULAI_RE = /harga\s+mulai/i
 const MEMBER_CUE_RE = /member|my\s*super\s*indo|aplikasi|app|poin/i
 const PWP_MIN_SPEND_RE = /min(?:imal)?\.?\s*belanja\s*rp\.?\s*([\d.]+)/i
