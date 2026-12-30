@@ -11,8 +11,13 @@ import {
   isSavedAccountSettings,
 } from '../lib/account-queries'
 import { cn } from '../lib/cn'
+import { useHouseholdOverview } from '../lib/household-queries'
 import { rememberCatalogTabRoute, useLastCatalogTabRoute } from '../lib/last-catalog-tab'
-import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-personal-tab'
+import {
+  rememberPersonalTabRoute,
+  resolvePersonalTabDestination,
+  useLastPersonalTabRoute,
+} from '../lib/last-personal-tab'
 import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
 import { useNavOrigin } from '../lib/nav-origin'
 import { hasPromoSearch, type PromosSearchState } from '../lib/promo-search'
@@ -140,7 +145,12 @@ export function AppShell({ children }: AppShellProps) {
   const isHomeTab = pathname === '/'
   const isA1Route = isA1DarkRoute(pathname)
   const activeTab = resolveActiveTab(pathname, originPathname)
-  const lastPersonalTabRoute = useLastPersonalTabRoute()
+  const rememberedPersonalTabRoute = useLastPersonalTabRoute()
+  const { isModuleEnabled } = useHouseholdOverview()
+  const lastPersonalTabRoute = resolvePersonalTabDestination(
+    rememberedPersonalTabRoute,
+    isModuleEnabled('pantry')
+  )
   const lastCatalogTabRoute = useLastCatalogTabRoute()
   const lastPromoSearch = useLastPromoSearch()
   const { uncheckedShoppingCount, shellSlots } = useAppShell()

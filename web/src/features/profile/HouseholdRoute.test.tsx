@@ -109,6 +109,8 @@ describe('/household redirects (hidden, not gated — #1319)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/shopping')
     })
+    expect(router.state.location.search).toEqual({ lang: 'en' })
+    expect(router.state.location.href).toBe('/shopping?lang=en')
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(
       screen.queryByText(/Mode Tamu tidak menyimpan data rumah tangga/i)
@@ -148,6 +150,23 @@ describe('/household redirects (hidden, not gated — #1319)', () => {
     expect(screen.queryByText('Belum ada modul rumah tangga aktif')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Buka Pengaturan Modul/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Bagian Belanja' })).not.toBeInTheDocument()
+  })
+
+  it('preserves ambient query params when redirecting /household to /profile#household-modules', async () => {
+    setSignedInHint()
+    mockSignedInDisabledPantry()
+    const regionId = '01930000-0000-7000-8000-000000000101'
+
+    const { router } = await renderHouseholdRoute(`/household?lang=en&regionId=${regionId}`)
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/profile')
+    })
+    expect(router.state.location.search).toEqual({ lang: 'en', regionId })
+    expect(router.state.location.hash).toBe('household-modules')
+    expect(router.state.location.href).toBe(
+      `/profile?lang=en&regionId=${regionId}#household-modules`
+    )
   })
 
   it('shows active module links on /household index when a module is enabled', async () => {

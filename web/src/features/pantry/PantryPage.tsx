@@ -66,7 +66,7 @@ export function PantryPage() {
   const [announcement, setAnnouncement] = useState<StatusAnnouncement | null>(null)
   const [moduleDisabledDuringSession, setModuleDisabledDuringSession] = useState(false)
 
-  const { account, householdQuery, isModuleEnabled } = useHouseholdOverview()
+  const { isModuleEnabled } = useHouseholdOverview()
   const isPantryEnabled = isModuleEnabled('pantry')
 
   const apiStatus = statusTab === 'consumed' ? 'consumed' : 'active'
@@ -342,41 +342,15 @@ export function PantryPage() {
     }
   }
 
-  const isAuthPending = account.isPending
-  const isAuthError = account.isError
-  const isHouseholdPending = account.isSignedIn && householdQuery.isPending
-  const isHouseholdError = account.isSignedIn && householdQuery.isError
   const isModuleDisabled =
     moduleDisabledDuringSession || isPantryModuleDisabledError(pantryQuery.error)
-  const redirectToShopping =
-    !isAuthPending &&
-    !isAuthError &&
-    !isHouseholdPending &&
-    !isHouseholdError &&
-    (!account.isSignedIn || !isPantryEnabled || isModuleDisabled)
 
-  // Hidden, not gated (#1319): guests and disabled Pantry members return to
-  // Belanja with zero pantry fetches and no guest/disabled guard screen.
-  useRedirectWhen(redirectToShopping, { to: '/shopping' })
+  // Hidden, not gated (#1319): the route layout owns the guest/disabled
+  // redirect and its loading/error states. PantryPage only returns to Belanja
+  // when the module is disabled mid-session (e.g. from another tab or a 403).
+  useRedirectWhen(isModuleDisabled ? { to: '/shopping' } : null)
 
-  if (isAuthPending || isHouseholdPending) {
-    return <StatePanel state="loading" />
-  }
-
-  if (isAuthError) {
-    return <StatePanel state={classifyApiError(account.error)} onRetry={account.refetch} />
-  }
-
-  if (isHouseholdError) {
-    return (
-      <StatePanel
-        state={classifyApiError(householdQuery.error)}
-        onRetry={() => void householdQuery.refetch()}
-      />
-    )
-  }
-
-  if (redirectToShopping) {
+  if (isModuleDisabled) {
     return null
   }
 

@@ -160,53 +160,6 @@ describe('PantryPage (M8.2 Web)', () => {
     clearSignedInHint()
   })
 
-  it('redirects to /shopping with zero /account/household/pantry/* fetches and no guard UI when module is off (P1=A, #1319)', async () => {
-    setSignedInHint()
-    let pantryCalls = 0
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ user_id: 'u-1', email: 'keluarga@rumaq.test', roles: ['user'] })
-      }
-      if (url.includes('/account/household/pantry/')) {
-        pantryCalls += 1
-        return jsonResponse({ error: 'module_disabled' }, 403)
-      }
-      if (url.includes('/account/household')) {
-        return jsonResponse(makeHouseholdOverview(false))
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    const { container, router } = await renderPantry('id')
-
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/shopping')
-    })
-    expect(pantryCalls).toBe(0)
-    expect(screen.queryByText('Stok Dapur sedang nonaktif')).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Buka Pengaturan Modul/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Stok' })).not.toBeInTheDocument()
-
-    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
-    expect(results.violations).toEqual([])
-  })
-
-  it('redirects guests to /shopping with zero /account/* fetches and no guard UI (#1319)', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      throw new Error(`Unexpected fetch: ${String(input)}`)
-    })
-
-    const { router } = await renderPantry('id')
-
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/shopping')
-    })
-    expect(fetchSpy).not.toHaveBeenCalled()
-    expect(screen.queryByText('Stok Dapur sedang nonaktif')).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
-  })
-
   it('renders all 5 P3=B two-tier WIB expiry badge states with icon + explicit text and passes axe-core', async () => {
     setSignedInHint()
     const items: PantryItemDto[] = [

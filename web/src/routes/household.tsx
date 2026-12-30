@@ -4,7 +4,7 @@ import { ArrowRight, Home, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { StatePanel, classifyApiError } from '../components/StatePanel'
 import { useHouseholdOverview } from '../lib/household-queries'
-import { useRedirectWhen, type RedirectOptions } from '../lib/use-redirect'
+import { useRedirectWhen } from '../lib/use-redirect'
 
 const MODULE_LABELS: Readonly<Partial<Record<string, { titleKey: string; href: string }>>> = {
   pantry: {
@@ -26,44 +26,38 @@ export function HouseholdLayout() {
   // /household/pantry is the Stok segment of the Belanja tab, not the Profil module index.
   const isPantry = pathname === '/household/pantry' || pathname.startsWith('/household/pantry/')
 
-  const { account, householdQuery, enabledModules, isModuleEnabled } = useHouseholdOverview()
-  const isAuthPending = account.isPending
-  const isAuthError = account.isError
-  const isSignedIn = account.isSignedIn
-  const isHouseholdPending = isSignedIn && householdQuery.isPending
-  const isHouseholdError = isSignedIn && householdQuery.isError
+  const {
+    account,
+    householdQuery,
+    enabledModules,
+    isModuleEnabled,
+    isPending,
+    resolveRouteRedirect,
+  } = useHouseholdOverview()
 
   // Hidden, not gated (#1319): guests and members without the relevant module
-  // are redirected away instead of seeing a guest/disabled guard screen. Only
-  // the two household paths drive a redirect: while a replace navigation is
-  // pending the router reports the target pathname (e.g. /shopping) to the
-  // still-mounted layout, which must not be mistaken for the /household index.
-  const isResolved = !isAuthPending && !isAuthError && !isHouseholdPending && !isHouseholdError
-  const redirectTarget: RedirectOptions | null = !isResolved
-    ? null
-    : isPantry
-      ? isSignedIn && isModuleEnabled('pantry')
-        ? null
-        : { to: '/shopping' }
-      : isIndex
-        ? !isSignedIn
-          ? { to: '/profile' }
-          : enabledModules.length === 0
-            ? { to: '/profile', hash: 'household-modules' }
-            : null
-        : null
+  // are redirected away instead of seeing a guest/disabled guard screen. The
+  // layout owns both route-level household redirects; only the two household
+  // paths drive one: while a replace navigation is pending the router reports
+  // the target pathname (e.g. /shopping) to the still-mounted layout, which
+  // must not be mistaken for the /household index.
+  const redirectTarget = isPantry
+    ? resolveRouteRedirect('pantry')
+    : isIndex
+      ? resolveRouteRedirect('index')
+      : null
 
-  useRedirectWhen(redirectTarget !== null, redirectTarget ?? { to: '/shopping' })
+  useRedirectWhen(redirectTarget)
 
-  if (isAuthPending || isHouseholdPending) {
+  if (isPending) {
     return <StatePanel state="loading" />
   }
 
-  if (isAuthError) {
+  if (account.isError) {
     return <StatePanel state={classifyApiError(account.error)} onRetry={account.refetch} />
   }
 
-  if (isHouseholdError) {
+  if (account.isSignedIn && householdQuery.isError) {
     return (
       <StatePanel
         state={classifyApiError(householdQuery.error)}

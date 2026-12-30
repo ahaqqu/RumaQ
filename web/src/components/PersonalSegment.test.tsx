@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createI18nInstance } from '../i18n'
+import { accountMeQueryKey } from '../lib/account-queries'
 import { householdQueryKey } from '../lib/household-queries'
 import { createWebQueryClient } from '../lib/public-queries'
 import { clearSignedInHint, setSignedInHint } from '../lib/session-hint'
@@ -99,7 +100,7 @@ describe('PersonalSegment hidden Stok rule (#1319)', () => {
 
   it('hides Stok while signed-in auth is pending', async () => {
     setSignedInHint()
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input)
       if (url === '/account/me') {
         return new Promise<Response>(() => {})
@@ -107,7 +108,11 @@ describe('PersonalSegment hidden Stok rule (#1319)', () => {
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    await renderSegment('/shopping')
+    const { queryClient } = await renderSegment('/shopping')
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/account/me')).toBe(true)
+      expect(queryClient.getQueryState(accountMeQueryKey)?.status).toBe('pending')
+    })
 
     const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
     expect(within(segment).getAllByRole('link')).toHaveLength(2)
