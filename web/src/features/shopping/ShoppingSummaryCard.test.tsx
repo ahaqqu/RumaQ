@@ -67,7 +67,7 @@ describe('ShoppingSummaryCard (#1167)', () => {
     ).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Rp\s*0\b/)).not.toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.',
+        name: 'Kamu beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.',
       })
     ).toBeInTheDocument()
     expect(
@@ -143,17 +143,17 @@ describe('ShoppingSummaryCard (#1167)', () => {
     expect(screen.queryByText(/Sania Cap: Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 3 barang yang memenuhi aturan promo. Harga 1 barang yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 3 barang yang memenuhi aturan promo. Harga 1 barang yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
   })

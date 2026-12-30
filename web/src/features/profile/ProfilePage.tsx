@@ -113,11 +113,11 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         kind: 'info',
         text: clearGuestData
           ? locale === 'en'
-            ? "Signed out and cleared this device's local data."
-            : 'Berhasil keluar dan menghapus data lokal perangkat ini.'
+            ? "Logged out and cleared this device's local data."
+            : 'Berhasil logout dan menghapus data lokal perangkat ini.'
           : locale === 'en'
-            ? 'Signed out. Switched back to local Guest Mode.'
-            : 'Berhasil keluar. Kembali ke Mode Tamu lokal.',
+            ? 'Logged out. Switched back to local Guest Mode.'
+            : 'Berhasil logout. Kembali ke Mode Tamu lokal.',
       })
     },
     onError: () => {
@@ -126,8 +126,8 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         kind: 'error',
         text:
           locale === 'en'
-            ? 'Could not sign out right now. Please try again.'
-            : 'Belum dapat keluar saat ini. Coba lagi.',
+            ? 'Could not log out right now. Please try again.'
+            : 'Belum dapat logout saat ini. Coba lagi.',
       })
     },
   })

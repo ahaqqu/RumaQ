@@ -706,7 +706,7 @@ describe('ProfilePage', () => {
     // signed-in card never names the technical sign-in provider.
     expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
     expect(screen.queryByText(/AutQ/)).not.toBeInTheDocument()
-    const logoutButton = screen.getByRole('button', { name: /Logout/i })
+    const logoutButton = screen.getByRole('button', { name: 'Logout' })
     expect(logoutButton).toHaveClass('a1-secondary-cta', 'text-a1-cream', 'min-h-[44px]')
     expect(logoutButton).not.toHaveClass('border-line-control', 'bg-surface')
 
@@ -1520,7 +1520,7 @@ describe('ProfilePage', () => {
       expect(screen.getByText('return-guest@rumaq.test')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
     await waitFor(() => {
       expect(hasSignedInHint()).toBe(false)
     })
@@ -1578,9 +1578,9 @@ describe('ProfilePage', () => {
       expect(screen.getByText('device@rumaq.test')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /Keluar & hapus data perangkat ini/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout & hapus data perangkat ini' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ya, keluar & hapus/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout & hapus' }))
 
     await waitFor(() => {
       expect(loggedOut).toBe(true)
@@ -1640,9 +1640,9 @@ describe('ProfilePage', () => {
     })
 
     // 500 preserves error banner and does not wipe hint or guest store
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Belum dapat keluar saat ini. Coba lagi.')
+      expect(screen.getByRole('alert')).toHaveTextContent('Belum dapat logout saat ini. Coba lagi.')
     })
     expect(hasSignedInHint()).toBe(true)
     expect(readGuestStore().watchlistItems).toHaveLength(1)
@@ -1650,7 +1650,7 @@ describe('ProfilePage', () => {
 
     // 401 on normal sign-out completes cleanup and preserves guest store
     logoutStatus = 401
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
     await waitFor(() => {
       expect(hasSignedInHint()).toBe(false)
       expect(
@@ -1709,9 +1709,9 @@ describe('ProfilePage', () => {
       expect(screen.getByText('exp2@rumaq.test')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /Keluar & hapus data perangkat ini/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout & hapus data perangkat ini' }))
     const cancelBtn = screen.getByRole('button', { name: /Batal/i })
-    fireEvent.click(screen.getByRole('button', { name: /Ya, keluar & hapus/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ya, logout & hapus' }))
 
     await waitFor(() => {
       expect(cancelBtn).toBeDisabled()

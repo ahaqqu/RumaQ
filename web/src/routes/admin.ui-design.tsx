@@ -108,7 +108,7 @@ const FAMILIES: ButtonFamily[] = [
     examples: [
       'Hapus semua (Belanja)',
       'Hapus Permanen Data (modul)',
-      'Keluar & hapus data perangkat ini',
+      'Logout & hapus data perangkat ini',
       'Konfirmasi dialog: bg-danger',
     ],
     avoid: [
