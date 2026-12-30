@@ -68,9 +68,10 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
 10. **Ekspor WhatsApp** (string hard-coded) mengikuti aturan glosarium yang sama;
     `web/src/i18n/glossary.test.ts` dan `WhatsAppExport.test.ts` menjaga hasilnya.
 11. **Copy inline `locale === 'en' ? … : …`** di komponen (ProfilePage,
-    ShoppingPage, ShoppingModals, WatchlistPage, WhatsAppExport) tidak melewati
-    JSON locale; `glossary.test.ts` memindai cabang id/en berkas-berkas tersebut
-    dengan aturan glosarium yang sama (2026-12-30 copy audit).
+    SharePayload, ShoppingPage, ShoppingModals, ShoppingView, WatchlistPage,
+    WhatsAppExport) tidak melewati JSON locale; `glossary.test.ts` memindai
+    cabang id/en berkas-berkas tersebut dengan aturan glosarium yang sama
+    (2026-12-30 copy audit).
 
 ## What "Produk dipantau" means
 

@@ -57,12 +57,22 @@ const catalogCopy = {
  * Components that carry user-facing copy as inline `locale === 'en' ? … : …`
  * ternaries instead of locale JSON. The flattened-JSON scans never see these,
  * so the inline-branch scan below reads them from source.
+ *
+ * Convention and limits: the scan assumes en-first ternaries
+ * (`locale === 'en' ? "en…" : "id…"`). A file written id-first (e.g.
+ * `lib/truth-formatters.ts` `formatPriceClaim`) would get its branches
+ * inverted here, so it stays out of this list and is covered by its own unit
+ * tests (`lib/truth-formatters.test.ts`). The branch regexes also capture
+ * non-copy ternaries (classNames, status codes) — acceptable today, but check
+ * a new file before adding it.
  */
 const INLINE_COPY_FILES = [
   'features/profile/ProfilePage.tsx',
+  'features/share/share-payload.ts',
   'features/shopping/ShoppingModals.tsx',
   'features/shopping/ShoppingPage.tsx',
   'features/shopping/WhatsAppExport.ts',
+  'features/shopping/shopping-view.ts',
   'features/watchlist/WatchlistPage.tsx',
 ] as const
 
