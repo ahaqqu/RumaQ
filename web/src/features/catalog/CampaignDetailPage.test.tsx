@@ -1122,3 +1122,38 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
     enView.unmount()
   })
 })
+
+describe('CampaignDetailPage share trigger label (#1338)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  // The trigger's aria-label/title come from the same share.buttonCampaign key
+  // as the Brochure-first rename (#1332). #1338 pinned this surface after a
+  // stale-bundle sighting showed the retired "Bagikan kampanye"/"Share
+  // campaign" copy: any second label source reintroducing it fails here.
+  it('labels the campaign share trigger Bagikan brosur / Share brochure in both locales', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(1)
+
+    const idView = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: seedCampaign,
+    })
+    const idTrigger = await screen.findByTestId('campaign-share-button')
+    expect(idTrigger).toHaveAttribute('aria-label', 'Bagikan brosur')
+    expect(idTrigger).toHaveAttribute('title', 'Bagikan brosur')
+    idView.unmount()
+
+    const enView = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      locale: 'en',
+      seedQueryClient: seedCampaign,
+    })
+    const enTrigger = await screen.findByTestId('campaign-share-button')
+    expect(enTrigger).toHaveAttribute('aria-label', 'Share brochure')
+    expect(enTrigger).toHaveAttribute('title', 'Share brochure')
+    enView.unmount()
+  })
+})

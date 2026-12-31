@@ -890,7 +890,9 @@ describe('shared UI primitives', () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     // Labelled tabs (#997): the visible label is the accessible name when no
-    // unchecked badge is shown (#1129).
+    // unchecked badge is shown (#1129). The /campaigns tab is the Katalog
+    // umbrella (owner direction 2026-12-31): Brochure-first applies to
+    // brochure-object copy, not the tab.
     for (const label of ['Beranda', 'Promo', 'Katalog', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }

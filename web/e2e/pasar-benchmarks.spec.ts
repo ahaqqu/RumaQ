@@ -7,7 +7,7 @@ import { copy } from './i18n'
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
 test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/info & Product context (#1276)', () => {
-  test('Katalog bottom tab remembers Brosur vs Pasar segment across navigation on mobile 390x844', async ({
+  test('Katalog bottom tab remembers Supermarket vs Pasar segment across navigation on mobile 390x844', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -21,7 +21,7 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
 
     const segment = page.getByRole('group', { name: copy('id', 'catalog.segmentGroupLabel') })
     await expect(
-      segment.getByRole('link', { name: copy('id', 'catalog.segmentBrochures') })
+      segment.getByRole('link', { name: copy('id', 'catalog.segmentSupermarket') })
     ).toHaveAttribute('aria-current', 'page')
 
     // Switch to Pasar segment

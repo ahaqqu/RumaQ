@@ -359,7 +359,7 @@ The `/promos` page uses the A1 dark stage/canvas (`a1-page-outer text-a1-cream` 
    - **`Bookmark` is retired from public Favorit/Pantau actions** (no public action uses it after wave 4); do not introduce new Bookmark watch icons.
    - **Bell (`Bell`)** is reserved for future account-only alerts. Do not use it for guest surfaces.
    - **Home (`Home`)** = Beranda · **Tag (`Tag`)** = Promo · **User (`User`)** = Profil.
-   - **Book (`BookOpen`)** = Brosur tab, Katalog Brosur & Lihat Brosur.
+   - **Book (`BookOpen`)** = **Katalog tab** (Supermarket segment).
    - **Bag (`ShoppingBag`)** = the Belanja bottom-nav tab and the Belanja segment link (#1218, #1250: the simpler glyph replaced the tab's basket; it is not an add action).
    - **Basket (`ShoppingBasket`)** = add to Daftar Belanja: the A1 offer-card add icon in its icon-only add button (#1161), the labelled product-detail and sticky-bar `Belanja` toggle, and the swipe add tray. It is no longer the tab glyph.
 

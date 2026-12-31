@@ -7,17 +7,19 @@ import { resolveCatalogTabRoute, type CatalogTabRoute } from './nav-tabs'
 
 interface CatalogSegmentDefinition {
   to: CatalogTabRoute
-  labelKey: 'catalog.segmentBrochures' | 'catalog.segmentPasar'
+  labelKey: 'catalog.segmentSupermarket' | 'catalog.segmentPasar'
   Icon: LucideIcon
 }
 
 const CATALOG_SEGMENTS: readonly CatalogSegmentDefinition[] = [
-  { to: '/campaigns', labelKey: 'catalog.segmentBrochures', Icon: BookOpen },
+  { to: '/campaigns', labelKey: 'catalog.segmentSupermarket', Icon: BookOpen },
   { to: '/pasar', labelKey: 'catalog.segmentPasar', Icon: Store },
 ]
 
 /**
- * `Brosur | Pasar` segmented control at the top of the Katalog tab (#1276),
+ * `Supermarket | Pasar` segmented control at the top of the Katalog tab
+ * (#1276; the /campaigns segment is "Supermarket" per owner direction
+ * 2026-12-31 — "Brosur" stays brochure-object copy only),
  * mirroring `PersonalSegment.tsx` 1:1 with 2 columns.
  */
 export function CatalogSegment() {
