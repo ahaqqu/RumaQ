@@ -18,7 +18,7 @@ description: |
    - **Code set** — anything else; continue with steps 4–6.
 4. Analyze the security and performance implications of the actual changes.
 5. Read only the docs that describe the changed behaviour (and docs the changed code references); update whichever side is out of sync. Do not sweep every file under `docs/`.
-6. Ensure all acceptance criteria in `docs/TEST_STRATEGY.md` that the change can reach are met and pass.
+6. Ensure all acceptance criteria in `docs/TEST_STRATEGY.md` that the change can reach are met and pass: `./scripts/test.sh affected` (guard battery + reachable unit suites) and `./scripts/test.sh e2e` (PR-lane specs selected by the change set).
 7. Run `./scripts/check.sh` before pushing: it regenerates the API docs and the typed client and fails on drift, printing the failing lines only. The commit hook owns formatting, and `./scripts/github/ci.sh` stays on GitHub — never run it by hand. `check.sh` skips in under a second when the change set cannot reach either generated document.
 8. Push the changes and create the PR with below format.
 9. Read the CI result on the PR (`gh pr checks --watch --fail-fast`). When a gate fails, run only that gate locally, fix it, and push again until the PR is green.

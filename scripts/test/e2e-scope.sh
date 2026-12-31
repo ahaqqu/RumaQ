@@ -118,6 +118,17 @@ expect_selection 'android manifest selects nothing'  skip - android/app/src/main
 expect_selection 'mixed docs + locale JSON skip'     skip - docs/QA.md web/src/i18n/locales/en.json
 expect_selection 'docs beside server code skip'      skip - docs/QA.md server/src/index.ts
 
+# A caller may resolve the change set once and export CHANGED_PATHS (ci.sh,
+# affected.sh); the gate must read that contract, never shadow it with its own
+# script path (a shadow makes docs look like a full-lane code change).
+code=0
+out="$(CHANGED_PATHS='docs/QA.md' bash "$SCOPE" 2>/dev/null)" || code=$?
+if [ "$code" -eq 0 ] && [ "${out%%[[:space:]]*}" = skip ]; then
+  pass 'exported CHANGED_PATHS skips docs'
+else
+  fail "exported CHANGED_PATHS skips docs (exit $code, stdout: ${out:-<empty>})"
+fi
+
 # --- errors: non-zero exit and no verdict, so the caller fails the job ---
 code=0
 out="$(bash "$SCOPE" --bogus 2>/dev/null </dev/null)" || code=$?

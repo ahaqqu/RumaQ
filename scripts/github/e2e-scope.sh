@@ -31,7 +31,10 @@ set -uo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 MAP="$ROOT_DIR/scripts/github/e2e-spec-map.txt"
-CHANGED_PATHS="$ROOT_DIR/scripts/github/changed-paths.sh"
+# Not CHANGED_PATHS: that name is the exported change-set input contract
+# changed-paths.sh reads. Assigning to an exported variable here would make
+# the child print this script path as the change set.
+CHANGED_PATHS_SCRIPT="$ROOT_DIR/scripts/github/changed-paths.sh"
 
 # scope_gate_cannot_reach <target> <path> (and the SCOPE_TABLE it reads) is
 # the one skippable-path table every other scope gate consults.
@@ -40,7 +43,7 @@ CHANGED_PATHS="$ROOT_DIR/scripts/github/changed-paths.sh"
 if [ "${1:-}" = "--from-stdin" ] && [ $# -eq 1 ]; then
   changed="$(cat)"
 elif [ $# -eq 0 ]; then
-  changed="$(bash "$CHANGED_PATHS")" || exit 2
+  changed="$(bash "$CHANGED_PATHS_SCRIPT")" || exit 2
 else
   echo "e2e-scope: usage: e2e-scope.sh [--from-stdin]" >&2
   exit 2

@@ -16,12 +16,71 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
+  # The required `ci` check is the aggregator at the end of this file. Its
+  # lanes run in parallel, so the wall clock is the slowest lane instead of
+  # the sum: the old single job paid the PostgreSQL service startup (13-19s)
+  # even on web-only changes and ran the server and web suites back to back
+  # (138-156s full stack). No gate or test is removed — each lane runs the
+  # same script it ran before, and each uploads its own failure logs.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.server.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: server
+        name: Check if server tests are needed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          verdict="$(bash ./scripts/github/unit-test-scope.sh server)" || {
+            echo "server-scope gate errored"
+            exit 1
+          }
+          echo "server-scope: $verdict"
+          case "${verdict%%[[:space:]]*}" in
+            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            skip) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unknown server-scope verdict: $verdict"; exit 1 ;;
+          esac
+
+  ci-code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - run: bun install --frozen-lockfile
+
+      # Guards, installs, style, drift checks, script tests, the web unit suite
+      # and audits. The server suite is the ci-server lane below, so this job
+      # needs no PostgreSQL service.
+      - run: bash ./scripts/github/ci.sh code
+        env:
+          # Exact base tree for the scope diffs (changed-paths.sh).
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+      # The test scripts print failures only; the full output is in these logs.
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-code
+          path: test-results/*.log
+          if-no-files-found: ignore
+
+  ci-server:
+    needs: scope
+    if: needs.scope.outputs.server == 'true'
     runs-on: ubuntu-latest
     # The v2 test database for `./scripts/test.sh unit server` (Phase 2, #763):
     # a real PostgreSQL 17 with pgvector 0.8.0 and pg_trgm on the same Debian
     # line as production. `unit server` fails rather than skips without it, so
-    # the service is on the job itself.
+    # the service is on the lane that actually runs it.
     services:
       postgres:
         image: pgvector/pgvector:0.8.0-pg17-trixie
@@ -43,23 +102,55 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: bash ./scripts/github/ci.sh
+      # Builds web for the real-dist server test, then runs the PG-backed
+      # suite. The scope job already answered "is this needed?".
+      - run: bash ./scripts/github/ci.sh server
         env:
-          # Exact base tree for the scope diffs (changed-paths.sh).
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           # The v2 test database published by the `postgres` service above.
           RUMAQ_TEST_PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
 
-      # The test scripts print failures only; the full output is in these logs.
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-logs
+          name: test-logs-server
           path: test-results/*.log
           if-no-files-found: ignore
 
+  ci:
+    # The ruleset requires the status check named `ci`, so the aggregator keeps
+    # that exact name. A skipped lane (docs/web-only change sets skip server)
+    # is fine; a failed or cancelled lane fails this job.
+    needs: [scope, ci-code, ci-server]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required lanes
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          CODE: ${{ needs['ci-code'].result }}
+          SERVER: ${{ needs['ci-server'].result }}
+        run: |
+          echo "scope: $SCOPE"
+          echo "ci-code: $CODE"
+          echo "ci-server: $SERVER"
+          failed=0
+          case "$SCOPE" in success) ;; *) failed=1 ;; esac
+          case "$CODE" in success) ;; *) failed=1 ;; esac
+          case "$SERVER" in success | skipped) ;; *) failed=1 ;; esac
+          [ "$failed" -eq 0 ]
+
   web-qa:
+    # Three shards of the same selected PR-lane test list, running in parallel.
+    # Playwright's --shard partitions that list, so every selected test still
+    # runs exactly once; retries and the spec selection are unchanged. The old
+    # single lane took ~165s for the full PR lane; each shard now carries about
+    # a third of the tests plus the shared setup.
+    name: web-qa (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -152,19 +243,20 @@ jobs:
       # changed paths select (scripts/github/e2e-spec-map.txt via e2e-scope.sh;
       # unknown paths run the full PR lane), id locale; the full matrix (both
       # locales, geometry/a11y) runs in the nightly E2E workflow. The build
-      # step above already produced the fixture bundle (E2E_SKIP_BUILD).
+      # step above already produced the fixture bundle (E2E_SKIP_BUILD). The
+      # shard flag partitions the same selected list across the three jobs.
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         env:
           E2E_SUITE: pr
           E2E_LOCALES: id
           E2E_SKIP_BUILD: "1"
-        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }}
+        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }} --shard=${{ matrix.shard }}/3
 
       - name: Upload C1 screenshots
         if: always() && steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: c1-screenshots
+          name: c1-screenshots-${{ matrix.shard }}
           path: web/test-results/c1-screenshots/
           retention-days: 14
           if-no-files-found: ignore

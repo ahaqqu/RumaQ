@@ -3,6 +3,44 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 
+# The PR gate runs the two heavy lanes in parallel jobs and the fast lanes in
+# one:
+#   code   — static gates, script tests, web unit suite, audits (ci-code job,
+#            no PostgreSQL service).
+#   server — web build for the real-dist test + server unit suite (ci-server
+#            job, gated by the workflow on unit-test-scope server).
+#   all    — every gate in one job, for pushes to main (deploy.yml).
+# The required `ci` check is the aggregator job that needs the lanes, so a
+# skipped lane can never hide a failed one.
+MODE="${1:-all}"
+if [ "$#" -gt 1 ]; then
+  echo "usage: $0 [all|code|server]" >&2
+  exit 2
+fi
+case "$MODE" in
+  all | code | server) ;;
+  *)
+    echo "usage: $0 [all|code|server]" >&2
+    exit 2
+    ;;
+esac
+
+# server — the workflow has already resolved the change set and only starts
+# this job when the suite is needed. It needs the generated web build for the
+# real-dist test, then the PG-backed suite.
+if [ "$MODE" = server ]; then
+  echo "=== CI: install server/ ==="
+  bun install --frozen-lockfile --cwd server
+  echo "=== CI: install web/ ==="
+  bun install --frozen-lockfile --cwd web
+  echo "=== CI: build web for the server real-dist test ==="
+  bun run --cwd web build
+  echo "=== CI: server tests ==="
+  "$ROOT_DIR/scripts/test.sh" unit server
+  echo "=== CI: passed ==="
+  exit 0
+fi
+
 # Resolve the change set once: the gates below read CHANGED_PATHS instead of
 # repeating the fetch, and on a shallow checkout the first resolution is the
 # expensive one (it deepens to reach the merge base).
@@ -58,6 +96,9 @@ echo "=== CI: vps deploy guard (#763: R10) ==="
 echo "=== CI: append-only migrations guard (#763: R4a) ==="
 "$ROOT_DIR/scripts/test.sh" migrations
 
+echo "=== CI: change-set resolver guard ==="
+"$ROOT_DIR/scripts/test.sh" changed-paths
+
 echo "=== CI: unit-test scope guard ==="
 # Offline: pins the rule unit-test-scope.sh applies — skip sets, the
 # server/web cross-workspace edges, and the fail-safe empty set.
@@ -78,6 +119,11 @@ echo "=== CI: docs/non-code scope guard ==="
 # Offline: pins the ci-scope rule this script uses above to skip code gates on
 # docs/non-code change sets.
 "$ROOT_DIR/scripts/test.sh" ci-scope
+
+echo "=== CI: affected test selection guard ==="
+# Offline: pins the local `scripts/test.sh affected` selection (the same
+# ci-scope + unit-test-scope policy, without touching a real suite).
+"$ROOT_DIR/scripts/test.sh" affected-scope
 
 echo "=== CI: install server/ ==="
 # server/ is a standalone package with its own lockfile, not a root
@@ -117,24 +163,26 @@ esac
 echo "=== CI: script tests ==="
 "$ROOT_DIR/scripts/test.sh" unit scripts
 
-echo "=== CI: server tests ==="
-# The v2 suite on a real PostgreSQL 17 + pgvector + pg_trgm (G1): it fails
-# rather than skips without a database (scripts/test/unit.sh, server case).
-server_verdict=$(scope_gate unit-test-scope.sh server) || exit 1
 web_build_done=false
-case $server_verdict in
-  run)
-    # The server suite includes a real-dist web test that reads
-    # web/dist/client/sw.js. Build web first so the generated Workbox precache
-    # manifest is checked against the served routes in CI, not only locally
-    # when a developer already has dist.
-    echo "=== CI: build web for the server real-dist test ==="
-    bun run --cwd web build
-    web_build_done=true
-    "$ROOT_DIR/scripts/test.sh" unit server
-    ;;
-  skip) echo "  skip  server tests for this change set" ;;
-esac
+if [ "$MODE" = all ]; then
+  echo "=== CI: server tests ==="
+  # The v2 suite on a real PostgreSQL 17 + pgvector + pg_trgm (G1): it fails
+  # rather than skips without a database (scripts/test/unit.sh, server case).
+  server_verdict=$(scope_gate unit-test-scope.sh server) || exit 1
+  case $server_verdict in
+    run)
+      # The server suite includes a real-dist web test that reads
+      # web/dist/client/sw.js. Build web first so the generated Workbox precache
+      # manifest is checked against the served routes in CI, not only locally
+      # when a developer already has dist.
+      echo "=== CI: build web for the server real-dist test ==="
+      bun run --cwd web build
+      web_build_done=true
+      "$ROOT_DIR/scripts/test.sh" unit server
+      ;;
+    skip) echo "  skip  server tests for this change set" ;;
+  esac
+fi
 
 echo "=== CI: web tests ==="
 web_verdict=$(scope_gate unit-test-scope.sh web) || exit 1

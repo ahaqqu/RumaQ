@@ -18,6 +18,9 @@ backend/.cloudflare
 .zcode/
 /state/
 
+# Local agent worktrees nested in this checkout (never tracked)
+/RumaQ-wt-*/
+
 # Local Lighthouse CI artifacts
 .lighthouseci/
 
