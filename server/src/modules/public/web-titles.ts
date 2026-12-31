@@ -7,7 +7,7 @@ export type PublicTitleLocale = 'id' | 'en'
  */
 export const PUBLIC_TITLES = {
   home: { id: 'RumaQ — Promo Terverifikasi', en: 'RumaQ — Verified Promos' },
-  campaigns: { id: 'Katalog & Kampanye — RumaQ', en: 'Catalog & Campaigns — RumaQ' },
+  campaigns: { id: 'Katalog & Brosur — RumaQ', en: 'Catalog & Brochures — RumaQ' },
   pasar: { id: 'Harga Pasar Jabodetabek — RumaQ', en: 'Jabodetabek Market Prices — RumaQ' },
   pasarInfo: { id: 'Tentang Data Harga Pasar — RumaQ', en: 'About Market Price Data — RumaQ' },
   promos: { id: 'Cari & Filter Promo — RumaQ', en: 'Search & Filter Promos — RumaQ' },
@@ -21,10 +21,10 @@ export const PUBLIC_TITLES = {
   admin: { id: 'Tinjauan Publikasi Admin — RumaQ', en: 'Admin Publication Review — RumaQ' },
   notFound: { id: 'Halaman Tidak Ditemukan — RumaQ', en: 'Page Not Found — RumaQ' },
   productNotFound: { id: 'Produk Tidak Ditemukan — RumaQ', en: 'Product Not Found — RumaQ' },
-  campaignNotFound: { id: 'Kampanye Tidak Ditemukan — RumaQ', en: 'Campaign Not Found — RumaQ' },
+  campaignNotFound: { id: 'Brosur Tidak Ditemukan — RumaQ', en: 'Brochure Not Found — RumaQ' },
   pasarNotFound: { id: 'Komoditas Tidak Ditemukan — RumaQ', en: 'Commodity Not Found — RumaQ' },
   productFallback: { id: 'Produk — RumaQ', en: 'Product — RumaQ' },
-  campaignFallback: { id: 'Kampanye — RumaQ', en: 'Campaign — RumaQ' },
+  campaignFallback: { id: 'Brosur — RumaQ', en: 'Brochure — RumaQ' },
   pasarFallback: { id: 'Patokan Pasar — RumaQ', en: 'Market Benchmark — RumaQ' },
 } as const satisfies Record<string, Record<PublicTitleLocale, string>>
 

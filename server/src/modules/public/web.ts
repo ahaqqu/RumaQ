@@ -722,11 +722,11 @@ export function webRoutes({
       head: {
         id: {
           title: PUBLIC_TITLES.campaigns.id,
-          description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+          description: 'Daftar brosur supermarket yang sedang berlaku.',
         },
         en: {
           title: PUBLIC_TITLES.campaigns.en,
-          description: 'List of current supermarket campaigns and brochures.',
+          description: 'List of current supermarket brochures.',
         },
       },
       queryKey: (regionId) => [

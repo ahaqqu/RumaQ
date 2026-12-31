@@ -508,7 +508,7 @@ describe('PantryPage (M8.2 Web)', () => {
     failNextCreate = true
     fireEvent.click(within(dialog).getByRole('button', { name: 'Simpan Barang' }))
     await waitFor(() => {
-      expect(within(dialog).getByRole('alert').textContent).toMatch(/Batas maksimum 500 barang/i)
+      expect(within(dialog).getByRole('alert').textContent).toMatch(/Batas maksimal 500 barang/i)
     })
 
     // Retry succeeds

@@ -335,17 +335,21 @@ const SSR_ROUTES = [
     heading: copy('id', 'campaigns.title'),
     minMainTextLength: 200,
   },
+  // minMainTextLength proves the SSR <main> carries real rendered copy (not an
+  // empty shell), so the value tracks the page's actual wording. Recalibrated
+  // for the Brochure-first copy (PR #1332, #1331): measured 323/374 chars at
+  // DCL (348/391 raw HTML); thresholds keep ≥20% headroom below that.
   {
     name: '/campaigns/:id',
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
     heading: /Katalog Mingguan Superindo/,
-    minMainTextLength: 350,
+    minMainTextLength: 250,
   },
   {
     name: '/campaigns/:id?view=brochure&page=2',
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
-    minMainTextLength: 400,
+    minMainTextLength: 290,
     activeTab: copy('id', 'campaigns.tabBrochureNav'),
   },
   {
