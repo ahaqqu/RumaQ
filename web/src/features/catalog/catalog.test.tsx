@@ -519,7 +519,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('hides the Brochures title, subtitle and scope visually on mobile only while keeping one accessible h1 (#1163)', async () => {
     const idRender = await renderCatalogRoute('/campaigns?fixture=partial-total')
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Brosur' })
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     const header = heading.closest('header') as HTMLElement
     // Owner review 2026-12-26: the whole header collapses below sm (same
@@ -551,7 +551,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     const enHeading = await screen.findByRole('heading', {
       level: 1,
-      name: 'Campaigns & Brochures',
+      name: 'Brochures',
     })
     const enHeader = enHeading.closest('header') as HTMLElement
     expect(enHeader).toHaveClass('sr-only', 'sm:not-sr-only')
@@ -660,7 +660,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders /campaigns/:id upcoming/expired/stale/missing-image/withdrawn states and 404 screen', async () => {
     const upcomingRender = await renderCatalogRoute('/campaigns/c-up?fixture=upcoming')
-    expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+    expect(await screen.findByText(/Brosur ini akan berlaku mulai/)).toBeInTheDocument()
     upcomingRender.unmount()
 
     const expiredRender = await renderCatalogRoute('/campaigns/c-exp?fixture=expired')
@@ -703,7 +703,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const notFoundRender = await renderCatalogRoute(
       '/campaigns/01930000-0000-7000-8000-000000009999'
     )
-    expect(await screen.findByText('Kampanye tidak ditemukan')).toBeInTheDocument()
+    expect(await screen.findByText('Brosur tidak ditemukan')).toBeInTheDocument()
     notFoundRender.unmount()
   })
 
@@ -3700,12 +3700,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(
-      await screen.findByText('Belum ada promo aktif yang ditampilkan untuk kampanye ini.')
+      await screen.findByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Produk halaman 1/2 (0)' })).toBeInTheDocument()
     expect(
       screen.queryByText(
-        'Kampanye ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
+        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
       )
     ).not.toBeInTheDocument()
     currentView.unmount()
@@ -3726,11 +3726,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(
       await screen.findByText(
-        'Kampanye ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
+        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
       )
     ).toBeInTheDocument()
     expect(
-      screen.queryByText('Belum ada promo aktif yang ditampilkan untuk kampanye ini.')
+      screen.queryByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).not.toBeInTheDocument()
     archivedView.unmount()
   })
@@ -5002,7 +5002,7 @@ describe('compact Home hero (#996)', () => {
       shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
     })
     await renderCatalogRoute('/?fixture=one&lang=en', { locale: 'en' })
-    expect(await screen.findByRole('link', { name: 'Favorites (1)' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Watchlist (1)' })).toHaveAttribute(
       'href',
       '/watchlist?fixture=one&lang=en'
     )
@@ -5602,7 +5602,7 @@ describe('numeric and non-string search params (#1080)', () => {
   it('drops a numeric bbox on campaign detail instead of crashing', async () => {
     expect(validateCampaignDetailSearch({ bbox: 123 }).bbox).toBeUndefined()
     await renderCatalogRoute('/campaigns/c-up?fixture=upcoming&bbox=123')
-    expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+    expect(await screen.findByText(/Brosur ini akan berlaku mulai/)).toBeInTheDocument()
   })
 
   it('normalizes Home and campaign detail search through TanStack parseSearch to match SSR (#1116)', () => {
@@ -5839,7 +5839,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
       },
     })
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Brosur' })
     const header = heading.closest('header') as HTMLElement
     expect(within(header).getByText('Semua wilayah')).toBeInTheDocument()
     expect(within(header).queryByText(/Superindo/)).not.toBeInTheDocument()

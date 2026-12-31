@@ -597,8 +597,8 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       canonicalPath: '/campaigns',
       locale: 'en' as const,
       head: {
-        title: 'Catalog & Campaigns — RumaQ',
-        description: 'List of current supermarket campaigns and brochures.',
+        title: 'Catalog & Brochures — RumaQ',
+        description: 'List of current supermarket brochures.',
         canonicalPath: '/campaigns',
       },
       renderSearch: '',
@@ -809,8 +809,8 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     // serialized 404 state and a UUID-free not-found title (#1124).
     expect(campaignMissingHtml).toContain(`data-url="/campaigns/${missingCampaignId}"`)
     expect(campaignMissingHtml).toContain('data-status="404"')
-    expect(campaignMissingHtml).toContain('<title>Kampanye Tidak Ditemukan — RumaQ</title>')
-    expect(campaignMissingHtml).not.toContain(`<title>Kampanye ${missingCampaignId}`)
+    expect(campaignMissingHtml).toContain('<title>Brosur Tidak Ditemukan — RumaQ</title>')
+    expect(campaignMissingHtml).not.toContain(`<title>Brosur ${missingCampaignId}`)
     const campaignMissingQueries = readStubSsrState(campaignMissingHtml).queries
     expect(campaignMissingQueries.map((query) => query.queryKey)).toEqual([
       ['public', 'meta', { asOf: null }],
@@ -830,13 +830,13 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     // than the old `/404` root render that caused React #418 (#1124).
     expect(badIdHtml).toContain('data-url="/campaigns/not-a-uuid-probe"')
     expect(badIdHtml).toContain('data-status="404"')
-    expect(badIdHtml).toContain('<title>Kampanye Tidak Ditemukan — RumaQ</title>')
+    expect(badIdHtml).toContain('<title>Brosur Tidak Ditemukan — RumaQ</title>')
     const invalidUuidCampaign = await app.request(
       'http://rumaq.test/campaigns/11111111-1111-1111-1111-111111111111'
     )
     expect(invalidUuidCampaign.status).toBe(404)
     expect(await invalidUuidCampaign.text()).toContain(
-      '<title>Kampanye Tidak Ditemukan — RumaQ</title>'
+      '<title>Brosur Tidak Ditemukan — RumaQ</title>'
     )
 
     const campaignBadIdEn = await app.request(
@@ -1576,16 +1576,16 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         url: '/campaigns',
         locale: 'id',
         status: 200,
-        title: 'Katalog & Kampanye — RumaQ',
-        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        title: 'Katalog & Brosur — RumaQ',
+        description: 'Daftar brosur supermarket yang sedang berlaku.',
         canonicalPath: '/campaigns',
       },
       {
         url: '/campaigns?lang=en',
         locale: 'en',
         status: 200,
-        title: 'Catalog & Campaigns — RumaQ',
-        description: 'List of current supermarket campaigns and brochures.',
+        title: 'Catalog & Brochures — RumaQ',
+        description: 'List of current supermarket brochures.',
         canonicalPath: '/campaigns',
       },
       {
@@ -1593,7 +1593,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         locale: 'id',
         status: 200,
         title: 'Katalog Mingguan — RumaQ',
-        description: 'Detail kampanye promo terverifikasi.',
+        description: 'Detail brosur promo terverifikasi.',
         canonicalPath: `/campaigns/${campaignId}`,
       },
       {
@@ -1601,47 +1601,47 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         locale: 'en',
         status: 200,
         title: 'Katalog Mingguan — RumaQ',
-        description: 'Verified promo campaign details.',
+        description: 'Verified promo brochure details.',
         canonicalPath: `/campaigns/${campaignId}`,
       },
       {
         url: `/campaigns/${missingCampaignId}`,
         locale: 'id',
         status: 404,
-        title: 'Kampanye Tidak Ditemukan — RumaQ',
-        description: 'Kampanye tidak ditemukan.',
+        title: 'Brosur Tidak Ditemukan — RumaQ',
+        description: 'Brosur tidak ditemukan.',
         canonicalPath: `/campaigns/${missingCampaignId}`,
       },
       {
         url: `/campaigns/${missingCampaignId}?lang=en`,
         locale: 'en',
         status: 404,
-        title: 'Campaign Not Found — RumaQ',
-        description: 'Campaign not found.',
+        title: 'Brochure Not Found — RumaQ',
+        description: 'Brochure not found.',
         canonicalPath: `/campaigns/${missingCampaignId}`,
       },
       {
         url: `/campaigns/11111111-1111-1111-1111-111111111111`,
         locale: 'id',
         status: 404,
-        title: 'Kampanye Tidak Ditemukan — RumaQ',
-        description: 'Kampanye tidak ditemukan.',
+        title: 'Brosur Tidak Ditemukan — RumaQ',
+        description: 'Brosur tidak ditemukan.',
         canonicalPath: '/campaigns',
       },
       {
         url: '/campaigns/not-a-uuid-probe',
         locale: 'id',
         status: 404,
-        title: 'Kampanye Tidak Ditemukan — RumaQ',
-        description: 'Kampanye tidak ditemukan.',
+        title: 'Brosur Tidak Ditemukan — RumaQ',
+        description: 'Brosur tidak ditemukan.',
         canonicalPath: '/campaigns',
       },
       {
         url: '/campaigns/not-a-uuid-probe?lang=en',
         locale: 'en',
         status: 404,
-        title: 'Campaign Not Found — RumaQ',
-        description: 'Campaign not found.',
+        title: 'Brochure Not Found — RumaQ',
+        description: 'Brochure not found.',
         canonicalPath: '/campaigns',
       },
       {
@@ -1887,7 +1887,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const uuidCampaignHtml = await (
       await app.request(`http://rumaq.test/campaigns/${uuidTitledCampaignId}`)
     ).text()
-    expect(uuidCampaignHtml).toContain('<title>Kampanye — RumaQ</title>')
+    expect(uuidCampaignHtml).toContain('<title>Brosur — RumaQ</title>')
     expect(uuidCampaignHtml).not.toMatch(/<title>[^<]*[0-9a-f]{8}-/i)
   })
 
@@ -2033,8 +2033,8 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       {
         loader: 'campaigns',
         path: '/campaigns',
-        title: 'Katalog & Kampanye — RumaQ',
-        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        title: 'Katalog & Brosur — RumaQ',
+        description: 'Daftar brosur supermarket yang sedang berlaku.',
         queryKey: (regionId: string | null) => [
           'public',
           'campaigns',
@@ -2045,7 +2045,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         loader: 'campaign',
         path: `/campaigns/${campaignId}`,
         title: 'Katalog Mingguan — RumaQ',
-        description: 'Detail kampanye promo terverifikasi.',
+        description: 'Detail brosur promo terverifikasi.',
         queryKey: (regionId: string | null) => [
           'public',
           'campaign',
@@ -2194,7 +2194,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expectHeadMetadata(badLangHtml, {
       locale: 'id',
       title: 'Katalog Mingguan — RumaQ',
-      description: 'Detail kampanye promo terverifikasi.',
+      description: 'Detail brosur promo terverifikasi.',
       canonicalHref: `/campaigns/${campaignId}`,
       defaultHref: `/campaigns/${campaignId}`,
       englishHref: `/campaigns/${campaignId}?lang=en`,
@@ -2213,7 +2213,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expectHeadMetadata(enHtml, {
       locale: 'en',
       title: 'Katalog Mingguan — RumaQ',
-      description: 'Verified promo campaign details.',
+      description: 'Verified promo brochure details.',
       canonicalHref: `/campaigns/${campaignId}?lang=en`,
       defaultHref: `/campaigns/${campaignId}`,
       englishHref: `/campaigns/${campaignId}?lang=en`,
@@ -2243,13 +2243,13 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       },
       {
         path: '/campaigns',
-        title: 'Katalog & Kampanye — RumaQ',
-        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        title: 'Katalog & Brosur — RumaQ',
+        description: 'Daftar brosur supermarket yang sedang berlaku.',
       },
       {
         path: `/campaigns/${campaignId}`,
         title: 'Katalog Mingguan — RumaQ',
-        description: 'Detail kampanye promo terverifikasi.',
+        description: 'Detail brosur promo terverifikasi.',
       },
       {
         path: `/products/${productId}`,
@@ -2847,17 +2847,17 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const ssrCases = [
       {
         path: '/campaigns',
-        idTitle: 'Katalog & Kampanye — RumaQ',
-        idDescription: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
-        enTitle: 'Catalog & Campaigns — RumaQ',
-        enDescription: 'List of current supermarket campaigns and brochures.',
+        idTitle: 'Katalog & Brosur — RumaQ',
+        idDescription: 'Daftar brosur supermarket yang sedang berlaku.',
+        enTitle: 'Catalog & Brochures — RumaQ',
+        enDescription: 'List of current supermarket brochures.',
       },
       {
         path: `/campaigns/${campaignId}`,
         idTitle: 'Katalog Mingguan — RumaQ',
-        idDescription: 'Detail kampanye promo terverifikasi.',
+        idDescription: 'Detail brosur promo terverifikasi.',
         enTitle: 'Katalog Mingguan — RumaQ',
-        enDescription: 'Verified promo campaign details.',
+        enDescription: 'Verified promo brochure details.',
       },
       {
         path: `/products/${productId}`,
@@ -2900,18 +2900,18 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const notFoundCases = [
       {
         path: '/campaigns/not-a-uuid-probe',
-        idTitle: 'Kampanye Tidak Ditemukan — RumaQ',
-        idDescription: 'Kampanye tidak ditemukan.',
-        enTitle: 'Campaign Not Found — RumaQ',
-        enDescription: 'Campaign not found.',
+        idTitle: 'Brosur Tidak Ditemukan — RumaQ',
+        idDescription: 'Brosur tidak ditemukan.',
+        enTitle: 'Brochure Not Found — RumaQ',
+        enDescription: 'Brochure not found.',
         canonicalPath: '/campaigns',
       },
       {
         path: `/campaigns/${notFoundCampaignId}`,
-        idTitle: 'Kampanye Tidak Ditemukan — RumaQ',
-        idDescription: 'Kampanye tidak ditemukan.',
-        enTitle: 'Campaign Not Found — RumaQ',
-        enDescription: 'Campaign not found.',
+        idTitle: 'Brosur Tidak Ditemukan — RumaQ',
+        idDescription: 'Brosur tidak ditemukan.',
+        enTitle: 'Brochure Not Found — RumaQ',
+        enDescription: 'Brochure not found.',
         canonicalPath: `/campaigns/${notFoundCampaignId}`,
       },
       {
@@ -3161,9 +3161,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     const ssrEnRes = await ssrApp.request('http://rumaq.test/campaigns?lang=en')
     expect(ssrEnRes.status).toBe(200)
     const ssrEnHtml = await ssrEnRes.text()
-    expect(ssrEnHtml).toContain('<title>Catalog &amp; Campaigns — RumaQ</title>')
+    expect(ssrEnHtml).toContain('<title>Catalog &amp; Brochures — RumaQ</title>')
     expect(ssrEnHtml).toContain(
-      '<meta name="description" content="List of current supermarket campaigns and brochures." />'
+      '<meta name="description" content="List of current supermarket brochures." />'
     )
     expect(ssrEnHtml).toContain(
       '<link rel="canonical" href="https://rumaq.example/campaigns?lang=en" />'

@@ -30,7 +30,7 @@
   },
   "guestDevice": {
     "title": "Saved on this device",
-    "body": "Your favorites and shopping list are saved on this device only",
+    "body": "Your watchlist and shopping list are saved on this device only",
     "signIn": "Log in to sync"
   },
   "common": {
@@ -63,7 +63,7 @@
   "pageTitles": {
     "home": "RumaQ — Verified Promos",
     "promos": "Search & Filter Promos — RumaQ",
-    "campaigns": "Catalog & Campaigns — RumaQ",
+    "campaigns": "Catalog & Brochures — RumaQ",
     "pasar": "Jabodetabek Market Prices — RumaQ",
     "pasarInfo": "About Market Price Data — RumaQ",
     "pasarDetail": "Market Benchmark — RumaQ",
@@ -78,9 +78,9 @@
     "admin": "Admin Publication Review — RumaQ",
     "notFound": "Page Not Found — RumaQ",
     "productNotFound": "Product Not Found — RumaQ",
-    "campaignNotFound": "Campaign Not Found — RumaQ",
+    "campaignNotFound": "Brochure Not Found — RumaQ",
     "product": "Product — RumaQ",
-    "campaign": "Campaign — RumaQ",
+    "campaign": "Brochure — RumaQ",
     "withName": "{{name}} — RumaQ"
   },
   "states": {
@@ -122,7 +122,7 @@
     },
     "upcoming": {
       "badge": "Upcoming · starts {{date}}",
-      "banner": "This campaign starts on {{date}} and is not active today."
+      "banner": "This brochure starts on {{date}} and is not active today."
     },
     "stale": {
       "badge": "Needs recheck",
@@ -199,7 +199,7 @@
     "memberTag": "Member",
     "evidenceBadge": "From brochure",
     "lastCheckedShort": "Last checked {{checkedAt}}",
-    "heroWatchlistCta": "Favorites ({{count}})",
+    "heroWatchlistCta": "Watchlist ({{count}})",
     "cardSwipeActionsLabel": "Promo card actions"
   },
   "promos": {
@@ -256,7 +256,7 @@
     "dateNoWindow": "No scheduled promos yet"
   },
   "campaigns": {
-    "title": "Campaigns & Brochures",
+    "title": "Brochures",
     "subtitle": "Explore official brochures with original page evidence and verified product lists.",
     "sectionCurrent": "Active now",
     "sectionUpcoming": "Upcoming",
@@ -291,8 +291,8 @@
     "selectedProductTitle": "Product from brochure tile",
     "selectedProductMultiTitle": "{{count}} products on this brochure tile",
     "viewProductDetail": "View product details",
-    "notFoundTitle": "Campaign not found",
-    "notFoundBody": "This campaign is unavailable or has never been published."
+    "notFoundTitle": "Brochure not found",
+    "notFoundBody": "This brochure is unavailable or has never been published."
   },
   "product": {
     "offersSectionTitle": "Current verified promos",
@@ -335,7 +335,7 @@
   },
   "share": {
     "buttonProduct": "Share product",
-    "buttonCampaign": "Share campaign",
+    "buttonCampaign": "Share brochure",
     "sheetTitle": "Share",
     "sheetDescription": "Send this page link via WhatsApp or copy its link.",
     "whatsapp": "Share to WhatsApp",
@@ -556,7 +556,7 @@
     "bboxZoomTitle": "Evidence bounding box (bbox) crop preview",
     "clearBboxLabel": "Clear / omit evidence bbox if inaccurate",
     "acceptTileHeading": "Accept & correct extracted offer",
-    "shelfPriceLabel": "Shelf price (IDR)",
+    "shelfPriceLabel": "Regular price (IDR)",
     "memberPriceLabel": "Member price (IDR)",
     "originalPriceLabel": "Printed original price (IDR)",
     "validFromLabel": "Valid from (YYYY-MM-DD)",
@@ -834,8 +834,8 @@
         "description": "Unclear whether the price is per unit or bundle total."
       },
       "member_only_no_shelf_price": {
-        "label": "Member-only with no shelf price",
-        "description": "Only a member price is printed with no regular shelf price."
+        "label": "Member-only with no regular price",
+        "description": "Only a member price is printed with no regular price."
       },
       "duplicate_price_basis": {
         "label": "Duplicate price basis",
@@ -905,11 +905,11 @@
     "heldModalCropLabel": "Brochure crop (zoomed)",
     "heldModalCategoryLabel": "Category slug (optional)",
     "heldModalUseImageCandidate": "Use top image candidate ({{source}})",
-    "heldModalShelfPerUnitLabel": "Shelf price unit basis (e.g. /100g, optional)",
+    "heldModalShelfPerUnitLabel": "Regular price unit basis (e.g. /100g, optional)",
     "heldModalMemberPerUnitLabel": "Member price unit basis (optional)",
     "heldModalSubmitPublish": "Publish Now",
     "heldModalSubmitSplit": "Publish {{count}} SKUs",
-    "heldModalValidationNamePrice": "Product name and at least one price (shelf or member) are required.",
+    "heldModalValidationNamePrice": "Product name and at least one price (regular or member) are required.",
     "heldModalValidationDates": "Valid from and valid until dates (YYYY-MM-DD) are required.",
     "heldModalValidationNumber": "Prices, PWP minimum spend, and size must be valid numbers.",
     "heldModalValidationSplitRange": "Split & Publish requires 2 to 20 valid SKU lines.",

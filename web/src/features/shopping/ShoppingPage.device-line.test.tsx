@@ -161,7 +161,7 @@ describe('ShoppingPage guest device line (#997, #1161)', () => {
     expect(screen.getByText('Saved on this device.')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Your favorites and shopping list are saved on this device only. Log in to sync.'
+        'Your watchlist and shopping list are saved on this device only. Log in to sync.'
       )
     ).toBeInTheDocument()
   })

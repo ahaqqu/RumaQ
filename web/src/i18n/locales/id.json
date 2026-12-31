@@ -63,7 +63,7 @@
   "pageTitles": {
     "home": "RumaQ — Promo Terverifikasi",
     "promos": "Cari & Filter Promo — RumaQ",
-    "campaigns": "Katalog & Kampanye — RumaQ",
+    "campaigns": "Katalog & Brosur — RumaQ",
     "pasar": "Harga Pasar Jabodetabek — RumaQ",
     "pasarInfo": "Tentang Data Harga Pasar — RumaQ",
     "pasarDetail": "Patokan Pasar — RumaQ",
@@ -78,9 +78,9 @@
     "admin": "Tinjauan Publikasi Admin — RumaQ",
     "notFound": "Halaman Tidak Ditemukan — RumaQ",
     "productNotFound": "Produk Tidak Ditemukan — RumaQ",
-    "campaignNotFound": "Kampanye Tidak Ditemukan — RumaQ",
+    "campaignNotFound": "Brosur Tidak Ditemukan — RumaQ",
     "product": "Produk — RumaQ",
-    "campaign": "Kampanye — RumaQ",
+    "campaign": "Brosur — RumaQ",
     "withName": "{{name}} — RumaQ"
   },
   "states": {
@@ -122,7 +122,7 @@
     },
     "upcoming": {
       "badge": "Akan datang · mulai {{date}}",
-      "banner": "Kampanye ini akan berlaku mulai {{date}} dan belum aktif hari ini."
+      "banner": "Brosur ini akan berlaku mulai {{date}} dan belum aktif hari ini."
     },
     "stale": {
       "badge": "Perlu dicek ulang",
@@ -254,7 +254,7 @@
     "dateNoWindow": "Belum ada promo terjadwal"
   },
   "campaigns": {
-    "title": "Kampanye & Brosur",
+    "title": "Brosur",
     "subtitle": "Telusuri brosur resmi beserta bukti halaman asli dan daftar produk terverifikasi.",
     "sectionCurrent": "Aktif sekarang",
     "sectionUpcoming": "Akan datang",
@@ -289,8 +289,8 @@
     "selectedProductTitle": "Produk dari ubin brosur",
     "selectedProductMultiTitle": "{{count}} produk pada ubin brosur ini",
     "viewProductDetail": "Lihat detail produk",
-    "notFoundTitle": "Kampanye tidak ditemukan",
-    "notFoundBody": "Kampanye ini tidak tersedia atau belum pernah dipublikasikan."
+    "notFoundTitle": "Brosur tidak ditemukan",
+    "notFoundBody": "Brosur ini tidak tersedia atau belum pernah dipublikasikan."
   },
   "product": {
     "offersSectionTitle": "Promo Terverifikasi Saat Ini",
@@ -322,7 +322,7 @@
       "other": "Lainnya"
     },
     "notesLabel": "Catatan tambahan (opsional)",
-    "notesPlaceholder": "Tuliskan detail singkat yang perlu dicek, maks. 500 karakter…",
+    "notesPlaceholder": "Tuliskan detail singkat yang perlu dicek, maks 500 karakter…",
     "charCount": "{{count}}/500 karakter",
     "submitButton": "Kirim laporan",
     "submitting": "Mengirim…",
@@ -333,7 +333,7 @@
   },
   "share": {
     "buttonProduct": "Bagikan produk",
-    "buttonCampaign": "Bagikan kampanye",
+    "buttonCampaign": "Bagikan brosur",
     "sheetTitle": "Bagikan",
     "sheetDescription": "Kirim tautan halaman ini lewat WhatsApp atau salin tautannya.",
     "whatsapp": "Bagikan ke WhatsApp",
@@ -581,7 +581,7 @@
     "chooseImageCandidate": "Pilih Foto Ini",
     "selectedImageCandidate": "Foto dipilih",
     "leaveWithoutPhoto": "Biarkan tanpa foto",
-    "manualUploadHeading": "Unggah foto produk manual (maks. 5 MiB JPEG/PNG/WebP)",
+    "manualUploadHeading": "Unggah foto produk manual (maks 5 MiB JPEG/PNG/WebP)",
     "manualUploadButton": "Unggah foto produk",
     "manualUploadTypeError": "Format berkas harus JPEG, PNG, atau WebP.",
     "manualUploadSizeError": "Ukuran berkas melebihi batas 5 MiB.",
@@ -1216,7 +1216,7 @@
       "deleteFailed": "Gagal menghapus barang. Coba lagi.",
       "updateFailed": "Gagal memperbarui stok. Coba lagi.",
       "conflict": "Barang ini diubah dari sesi lain (409). Daftar stok terbaru dimuat ulang.",
-      "limitExceeded": "Batas maksimum 500 barang di Stok Dapur telah tercapai. Hapus barang lama terlebih dahulu.",
+      "limitExceeded": "Batas maksimal 500 barang di Stok Dapur telah tercapai. Hapus barang lama terlebih dahulu.",
       "shoppingListMissing": "Daftar belanja belum tersedia. Buka halaman Belanja terlebih dahulu lalu coba lagi.",
       "shoppingAddFailed": "Gagal menambahkan ke Daftar Belanja. Coba lagi."
     }
