@@ -29,6 +29,6 @@
 - When asked to update this file, use format: "When <condition>, <action>", keep it concise and clear.
 - Follow `docs/FRONTEND_CONVENTIONS.md` for frontend coding conventions.
 - Follow `docs/BACKEND_CONVENTIONS.md` for backend coding conventions.
-- When changing user-facing copy, follow docs/GLOSSARY.md (one term per concept, enforced by web/src/i18n/glossary.test.ts) - add both id/en to web/src/i18n/locales/, never hardcode strings in components.
+- When changing user-facing copy, follow `docs/GLOSSARY.md` (one term per concept, enforced by `web/src/i18n/glossary.test.ts`) — add both id/en to `web/src/i18n/locales/`, never hardcode strings in components.
 - When running a live QA pass, follow `docs/QA.md` — one tracking ticket per run, QA posts results there, findings are triaged by the manager; and when the QA run's workflow-docs PR (`docs/QA.md` or AGENTS.md process lines) is ready, report it to the owner — workflow PRs are always merged by the owner, never by agents.
 - When work requires an owner manual action (env edit, secret, manual command, decision), record it in `docs/MANUAL_ACTIONS.md` with a numbered ID (A, B, … with A1/A2 steps, location-labeled LAPTOP/VPS) and link the ID in the relevant ticket; update the file as the owner reports progress — done items are removed.
