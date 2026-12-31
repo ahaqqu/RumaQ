@@ -359,7 +359,7 @@
     "removedToast": "Pantauan dihapus",
     "limitReached": "Batas maksimal 200 pantauan sudah tercapai.",
     "limitReachedDevice": "Batas maksimal 200 pantauan di perangkat ini sudah tercapai.",
-    "duplicateWatch": "\"{{keyword}}\" sudah ada di daftar pantauanmu.",
+    "duplicateWatch": "“{{keyword}}” sudah ada di daftar pantauanmu.",
     "saveError": "Belum dapat menyimpan pantauan saat ini. Coba lagi.",
     "storageError": "Penyimpanan lokal browser penuh atau tidak tersedia.",
     "removeError": "Gagal menghapus pantauan. Coba lagi.",
@@ -773,7 +773,7 @@
         "description": "Tidak ditemukan periode promo pada ubin, header halaman, maupun sampul."
       },
       "harga_mulai_unresolved_variant": {
-        "label": "Harga \"Mulai dari\" belum lengkap",
+        "label": "Harga “Mulai dari” belum lengkap",
         "description": "Hanya harga minimal yang tercetak; harga tiap varian tidak diketahui."
       },
       "member_basis_unverified": {
