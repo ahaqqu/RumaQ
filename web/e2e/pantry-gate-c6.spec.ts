@@ -566,7 +566,10 @@ test.describe('Gate C6 — Pantry MVP Web (M8.2)', () => {
 
     // Sign out from /profile and verify SW Cache Storage AFTER sign-out
     await gotoWithLocale(page, '/profile', 'id')
-    await page.getByRole('button', { name: copy('id', 'profile.signOut') }).click()
+    // exact: true — defensive precision, not a current collision: no sibling
+    // button shares this label today, but exact matching guards against future
+    // label overlap (2026-12-30 copy audit).
+    await page.getByRole('button', { name: copy('id', 'profile.signOut'), exact: true }).click()
     // Guest card after sign-out (owner refinement 2026-12-30): the former
     // "Mode Tamu (Lokal)" summary section was removed; the compact sign-in
     // card now leads with its h2 heading.

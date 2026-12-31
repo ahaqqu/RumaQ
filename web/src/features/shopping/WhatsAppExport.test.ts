@@ -137,7 +137,7 @@ describe('formatShoppingListForWhatsApp (#1126)', () => {
     expect(id).toContain('+ 1 barang tanpa harga terverifikasi (belum termasuk)')
     expect(id).not.toContain('melebihi batas promo')
     expect(id).not.toContain('di luar paket Beli 5')
-    expect(id).not.toContain('Anda beli 5')
+    expect(id).not.toContain('Kamu beli 5')
     expect(id).not.toMatch(/Rp\s*0\b/)
 
     const en = formatItems([unreachable], 'en')

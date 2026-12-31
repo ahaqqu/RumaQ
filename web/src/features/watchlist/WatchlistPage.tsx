@@ -178,7 +178,7 @@ export function WatchlistPage() {
             message:
               locale === 'en'
                 ? 'Watchlist limit (200 items) reached.'
-                : 'Batas maksimal 200 item pantauan sudah tercapai.',
+                : 'Batas maksimal 200 pantauan sudah tercapai.',
           })
         } else {
           setAddFeedback({
@@ -214,7 +214,7 @@ export function WatchlistPage() {
         message:
           locale === 'en'
             ? 'Watchlist limit (200 items) reached on this device.'
-            : 'Batas maksimal 200 item pantauan di perangkat ini sudah tercapai.',
+            : 'Batas maksimal 200 pantauan di perangkat ini sudah tercapai.',
       })
       return false
     }
@@ -259,7 +259,7 @@ export function WatchlistPage() {
       setActionError(
         locale === 'en'
           ? 'Failed to remove watch item. Try again.'
-          : 'Gagal menghapus item pantauan. Coba lagi.'
+          : 'Gagal menghapus pantauan. Coba lagi.'
       )
     }
   }

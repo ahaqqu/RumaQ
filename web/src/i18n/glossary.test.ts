@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { CATALOG_COPY } from '../features/catalog/catalog-copy'
 import { formatShoppingListForWhatsApp } from '../features/shopping/WhatsAppExport'
 import { computeShoppingSummary, type ShoppingSummaryInput } from '../lib/shopping-summary'
@@ -50,6 +53,53 @@ const catalogCopy = {
   en: flattenCatalogCopy(CATALOG_COPY.en),
 }
 
+/**
+ * Components that carry user-facing copy as inline `locale === 'en' ? … : …`
+ * ternaries instead of locale JSON. The flattened-JSON scans never see these,
+ * so the inline-branch scan below reads them from source.
+ *
+ * Convention and limits: the scan assumes en-first ternaries
+ * (`locale === 'en' ? "en…" : "id…"`). A file written id-first (e.g.
+ * `lib/truth-formatters.ts` `formatPriceClaim`) would get its branches
+ * inverted here, so it stays out of this list and is covered by its own unit
+ * tests (`lib/truth-formatters.test.ts`). The branch regexes also capture
+ * non-copy ternaries (classNames, status codes) — acceptable today, but check
+ * a new file before adding it.
+ */
+const INLINE_COPY_FILES = [
+  'features/profile/ProfilePage.tsx',
+  'features/share/share-payload.ts',
+  'features/shopping/ShoppingModals.tsx',
+  'features/shopping/ShoppingPage.tsx',
+  'features/shopping/WhatsAppExport.ts',
+  'features/shopping/shopping-view.ts',
+  'features/watchlist/WatchlistPage.tsx',
+] as const
+
+const QUOTED = '([\'"`])((?:\\\\.|(?!\\1)[\\s\\S])*?)\\1'
+/** English branch of a multi-line locale ternary: a line starting with `? "…"`. */
+const EN_BRANCH = new RegExp(String.raw`^[ \t]*\?[ \t]*` + QUOTED, 'gm')
+/** Indonesian branch of a multi-line locale ternary: a line starting with `: "…"`. */
+const ID_BRANCH = new RegExp(String.raw`^[ \t]*:[ \t]*` + QUOTED, 'gm')
+/** Both branches of a single-line ternary: `? "…" : "…"`. */
+const SINGLE_LINE_TERNARY = new RegExp(
+  String.raw`\?[ \t]*` + QUOTED + String.raw`[ \t]*:[ \t]*` + QUOTED,
+  'g'
+)
+
+const ID_INLINE_FORBIDDEN: ReadonlyArray<{ label: string; regex: RegExp }> = [
+  { label: 'item', regex: /\bitem\b/i },
+  { label: 'Masuk', regex: /\bmasuk\b/i },
+  { label: 'keluar', regex: /\bkeluar\b/i },
+  { label: 'penawaran', regex: /penawaran/i },
+  { label: 'offer', regex: /\boffers?\b/i },
+]
+
+const EN_INLINE_FORBIDDEN: ReadonlyArray<{ label: string; regex: RegExp }> = [
+  { label: 'barang', regex: /\bbarang\b/i },
+  { label: 'penawaran', regex: /penawaran/i },
+]
+
 describe('glossary guard', () => {
   it('uses Login instead of Masuk for authentication copy', () => {
     expect(idStrings.filter(([, text]) => /\bMasuk\b/.test(text))).toEqual([])
@@ -57,6 +107,12 @@ describe('glossary guard', () => {
     expect(id.profile.signOut).toBe('Logout')
     expect(en.auth.signInCta).toBe('Log in')
     expect(en.profile.signOut).toBe('Log out')
+    // One verb per sign-out family (2026-12-30 copy audit): en "Log out",
+    // id "Logout" — never "Sign out"/"Keluar". The destructive clear-data CTA
+    // is a separate action ("Hapus data perangkat ini") under the Privacy
+    // section; sign-out keeps device data so it can be imported later.
+    expect(idStrings.filter(([, text]) => /\bkeluar\b/i.test(text))).toEqual([])
+    expect(enStrings.filter(([, text]) => /sign out/i.test(text))).toEqual([])
   })
 
   it('never shows the technical sign-in provider name to users', () => {
@@ -107,6 +163,50 @@ describe('glossary guard', () => {
     expect(catalogCopy.id.filter(([, text]) => /penawaran/i.test(text))).toEqual([])
     expect(catalogCopy.id.filter(([, text]) => /\bitem\b/i.test(text))).toEqual([])
     expect(catalogCopy.en.filter(([, text]) => /\boffers?\b/i.test(text))).toEqual([])
+  })
+
+  it('keeps hard-coded inline locale-ternary copy on the glossary too', () => {
+    // Inline `locale === 'en' ? … : …` copy bypasses the locale JSON, so the
+    // flattened-JSON scans never see it (2026-12-30 copy audit: the Indonesian
+    // watchlist branch once said "200 item pantauan" and the profile toasts
+    // said "keluar"). This scan mirrors the JSON guards onto the en (`? "…"`)
+    // and id (`: "…"`) branches of every known inline-copy file.
+    const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+    for (const file of INLINE_COPY_FILES) {
+      const source = readFileSync(join(srcRoot, file), 'utf8')
+      const enBranches = new Set<string>()
+      const idBranches = new Set<string>()
+      for (const match of source.matchAll(EN_BRANCH)) {
+        enBranches.add(match[2] ?? '')
+      }
+      for (const match of source.matchAll(ID_BRANCH)) {
+        idBranches.add(match[2] ?? '')
+      }
+      for (const match of source.matchAll(SINGLE_LINE_TERNARY)) {
+        enBranches.add(match[2] ?? '')
+        idBranches.add(match[4] ?? '')
+      }
+      expect(enBranches.size + idBranches.size, `${file} has inline locale copy`).toBeGreaterThan(0)
+      // `${…}` interpolation sources are code, not copy — the "item" in
+      // `${item.quantity}` is a variable name, never rendered text.
+      const stripInterpolation = (text: string) => text.replace(/\$\{[^}]*\}/g, ' ')
+      for (const text of idBranches) {
+        for (const rule of ID_INLINE_FORBIDDEN) {
+          expect(
+            rule.regex.test(stripInterpolation(text)),
+            `${file}: Indonesian inline copy "${text}" uses forbidden term "${rule.label}"`
+          ).toBe(false)
+        }
+      }
+      for (const text of enBranches) {
+        for (const rule of EN_INLINE_FORBIDDEN) {
+          expect(
+            rule.regex.test(stripInterpolation(text)),
+            `${file}: English inline copy "${text}" uses forbidden term "${rule.label}"`
+          ).toBe(false)
+        }
+      }
+    }
   })
 
   it('keeps hard-coded WhatsApp export copy on the Indonesian glossary', () => {

@@ -206,7 +206,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('button', {
-        name: 'Anda beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       }).length
     ).toBeGreaterThanOrEqual(1)
     unmount()

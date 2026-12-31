@@ -37,10 +37,19 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
    (kartu promo, pencarian, jumlah produk pada brosur, daftar produk, pantauan produk).
 2. **Daftar Belanja = barang.** "Item" hanya boleh muncul di copy Inggris untuk
    Daftar Belanja; versi Indonesia memakai "barang", termasuk string ekspor
-   WhatsApp yang ditulis langsung (hard-coded) dan tidak melewati i18n.
+   WhatsApp yang ditulis langsung (hard-coded) dan tidak melewati i18n. Label
+   satuan tampilan memakai `formatUnitLabel()`/`formatUnitLabelOrFallback()`
+   (web/src/lib/truth-formatters.ts): UI Indonesia membaca `pcs` generik sebagai
+   "barang", UI Inggris menyimpan labelnya, dan fallback tanpa satuan adalah
+   "items"/"barang" — tidak ada kata Indonesia di copy Inggris atau sebaliknya.
 3. **Auth = Login / Logout.** Jangan memakai "Masuk" atau "Keluar" sebagai CTA
    autentikasi. "Masuk" hanya boleh bermakna fisik (mis. "masuk ke akun" → ganti
-   dengan "login ke akun").
+   dengan "login ke akun"). Satu keluarga kata per tindakan (2026-12-30 copy
+   audit): en memakai "Log out", id memakai "Logout" pada tombol dan toast;
+   "Sign out"/"Keluar" tidak dipakai lagi. Hapus data perangkat adalah CTA
+   terpisah di bagian bawah Privasi ("Hapus data perangkat ini") — logout
+   selalu menyimpan data perangkat agar bisa diimpor ke akun saat login
+   berikutnya.
 4. **Pencarian** memakai "produk": "Cari merek atau nama produk…" (bukan "barang",
    bukan "merk").
 5. **Hitungan** mengikuti konteks: `N produk` untuk katalog, `N barang` untuk
@@ -58,6 +67,11 @@ new synonym; the `web/src/i18n/glossary.test.ts` guard enforces the rules below.
    `web/src/features/catalog/catalog-copy.ts` ikut dijaga oleh `glossary.test.ts`.
 10. **Ekspor WhatsApp** (string hard-coded) mengikuti aturan glosarium yang sama;
     `web/src/i18n/glossary.test.ts` dan `WhatsAppExport.test.ts` menjaga hasilnya.
+11. **Copy inline `locale === 'en' ? … : …`** di komponen (ProfilePage,
+    SharePayload, ShoppingPage, ShoppingModals, ShoppingView, WatchlistPage,
+    WhatsAppExport) tidak melewati JSON locale; `glossary.test.ts` memindai
+    cabang id/en berkas-berkas tersebut dengan aturan glosarium yang sama
+    (2026-12-30 copy audit).
 
 ## What "Produk dipantau" means
 

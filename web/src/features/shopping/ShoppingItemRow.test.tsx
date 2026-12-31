@@ -365,7 +365,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.',
+        name: 'Kamu beli 1 barang untuk promo beli 2 barang. Perkiraan total tidak memasukkan harga 1 barang ini karena harga di luar paket atau total paket belum diketahui.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -379,7 +379,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -399,7 +399,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 3 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 3 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
@@ -418,13 +418,13 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 3 barang yang memenuhi aturan promo. Harga 1 barang yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 5 barang yang melebihi promo maksimal 4 barang. Perkiraan total hanya memasukkan harga 3 barang yang memenuhi aturan promo. Harga 1 barang yang melebihi batas tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.getByText('Jumlah tidak sesuai beli 3')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Anda beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText('Maks 4 barang')).not.toBeInTheDocument()
