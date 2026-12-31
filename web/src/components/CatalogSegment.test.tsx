@@ -35,16 +35,16 @@ describe('CatalogSegment (#1276)', () => {
     window.localStorage.clear()
   })
 
-  it('marks Brosur active on /campaigns and renders a 2-column 44px rail', async () => {
+  it('marks Supermarket active on /campaigns and renders a 2-column 44px rail', async () => {
     await renderSegmentAt('/campaigns?fixture=one', 'id')
     const group = await screen.findByRole('group', { name: 'Bagian Katalog' })
     expect(group).toHaveClass('grid', 'grid-cols-2')
 
-    const brosur = within(group).getByRole('link', { name: 'Brosur' })
+    const supermarket = within(group).getByRole('link', { name: 'Supermarket' })
     const pasar = within(group).getByRole('link', { name: 'Pasar' })
 
-    expect(brosur).toHaveAttribute('aria-current', 'page')
-    expect(brosur).toHaveClass('a1-berry-cta', 'min-h-[44px]')
+    expect(supermarket).toHaveAttribute('aria-current', 'page')
+    expect(supermarket).toHaveClass('a1-berry-cta', 'min-h-[44px]')
     expect(pasar).not.toHaveAttribute('aria-current', 'page')
     expect(pasar).toHaveClass('min-h-[44px]')
   })
@@ -56,7 +56,7 @@ describe('CatalogSegment (#1276)', () => {
       'aria-current',
       'page'
     )
-    expect(within(group).getByRole('link', { name: 'Brochures' })).not.toHaveAttribute(
+    expect(within(group).getByRole('link', { name: 'Supermarket' })).not.toHaveAttribute(
       'aria-current',
       'page'
     )

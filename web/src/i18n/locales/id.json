@@ -1245,7 +1245,7 @@
   },
   "catalog": {
     "segmentGroupLabel": "Bagian Katalog",
-    "segmentBrochures": "Brosur",
+    "segmentSupermarket": "Supermarket",
     "segmentPasar": "Pasar"
   },
   "pasar": {

@@ -1262,7 +1262,7 @@
   },
   "catalog": {
     "segmentGroupLabel": "Catalog sections",
-    "segmentBrochures": "Brochures",
+    "segmentSupermarket": "Supermarket",
     "segmentPasar": "Market"
   },
   "pasar": {

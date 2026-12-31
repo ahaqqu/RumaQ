@@ -18,7 +18,7 @@ export function resolvePersonalTabRoute(pathname: string): PersonalTabRoute | nu
   return null
 }
 
-/** Maps a catalog-tab pathname to its catalog segment (`Brosur` | `Pasar`), or null outside it. */
+/** Maps a catalog-tab pathname to its catalog segment (`Supermarket` | `Pasar`), or null outside it. */
 export function resolveCatalogTabRoute(pathname: string): CatalogTabRoute | null {
   if (pathname === '/campaigns' || pathname.startsWith('/campaigns/')) {
     return '/campaigns'
@@ -43,7 +43,7 @@ export interface NavTab {
 
 /**
  * The five labelled destinations (#997, updated #1276), in bar order.
- * Favorit/Stok live inside Belanja; Brosur/Pasar live inside Katalog — the
+ * Favorit/Stok live inside Belanja; Supermarket/Pasar live inside Katalog — the
  * bottom tab is the Katalog umbrella (owner direction 2026-12-31, #1340):
  * Brochure-first wording applies to brochure-object copy, not the tab.
  */

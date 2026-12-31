@@ -21,7 +21,7 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
 
     const segment = page.getByRole('group', { name: copy('id', 'catalog.segmentGroupLabel') })
     await expect(
-      segment.getByRole('link', { name: copy('id', 'catalog.segmentBrochures') })
+      segment.getByRole('link', { name: copy('id', 'catalog.segmentSupermarket') })
     ).toHaveAttribute('aria-current', 'page')
 
     // Switch to Pasar segment
