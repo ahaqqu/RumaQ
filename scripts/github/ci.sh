@@ -3,24 +3,25 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 
-# The PR gate runs the two heavy lanes in parallel jobs and the fast lanes in
-# one:
-#   code   — static gates, script tests, web unit suite, audits (ci-code job,
-#            no PostgreSQL service).
+# The PR gate runs three lanes in parallel jobs and the fast lanes in one:
+#   code   — static gates, script tests, audits (ci-code job, no PostgreSQL
+#            service and no browser).
 #   server — web build for the real-dist test + server unit suite (ci-server
 #            job, gated by the workflow on unit-test-scope server).
+#   web    — web unit suite + web build (ci-web job, gated by the workflow on
+#            unit-test-scope web).
 #   all    — every gate in one job, for pushes to main (deploy.yml).
 # The required `ci` check is the aggregator job that needs the lanes, so a
 # skipped lane can never hide a failed one.
 MODE="${1:-all}"
 if [ "$#" -gt 1 ]; then
-  echo "usage: $0 [all|code|server]" >&2
+  echo "usage: $0 [all|code|server|web]" >&2
   exit 2
 fi
 case "$MODE" in
-  all | code | server) ;;
+  all | code | server | web) ;;
   *)
-    echo "usage: $0 [all|code|server]" >&2
+    echo "usage: $0 [all|code|server|web]" >&2
     exit 2
     ;;
 esac
@@ -37,6 +38,20 @@ if [ "$MODE" = server ]; then
   bun run --cwd web build
   echo "=== CI: server tests ==="
   "$ROOT_DIR/scripts/test.sh" unit server
+  echo "=== CI: passed ==="
+  exit 0
+fi
+
+# web — the workflow has already resolved the change set and only starts this
+# job when the suite is needed. Unit tests and the production build run here;
+# the static gates and dependency audits stay in ci-code.
+if [ "$MODE" = web ]; then
+  echo "=== CI: install web/ ==="
+  bun install --frozen-lockfile --cwd web
+  echo "=== CI: web tests ==="
+  "$ROOT_DIR/scripts/test.sh" unit web
+  echo "=== CI: web build ==="
+  bun run --cwd web build
   echo "=== CI: passed ==="
   exit 0
 fi
@@ -184,17 +199,22 @@ if [ "$MODE" = all ]; then
   esac
 fi
 
-echo "=== CI: web tests ==="
-web_verdict=$(scope_gate unit-test-scope.sh web) || exit 1
-case $web_verdict in
-  run)
-    "$ROOT_DIR/scripts/test.sh" unit web
-    if [ "$web_build_done" != true ]; then
-      bun run --cwd web build
-    fi
-    ;;
-  skip) echo "  skip  web tests for this change set" ;;
-esac
+# The PR gate runs the web tests/build in its own ci-web job (MODE=web), so
+# this single-job mode only reaches them for main pushes (MODE=all).
+if [ "$MODE" = all ]; then
+  echo "=== CI: web tests ==="
+  web_verdict=$(scope_gate unit-test-scope.sh web) || exit 1
+  case $web_verdict in
+    run)
+      "$ROOT_DIR/scripts/test.sh" unit web
+      if [ "$web_build_done" != true ]; then
+        echo "=== CI: build web ==="
+        bun run --cwd web build
+      fi
+      ;;
+    skip) echo "  skip  web tests for this change set" ;;
+  esac
+fi
 
 echo "=== CI: audit ==="
 # Only a manifest or lockfile change can alter the installed tree.

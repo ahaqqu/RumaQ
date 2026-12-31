@@ -133,12 +133,21 @@ ci_run_mode() {
 }
 
 out="$(ci_run_mode 'web/src/App.tsx' code)" && code=0 || code=$?
-if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'suite: unit web' &&
+if [ "$code" -eq 0 ] && ! printf '%s' "$out" | grep -q 'suite: unit web' &&
   ! printf '%s' "$out" | grep -q 'suite: unit server' &&
   printf '%s' "$out" | grep -q 'suite: unit scripts'; then
-  pass 'ci.sh code runs the web lane without the server suite'
+  pass 'ci.sh code runs static gates without the web or server suite'
 else
-  fail "ci.sh code runs the web lane without the server suite (exit $code, stdout: ${out:-<empty>})"
+  fail "ci.sh code runs static gates without the web or server suite (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(ci_run_mode 'web/src/App.tsx' web)" && code=0 || code=$?
+if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'suite: unit web' &&
+  ! printf '%s' "$out" | grep -q 'suite: unit server' &&
+  ! printf '%s' "$out" | grep -q 'suite: unit scripts'; then
+  pass 'ci.sh web runs only the web lane'
+else
+  fail "ci.sh web runs only the web lane (exit $code, stdout: ${out:-<empty>})"
 fi
 
 out="$(ci_run_mode 'web/src/App.tsx' server)" && code=0 || code=$?
