@@ -12,6 +12,7 @@ description: |
    - Read the plan file specified by the user (e.g., `docs/plan/*.md`).
    - Read `docs/ARCHITECTURE.md` as the architecture guideline.
    - Read `docs/TEST_STRATEGY.md` as the test strategy.
+   - Read `docs/GLOSSARY.md` as the copy terminology guideline when the plan touches user-facing strings.
 
 2. **Analyze the plan.**
    - Treat the plan and architecture as intents and directions, not strict instructions.
