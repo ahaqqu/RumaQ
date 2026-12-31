@@ -54,9 +54,12 @@ const catalogCopy = {
 }
 
 /**
- * Components that carry user-facing copy as inline `locale === 'en' ? … : …`
- * ternaries instead of locale JSON. The flattened-JSON scans never see these,
- * so the inline-branch scan below reads them from source.
+ * Modules that still carry sanctioned user-facing copy as inline
+ * `locale === 'en' ? … : …` ternaries instead of locale JSON (the 2026-12-30
+ * copy audit P3-1 moved the page/modal components to `t()`; these
+ * formatter-style modules keep hard-coded strings, see docs/GLOSSARY.md).
+ * The flattened-JSON scans never see them, so the inline-branch scan below
+ * reads them from source.
  *
  * Convention and limits: the scan assumes en-first ternaries
  * (`locale === 'en' ? "en…" : "id…"`). A file written id-first (e.g.
@@ -67,13 +70,9 @@ const catalogCopy = {
  * a new file before adding it.
  */
 const INLINE_COPY_FILES = [
-  'features/profile/ProfilePage.tsx',
   'features/share/share-payload.ts',
-  'features/shopping/ShoppingModals.tsx',
-  'features/shopping/ShoppingPage.tsx',
   'features/shopping/WhatsAppExport.ts',
   'features/shopping/shopping-view.ts',
-  'features/watchlist/WatchlistPage.tsx',
 ] as const
 
 const QUOTED = '([\'"`])((?:\\\\.|(?!\\1)[\\s\\S])*?)\\1'

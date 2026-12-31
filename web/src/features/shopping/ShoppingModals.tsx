@@ -161,12 +161,12 @@ export function ShoppingModals({
         tone="a1"
         open={editingItem !== null}
         onClose={onCloseEditingItem}
-        title={locale === 'en' ? 'Edit custom item' : 'Ubah barang sendiri'}
+        title={t('shopping.editCustom.title')}
       >
         <form onSubmit={handleEditSubmit} className="space-y-4">
           <div className="space-y-1">
             <label htmlFor="edit-custom-label" className="block text-xs font-bold text-ink-2">
-              {locale === 'en' ? 'Item name' : 'Nama barang'}
+              {t('shopping.editCustom.itemName')}
             </label>
             <input
               id="edit-custom-label"
@@ -195,7 +195,7 @@ export function ShoppingModals({
             </div>
             <div className="space-y-1">
               <label htmlFor="edit-custom-unit" className="block text-xs font-bold text-ink-2">
-                {locale === 'en' ? 'Unit (optional)' : 'Satuan (opsional)'}
+                {t('shopping.editCustom.unitLabel')}
               </label>
               <input
                 id="edit-custom-unit"
@@ -211,7 +211,7 @@ export function ShoppingModals({
 
           <div className="space-y-1">
             <label htmlFor="edit-custom-note" className="block text-xs font-bold text-ink-2">
-              {locale === 'en' ? 'Note (optional)' : 'Catatan (opsional)'}
+              {t('shopping.editCustom.noteLabel')}
             </label>
             <input
               id="edit-custom-note"
@@ -254,7 +254,7 @@ export function ShoppingModals({
               maxLength={SHOPPING_LIST_NAME_MAX_LENGTH}
               value={createListName}
               onChange={(e) => setCreateListName(e.target.value)}
-              placeholder={locale === 'en' ? 'List name…' : 'Nama daftar…'}
+              placeholder={t('shopping.listNamePlaceholder')}
               aria-label={t('shopping.createList')}
               aria-describedby="create-list-name-hint"
               className="min-h-[44px] w-full rounded-xl border border-line-control bg-surface px-3 text-base font-medium text-ink"

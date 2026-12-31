@@ -362,18 +362,10 @@ export function ShoppingPage() {
   const handleMutationError = async (error: unknown) => {
     if (error instanceof ApiError && error.status === 409) {
       await queryClient.invalidateQueries({ queryKey: ['account', 'lists'] })
-      setActionError(
-        locale === 'en'
-          ? 'This list was updated elsewhere. Reloaded latest items.'
-          : 'Daftar ini diperbarui di tempat lain. Data terbaru telah dimuat ulang.'
-      )
+      setActionError(t('shopping.reloadNotice'))
       return
     }
-    setActionError(
-      locale === 'en'
-        ? 'Could not save changes. Please try again.'
-        : 'Belum dapat menyimpan perubahan. Coba lagi.'
-    )
+    setActionError(t('shopping.saveError'))
   }
 
   const updateFixtureItems = (updater: (prev: ShoppingItemView[]) => ShoppingItemView[]) => {
@@ -438,11 +430,7 @@ export function ShoppingPage() {
       return true
     }
     if (res.status === 'limit') {
-      setActionError(
-        locale === 'en'
-          ? 'Shopping list limit (200 items) reached.'
-          : 'Batas maksimal 200 barang belanja sudah tercapai.'
-      )
+      setActionError(t('shopping.limitReached'))
     }
     return false
   }
@@ -492,18 +480,10 @@ export function ShoppingPage() {
       return true
     }
     if (res.status === 'limit') {
-      setActionError(
-        locale === 'en'
-          ? 'Shopping list limit (200 items) reached.'
-          : 'Batas maksimal 200 barang belanja sudah tercapai.'
-      )
+      setActionError(t('shopping.limitReached'))
       return false
     }
-    setActionError(
-      locale === 'en'
-        ? 'Could not save changes. Please try again.'
-        : 'Belum dapat menyimpan perubahan. Coba lagi.'
-    )
+    setActionError(t('shopping.saveError'))
     return false
   }
 
@@ -753,9 +733,7 @@ export function ShoppingPage() {
           role="status"
           className="a1-focus-light rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
         >
-          {locale === 'en'
-            ? 'Device storage is full or restricted. Some changes could not be saved locally.'
-            : 'Penyimpanan perangkat penuh atau dibatasi. Sebagian perubahan tidak dapat disimpan secara lokal.'}
+          {t('shopping.storageRestricted')}
         </div>
       ) : null}
 
