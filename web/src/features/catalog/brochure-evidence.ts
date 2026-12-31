@@ -10,6 +10,27 @@ export function normalizeEvidencePageNo(pageNo: unknown): number | null {
 }
 
 /**
+ * True when an offer is printed on the given brochure page. The server sets
+ * `pageNo` only on the evidence row whose page matches the offer's source tile
+ * page, so that metadata is authoritative even when the same offer version also
+ * carries public evidence rows for other pages (those have no bbox/pageNo). The
+ * sha lookup is kept only for legacy payloads whose rows carry no page metadata
+ * at all, so a mixed offer cannot match a page it merely links evidence to.
+ */
+export function offerBelongsToPage(
+  offer: Pick<PublicOfferDto, 'evidence'>,
+  page: Pick<BrochurePageDto, 'pageNo' | 'sha256Hex'>
+): boolean {
+  const explicitPageNos = offer.evidence
+    .map((entry) => normalizeEvidencePageNo(entry.pageNo))
+    .filter((pageNo): pageNo is number => pageNo !== null)
+  if (explicitPageNos.length > 0) {
+    return explicitPageNos.includes(page.pageNo)
+  }
+  return offer.evidence.some((entry) => entry.sha256Hex === page.sha256Hex)
+}
+
+/**
  * Selects the evidence row used for the product's brochure proof link: the
  * first row with a valid campaign page number wins, then the first row with a
  * public evidence URL, then the first row. This preserves the legacy selection

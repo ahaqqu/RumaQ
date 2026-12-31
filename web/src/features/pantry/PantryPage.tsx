@@ -359,10 +359,11 @@ export function PantryPage() {
   const isFormSubmitting = createMutation.isPending || updateMutation.isPending
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* First element of the tab, like Belanja and Favorit (#997): Stok is the
-          third segment (owner refinement 2026-12-27). */}
-      <PersonalSegment />
+          third segment (owner refinement 2026-12-27). The -mt-2 gives the
+          same 8px top inset as the Promo/Katalog tabs. */}
+      <PersonalSegment className="-mt-2" />
 
       {/* The segment names the page, so the title block stays screen-reader-only
           on phones like the sibling segments; the actions stay visible. */}

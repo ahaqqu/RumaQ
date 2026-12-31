@@ -32,9 +32,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).toMatchObject({ page: 3 }))
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}?page=3`)
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
@@ -49,9 +47,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       { seedQueryClient: seedCampaign, spyHistoryReplace: true }
     )
 
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 3/3' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
     expect(screen.getByTestId('campaign-brochure-pager')).toBeInTheDocument()
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
@@ -72,9 +68,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/1 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur' })).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('page'))
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}`)
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
@@ -88,9 +82,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('page'))
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}`)
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
@@ -104,9 +96,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 2/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
@@ -118,9 +108,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       `/campaigns/${campaignId}?view=brochure&page=2&bbox=0.1,0.2,0.5,0.6`,
       { seedQueryClient: seedCampaign, spyHistoryReplace: true }
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/3' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
@@ -140,9 +128,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({ page: 3, extra: 'keep' })
     )
@@ -200,32 +186,29 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       )
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).toMatchObject({ page: 3 }))
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
     view.unmount()
   })
 
-  it('hides the Semua tab on a single-page campaign and falls back to Produk for view=all', async () => {
+  it('shows only Products and Brochure tabs and falls back to Products for legacy view=all', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(1)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=all`, {
       seedQueryClient: seedCampaign,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/1 (1)' })
-    ).toBeInTheDocument()
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (1)' })
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk', 'Brosur'])
-    expect(screen.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (1)', 'Brosur'])
+    expect(productsTab).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('tab', { name: 'Semua' })).not.toBeInTheDocument()
     expect(screen.getByRole('tablist')).toHaveClass('grid-cols-2')
     expect(screen.queryByRole('heading', { name: /Semua produk/ })).not.toBeInTheDocument()
     view.unmount()
   })
 
-  it('derives the header dated-prior discount note from the Semua tab offer set (#1199)', async () => {
+  it('derives the header dated-prior discount note from the Products tab offer set (#1199)', async () => {
     const paged = buildPagedCampaign(2)
     const offersWithPriorBasis = paged.offers.map((offer, index) =>
       index === 1 ? { ...offer, referenceBasis: 'dated_prior_approved' as const } : offer
@@ -242,8 +225,10 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       },
     })
 
-    const allHeading = await screen.findByRole('heading', { name: 'Semua produk (2)' })
-    const allPanel = allHeading.parentElement as HTMLElement
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (2)' })
+    const allPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
     await waitFor(() =>
       expect(within(allPanel).getByText('Sania Produk Halaman 2')).toBeInTheDocument()
     )
@@ -252,44 +237,86 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.getByText('Harga terverifikasi sebelumnya')).toBeInTheDocument()
 
-    // Switching to the page-1 Produk tab narrows the note to that page's offers only:
+    // Switching to Brosur narrows the note to the active brochure page's offers:
     // only the printed-basis offer remains, so no dated-prior (or printed) note renders.
-    fireEvent.click(screen.getByRole('tab', { name: 'Produk' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
-    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur (2)' }))
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
+    await waitFor(() =>
+      expect(screen.queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
+    )
     expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
-    expect(screen.queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
     view.unmount()
   })
 
-  it('shows all page offers on the Semua tab without a pager and keeps tab labels short', async () => {
+  it('shows all page offers on the Products tab without a pager and switches to the Brochure tab', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=all`, {
       seedQueryClient: seedCampaign,
     })
 
-    const allHeading = await screen.findByRole('heading', { name: 'Semua produk (3)' })
-    const allPanel = allHeading.parentElement as HTMLElement
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (3)' })
+    const allPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
     for (const pageNo of [1, 2, 3]) {
       expect(within(allPanel).getByText(`Sania Produk Halaman ${pageNo}`)).toBeInTheDocument()
     }
-    expect(screen.queryByTestId('campaign-items-pager')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('campaign-brochure-pager')).not.toBeInTheDocument()
+    expect(within(allPanel).queryByTestId('campaign-items-pager')).not.toBeInTheDocument()
+    expect(within(allPanel).queryByTestId('campaign-brochure-pager')).not.toBeInTheDocument()
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Semua', 'Produk', 'Brosur'])
-    expect(screen.getByRole('tab', { name: 'Semua' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tablist')).toHaveClass('grid-cols-3')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (3)', 'Brosur (3)'])
+    expect(productsTab).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tablist')).toHaveClass('grid-cols-2')
 
     // Switching tabs updates ?view= so the tab survives reload and deep links.
-    fireEvent.click(screen.getByRole('tab', { name: 'Brosur' }))
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/3' })
-    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur (3)' }))
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
     )
+    view.unmount()
+  })
+
+  it('issues no page-offer requests on brochure-only loads and labels Products from detail.pageOfferCount (B1)', async () => {
+    const { campaignId, detail, pageOffersPayload, seedDetail } = buildPagedCampaign(3)
+    const pageRequests: number[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const match = String(input).match(/\/campaigns\/[^/]+\/pages\/(\d+)\/offers/)
+        if (match) {
+          const pageNo = Number(match[1])
+          pageRequests.push(pageNo)
+          return new Response(JSON.stringify(pageOffersPayload(pageNo)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: (qc) =>
+        seedDetail(qc, {
+          ...detail,
+          // A verified count that differs from the page union must never drive
+          // the Products label.
+          campaign: { ...detail.campaign, verifiedOfferCount: 99 },
+        }),
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    expect(screen.getByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(pageRequests).toEqual([])
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Produk (3)' }))
+    await waitFor(() => expect(screen.getAllByTestId('offer-tile')).toHaveLength(3))
+    expect(pageRequests.sort()).toEqual([1, 2, 3])
+    expect(screen.getByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
     view.unmount()
   })
 
@@ -301,15 +328,229 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
       spyHistoryReplace: true,
     })
 
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 3/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     await waitFor(() => expect(view.router.state.location.search).toMatchObject({ page: 3 }))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 25))
     })
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}?page=3`)
+    view.unmount()
+  })
+})
+
+describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('steps exactly one page and writes one history entry per fullscreen ArrowRight (A2)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    const dialog = await screen.findByTestId('brochure-fullscreen')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        fullscreen: 1,
+      })
+    )
+    expect(dialog).toHaveFocus()
+    const historyLength = view.history.length
+    const navigateSpy = vi.spyOn(view.router, 'navigate')
+
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+        fullscreen: 1,
+      })
+    )
+    // The dialog is the single Arrow owner: the viewer section handler must
+    // not start a second navigation attempt for the same press (A2).
+    expect(navigateSpy).toHaveBeenCalledTimes(1)
+    expect(view.history.length).toBe(historyLength + 1)
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+    view.unmount()
+  })
+
+  it('reopens and closes fullscreen from same-route Back/Forward across page changes (A4)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+
+    // Entry B: page 2 without the overlay.
+    fireEvent.click(screen.getByTestId('campaign-brochure-pager-next'))
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+      })
+    )
+
+    // Replacing entry B with fullscreen=1 keeps one entry; paging inside the
+    // dialog pushes entry C (page 3, fullscreen=1).
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    const dialog = await screen.findByTestId('brochure-fullscreen')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+        fullscreen: 1,
+      })
+    )
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 3,
+        fullscreen: 1,
+      })
+    )
+
+    // Back to B (page 2, fullscreen=1): the dialog stays open and follows the page.
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+        fullscreen: 1,
+      })
+    )
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+
+    // Back to entry A (page 1, no fullscreen): the URL closes the dialog.
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
+    expect(view.router.state.location.search).not.toHaveProperty('fullscreen')
+
+    // Forward to B reopens it; forward to C keeps it open on page 3.
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument())
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
+    )
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+
+    // Close in C (replace removes fullscreen), then Back/Forward must reflect
+    // the closed/open URL states instead of the local overlay state.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 3,
+      })
+    )
+    expect(view.router.state.location.search).not.toHaveProperty('fullscreen')
+
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument())
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
+    view.unmount()
+  })
+
+  it('restores the fullscreen product popup from a same-route Back entry (A4)', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 20,
+      y: 20,
+      left: 20,
+      top: 20,
+      right: 120,
+      bottom: 100,
+      width: 100,
+      height: 80,
+      toJSON: () => ({}),
+    } as DOMRect)
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    const dialog = await screen.findByTestId('brochure-fullscreen')
+    fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
+    expect(await screen.findByTestId('brochure-zoom-popup')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        fullscreen: 1,
+        popup: 1,
+        bbox: '0.1,0.2,0.5,0.6',
+      })
+    )
+
+    // Paging in the fullscreen viewer clears the popup/bbox and pushes page 2.
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-zoom-popup')).not.toBeInTheDocument())
+    expect(view.router.state.location.search).toMatchObject({
+      view: 'brochure',
+      page: 2,
+      fullscreen: 1,
+    })
+    expect(view.router.state.location.search).not.toHaveProperty('popup')
+
+    // Back to the page-1 popup URL reopens the popup after measuring the
+    // restored hotspot, without touching history.
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    )
+    await waitFor(() => expect(screen.getByTestId('brochure-zoom-popup')).toBeInTheDocument())
+    expect(view.router.state.location.search).toMatchObject({
+      view: 'brochure',
+      fullscreen: 1,
+      popup: 1,
+      bbox: '0.1,0.2,0.5,0.6',
+    })
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-zoom-popup')).not.toBeInTheDocument())
     view.unmount()
   })
 })
@@ -334,45 +575,27 @@ describe('CampaignDetailPage route state (#1247)', () => {
 
   const ambientQuery = `fixture=paged&regionId=${FIXTURE_REGION_JKT_ID}&lang=id&utm_source=preview&extra=keep`
 
-  it('clears a stale bbox on tab switches and both pagers while preserving ambient params', async () => {
+  it('clears a stale bbox on tab switches and the brochure pager while preserving ambient params', async () => {
     const campaignId = FIXTURE_CAMPAIGN_CURRENT_ID
 
     const tabbed = await renderCatalogRoute(
       `/campaigns/${campaignId}?view=brochure&bbox=0.08,0.25,0.92,0.57&${ambientQuery}`
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     expect(screen.getByTestId('brochure-selected-product-panel')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Produk' }))
-    await waitFor(() =>
-      expect(screen.getByRole('tab', { name: 'Produk' })).toHaveAttribute('aria-selected', 'true')
-    )
+    const productsTab = screen.getByRole('tab', { name: /^Produk/ })
+    fireEvent.click(productsTab)
+    await waitFor(() => expect(productsTab).toHaveAttribute('aria-selected', 'true'))
     // Produk is the default view, so the canonical URL drops view and bbox.
     expect(tabbed.router.state.location.search).not.toHaveProperty('view')
     expect(tabbed.router.state.location.search).not.toHaveProperty('bbox')
     expectAmbientParams(tabbed.history.location.search)
     tabbed.unmount()
 
-    const items = await renderCatalogRoute(
-      `/campaigns/${campaignId}?view=items&bbox=0.08,0.25,0.92,0.57&${ambientQuery}`
-    )
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
-    ).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('campaign-items-pager-next'))
-    await waitFor(() => expect(items.router.state.location.search).toMatchObject({ page: 2 }))
-    expect(items.router.state.location.search).not.toHaveProperty('view')
-    expect(items.router.state.location.search).not.toHaveProperty('bbox')
-    expectAmbientParams(items.history.location.search)
-    items.unmount()
-
     const brochure = await renderCatalogRoute(
       `/campaigns/${campaignId}?view=brochure&bbox=0.08,0.25,0.92,0.57&${ambientQuery}`
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     fireEvent.click(screen.getByTestId('campaign-brochure-pager-next'))
     await waitFor(() =>
       expect(brochure.router.state.location.search).toMatchObject({
@@ -382,9 +605,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     )
     expect(brochure.router.state.location.search).not.toHaveProperty('bbox')
     expectAmbientParams(brochure.history.location.search)
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
     brochure.unmount()
   })
 
@@ -395,9 +616,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     const page1 = await renderCatalogRoute(
       `/campaigns/${campaignId}?fixture=paged&view=brochure&page=1&bbox=${page1Bbox}`
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     expect(screen.getByTestId('brochure-hotspot-0.080,0.250,0.920,0.570')).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -410,9 +629,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     const page2 = await renderCatalogRoute(
       `/campaigns/${campaignId}?fixture=paged&view=brochure&page=2&bbox=${page1Bbox}`
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
     expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
     expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
     expect(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toHaveAttribute(
@@ -424,9 +641,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     const manual = await renderCatalogRoute(
       `/campaigns/${campaignId}?fixture=paged&view=brochure&page=2&bbox=0.11,0.22,0.44,0.66`
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
     expect(screen.getByTestId('brochure-tile-highlight')).toBeInTheDocument()
     expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
     manual.unmount()
@@ -460,9 +675,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
       `/campaigns/${campaignId}?view=brochure&page=1&bbox=${page2Bbox.join(',')}`,
       { seedQueryClient: seedEvidenceOffers }
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     // Page 1 has its own hotspot, but the page-2 bbox is not painted over it.
     expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
     expect(screen.queryByTestId('brochure-selected-product-panel')).not.toBeInTheDocument()
@@ -476,9 +689,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
       `/campaigns/${campaignId}?view=brochure&page=2&bbox=${page2Bbox.join(',')}`,
       { seedQueryClient: seedEvidenceOffers }
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 2/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
     expect(screen.getByTestId('brochure-hotspot-0.200,0.300,0.600,0.700')).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -525,9 +736,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
         },
       }
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     await waitFor(() => expect(fetchSpy).toHaveBeenCalled())
     // While the evidence page is unresolved the bbox is not painted on page 1.
     expect(screen.queryByTestId('brochure-tile-highlight')).not.toBeInTheDocument()
@@ -577,9 +786,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
         },
       }
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     await waitFor(() =>
       expect(
         view.queryClient.getQueryState(publicCampaignPageOffersQueryKey(campaignId, 2))?.status
@@ -606,9 +813,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     await waitFor(() =>
       expect(product.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/2' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     const campaignUrl = new URL(product.router.state.location.href, 'http://localhost')
     expect(campaignUrl.searchParams.get('fixture')).toBe('paged')
     expect(campaignUrl.searchParams.get('regionId')).toBe(FIXTURE_REGION_JKT_ID)
@@ -708,9 +913,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     expect(linkUrl.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
     fireEvent.click(brochureLink)
 
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 5/5' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('5/5')
     expect(await screen.findByTestId('brochure-hotspot-0.008,0.298,0.212,0.427')).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -723,6 +926,77 @@ describe('CampaignDetailPage route state (#1247)', () => {
     expect(landed.searchParams.get('page')).toBe('5')
     expect(landed.searchParams.get('bbox')).toBe('0.008,0.298,0.212,0.427')
     view.unmount()
+  })
+})
+
+describe('CampaignDetailPage brochure page membership (D1)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps an offer with a cross-page evidence row on its printed page (D1)', async () => {
+    const { campaignId, pages, offers, detail, pageOffersPayload, seedDetail } =
+      buildPagedCampaign(2)
+    const page2Bbox: [number, number, number, number] = [0.2, 0.3, 0.6, 0.7]
+    // An offer version can carry public evidence rows for pages other than the
+    // one its source tile is printed on. Only the source-page row has
+    // bbox/pageNo; the extra page-1 row has neither.
+    const page2Offer = {
+      ...offers[1],
+      evidence: [
+        {
+          ...offers[1].evidence[0],
+          sha256Hex: pages[1].sha256Hex,
+          bbox: page2Bbox,
+          pageNo: 2,
+        },
+        {
+          ...offers[0].evidence[0],
+          sha256Hex: pages[0].sha256Hex,
+          bbox: null,
+          pageNo: null,
+        },
+      ],
+    }
+    const mixedDetail = { ...detail, offers: [offers[0], page2Offer] }
+    const seedMixed: NonNullable<RenderCatalogRouteOptions['seedQueryClient']> = (qc) => {
+      seedDetail(qc, mixedDetail)
+      qc.setQueryData(
+        publicCampaignPageOffersQueryKey(campaignId, 1),
+        pageOffersPayload(1, [offers[0]])
+      )
+      qc.setQueryData(
+        publicCampaignPageOffersQueryKey(campaignId, 2),
+        pageOffersPayload(2, [page2Offer])
+      )
+    }
+
+    const page1 = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
+      seedQueryClient: seedMixed,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
+    expect(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toBeInTheDocument()
+    // The page-2 offer must not surface as a hotspot on page 1 via its extra
+    // page-1 evidence row.
+    expect(screen.queryByTestId('brochure-hotspot-0.200,0.300,0.600,0.700')).not.toBeInTheDocument()
+    // Products still counts the full public-page union from pageOfferCount.
+    expect(screen.getByRole('tab', { name: 'Produk (2)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Produk (2)' }))
+    await waitFor(() => expect(screen.getAllByTestId('offer-tile')).toHaveLength(2))
+    expect(screen.getByText('Sania Produk Halaman 2')).toBeInTheDocument()
+    page1.unmount()
+
+    const page2 = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=2`, {
+      seedQueryClient: seedMixed,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
+    expect(screen.getByTestId('brochure-hotspot-0.200,0.300,0.600,0.700')).toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
+    page2.unmount()
   })
 })
 
@@ -740,16 +1014,14 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
 
     const tablist = screen.getByRole('tablist')
     const tabs = within(tablist).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Semua', 'Produk', 'Brosur'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (3)', 'Brosur (3)'])
     // Roving tabindex: only the active tab joins the page Tab order.
-    expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['-1', '0', '-1'])
-    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
 
     for (const tab of tabs) {
       const panelId = tab.getAttribute('aria-controls')
@@ -758,7 +1030,7 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
       expect(panel, `panel for ${tab.textContent}`).not.toBeNull()
       expect(panel).toHaveAttribute('role', 'tabpanel')
       expect(panel).toHaveAttribute('aria-labelledby', tab.id)
-      if (tab === tabs[1]) {
+      if (tab === tabs[0]) {
         expect(panel).not.toHaveAttribute('hidden')
       } else {
         expect(panel).toHaveAttribute('hidden')
@@ -766,7 +1038,7 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     }
     // Only the active panel is exposed; the visible one is named by its tab.
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
-    expect(screen.getByRole('tabpanel', { name: 'Produk' })).toBeInTheDocument()
+    expect(screen.getByRole('tabpanel', { name: 'Produk (3)' })).toBeInTheDocument()
     view.unmount()
   })
 
@@ -775,13 +1047,10 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
 
-    const produk = screen.getByRole('tab', { name: 'Produk' })
-    const brosur = screen.getByRole('tab', { name: 'Brosur' })
-    const semua = screen.getByRole('tab', { name: 'Semua' })
+    const produk = screen.getByRole('tab', { name: 'Produk (3)' })
+    const brosur = screen.getByRole('tab', { name: 'Brosur (3)' })
 
     produk.focus()
     fireEvent.keyDown(produk, { key: 'ArrowRight' })
@@ -792,19 +1061,16 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
     )
-    expect(
-      await screen.findByRole('heading', { name: 'Brosur asli halaman 1/3' })
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
 
-    // ArrowRight wraps from the last tab to the first (Semua).
+    // ArrowRight wraps from the last tab to the first (Products).
     fireEvent.keyDown(brosur, { key: 'ArrowRight' })
-    await waitFor(() => expect(semua).toHaveFocus())
-    await waitFor(() => expect(semua).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() => expect(view.router.state.location.search).toMatchObject({ view: 'all' }))
-    expect(await screen.findByRole('heading', { name: 'Semua produk (3)' })).toBeInTheDocument()
+    await waitFor(() => expect(produk).toHaveFocus())
+    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
+    expect(view.router.state.location.search).not.toHaveProperty('view')
 
     // End jumps to the last tab; Home returns to the first; ArrowLeft wraps.
-    fireEvent.keyDown(semua, { key: 'End' })
+    fireEvent.keyDown(produk, { key: 'End' })
     await waitFor(() => expect(brosur).toHaveFocus())
     await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
     await waitFor(() =>
@@ -812,11 +1078,11 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     )
 
     fireEvent.keyDown(brosur, { key: 'Home' })
-    await waitFor(() => expect(semua).toHaveFocus())
-    await waitFor(() => expect(semua).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() => expect(view.router.state.location.search).toMatchObject({ view: 'all' }))
+    await waitFor(() => expect(produk).toHaveFocus())
+    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
+    expect(view.router.state.location.search).not.toHaveProperty('view')
 
-    fireEvent.keyDown(semua, { key: 'ArrowLeft' })
+    fireEvent.keyDown(produk, { key: 'ArrowLeft' })
     await waitFor(() => expect(brosur).toHaveFocus())
     await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
     await waitFor(() =>
@@ -830,22 +1096,19 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/3 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
 
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
     // Reproduce QA-F1 (#1292): on a direct SSR load the server-rendered DOM
     // tab ids differ from the hydrated client useId() values carried by the
     // tabs array. The handler must resolve the current tab by tab.key, not id.
-    const ssrDomIds = ['_R_5qj6_', '_R_5qj6H1_', '_R_5qj6H2_']
+    const ssrDomIds = ['_R_5qj6_', '_R_5qj6H1_']
     tabs.forEach((tab, index) => {
       tab.setAttribute('id', ssrDomIds[index]!)
     })
-    const semua = screen.getByRole('tab', { name: 'Semua' })
-    const produk = screen.getByRole('tab', { name: 'Produk' })
-    const brosur = screen.getByRole('tab', { name: 'Brosur' })
-    expect(produk).toHaveAttribute('id', '_R_5qj6H1_')
+    const produk = screen.getByRole('tab', { name: 'Produk (3)' })
+    const brosur = screen.getByRole('tab', { name: 'Brosur (3)' })
+    expect(produk).toHaveAttribute('id', '_R_5qj6_')
 
     // ArrowRight moves to Brosur, activates it, and prevents the default.
     produk.focus()
@@ -861,11 +1124,11 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     // Home/End/ArrowLeft keep resolving the tab by key after the hydrate-like
     // re-render with mismatched DOM ids.
     expect(fireEvent.keyDown(brosur, { key: 'Home' })).toBe(false)
-    await waitFor(() => expect(semua).toHaveFocus())
-    await waitFor(() => expect(semua).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() => expect(view.router.state.location.search).toMatchObject({ view: 'all' }))
+    await waitFor(() => expect(produk).toHaveFocus())
+    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
+    expect(view.router.state.location.search).not.toHaveProperty('view')
 
-    expect(fireEvent.keyDown(semua, { key: 'End' })).toBe(false)
+    expect(fireEvent.keyDown(produk, { key: 'End' })).toBe(false)
     await waitFor(() => expect(brosur).toHaveFocus())
     await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
     await waitFor(() =>
@@ -879,21 +1142,19 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     view.unmount()
   })
 
-  it('wraps between Produk and Brosur on a single-page campaign without a Semua tab', async () => {
+  it('wraps between Produk and Brosur on a single-page campaign', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(1)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Produk halaman 1/1 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (1)' })).toBeInTheDocument()
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk', 'Brosur'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (1)', 'Brosur'])
     expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1'])
     expect(screen.queryByRole('tab', { name: 'Semua' })).not.toBeInTheDocument()
 
-    const produk = screen.getByRole('tab', { name: 'Produk' })
+    const produk = screen.getByRole('tab', { name: 'Produk (1)' })
     const brosur = screen.getByRole('tab', { name: 'Brosur' })
     produk.focus()
     fireEvent.keyDown(produk, { key: 'ArrowRight' })
@@ -911,7 +1172,7 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
   })
 })
 
-describe('CampaignDetailPage panel heading regression (#1135)', () => {
+describe('CampaignDetailPage tab labels and panel content (#1135)', () => {
   afterEach(() => {
     cleanup()
     window.history.replaceState(null, '', '/')
@@ -920,132 +1181,54 @@ describe('CampaignDetailPage panel heading regression (#1135)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps short static tab labels and informative visible panel headings (id)', async () => {
+  it('shows count-bearing Products and Brochure tabs without duplicate visible panel headings (id)', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
 
+    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Semua', 'Produk', 'Brosur'])
-    // #1135: the tab bar carries only the short static labels — never the old
-    // dynamic "Produk hal. 1/17 (14)" / "Brosur asli (17 hal.)" copy that the
-    // panel heading repeated.
-    for (const tab of tabs) {
-      expect(tab.textContent ?? '').not.toMatch(/\d|halaman|hal\./i)
-    }
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (3)', 'Brosur (3)'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false'])
 
-    // Produk (default): the informative heading stays visible at every width
-    // (no sr-only/hidden regression) and accessible inside its tabpanel.
-    const itemsHeading = await screen.findByRole('heading', {
-      level: 2,
-      name: 'Produk halaman 1/3 (1)',
-    })
-    expect(itemsHeading).toBeVisible()
-    expect(itemsHeading).not.toHaveClass('sr-only')
-    expect(itemsHeading).not.toHaveClass('hidden')
-    expect(itemsHeading).not.toHaveAttribute('aria-hidden')
-    const itemsTab = screen.getByRole('tab', { name: 'Produk' })
-    const itemsPanel = screen.getByRole('tabpanel', { name: 'Produk' })
-    expect(itemsPanel).toHaveAttribute('aria-labelledby', itemsTab.id)
-    expect(itemsPanel).toContainElement(itemsHeading)
-    // The old duplicate pattern repeated the tab label verbatim as the h2.
-    expect(itemsHeading.textContent).not.toBe(itemsTab.textContent)
-    expect(screen.queryByRole('heading', { level: 2, name: /^Produk$/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    const productsTab = tabs[0]!
+    const productsPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
+    expect(productsPanel).toBeVisible()
+    expect(productsPanel).toHaveAttribute('aria-labelledby', productsTab.id)
+    expect(within(productsPanel).getAllByTestId('offer-tile')).toHaveLength(3)
+    // The old visible panel h2s are retired; the tabs carry the counts.
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
 
-    // Semua: the heading keeps the total offer count.
-    fireEvent.click(screen.getByRole('tab', { name: 'Semua' }))
-    const allHeading = await screen.findByRole('heading', { level: 2, name: 'Semua produk (3)' })
-    expect(allHeading).toBeVisible()
-    expect(allHeading).not.toHaveClass('sr-only')
-    expect(allHeading).not.toHaveClass('hidden')
-    expect(allHeading).not.toHaveAttribute('aria-hidden')
-    const allTab = screen.getByRole('tab', { name: 'Semua' })
-    const allPanel = screen.getByRole('tabpanel', { name: 'Semua' })
-    expect(allPanel).toHaveAttribute('aria-labelledby', allTab.id)
-    expect(allPanel).toContainElement(allHeading)
-    expect(allHeading.textContent).not.toBe(allTab.textContent)
-    expect(screen.queryByRole('heading', { level: 2, name: /^Semua$/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
-
-    // Brosur: the heading keeps the page position.
-    fireEvent.click(screen.getByRole('tab', { name: 'Brosur' }))
-    const brochureHeading = await screen.findByRole('heading', {
-      level: 2,
-      name: 'Brosur asli halaman 1/3',
-    })
-    expect(brochureHeading).toBeVisible()
-    expect(brochureHeading).not.toHaveClass('sr-only')
-    expect(brochureHeading).not.toHaveClass('hidden')
-    expect(brochureHeading).not.toHaveAttribute('aria-hidden')
-    const brochureTab = screen.getByRole('tab', { name: 'Brosur' })
-    const brochurePanel = screen.getByRole('tabpanel', { name: 'Brosur' })
-    expect(brochurePanel).toHaveAttribute('aria-labelledby', brochureTab.id)
-    expect(brochurePanel).toContainElement(brochureHeading)
-    expect(brochureHeading.textContent).not.toBe(brochureTab.textContent)
-    expect(screen.queryByRole('heading', { level: 2, name: /^Brosur$/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    fireEvent.click(tabs[1]!)
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    const brochurePanel = document.getElementById(
+      tabs[1]!.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
+    expect(brochurePanel).toBeVisible()
+    expect(brochurePanel).toHaveAttribute('aria-labelledby', tabs[1]!.id)
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
     view.unmount()
   })
 
-  it('keeps the same static tabs and informative visible panel headings (en)', async () => {
+  it('shows the same count-bearing tabs in English (en)', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(2)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       locale: 'en',
       seedQueryClient: seedCampaign,
     })
 
+    expect(await screen.findByRole('tab', { name: 'Products (2)' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['All', 'Products', 'Brochure'])
-    for (const tab of tabs) {
-      expect(tab.textContent ?? '').not.toMatch(/\d|page|hal\./i)
-    }
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Products (2)', 'Brochure (2)'])
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false'])
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
 
-    const productsHeading = await screen.findByRole('heading', {
-      level: 2,
-      name: 'Products page 1/2 (1)',
-    })
-    expect(productsHeading).toBeVisible()
-    expect(productsHeading).not.toHaveClass('sr-only')
-    expect(productsHeading).not.toHaveClass('hidden')
-    expect(productsHeading).not.toHaveAttribute('aria-hidden')
-    const productsTab = screen.getByRole('tab', { name: 'Products' })
-    const productsPanel = screen.getByRole('tabpanel', { name: 'Products' })
-    expect(productsPanel).toHaveAttribute('aria-labelledby', productsTab.id)
-    expect(productsPanel).toContainElement(productsHeading)
-    expect(productsHeading.textContent).not.toBe(productsTab.textContent)
-    expect(screen.queryByRole('heading', { level: 2, name: /^Products$/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
-
-    fireEvent.click(screen.getByRole('tab', { name: 'All' }))
-    const allHeading = await screen.findByRole('heading', { level: 2, name: 'All products (2)' })
-    expect(allHeading).toBeVisible()
-    expect(allHeading).not.toHaveClass('sr-only')
-    expect(allHeading).not.toHaveClass('hidden')
-    const allTab = screen.getByRole('tab', { name: 'All' })
-    const allPanel = screen.getByRole('tabpanel', { name: 'All' })
-    expect(allPanel).toHaveAttribute('aria-labelledby', allTab.id)
-    expect(allPanel).toContainElement(allHeading)
-    expect(allHeading.textContent).not.toBe(allTab.textContent)
-    expect(screen.queryByRole('heading', { level: 2, name: /^All$/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Brochure' }))
-    const brochureHeading = await screen.findByRole('heading', {
-      level: 2,
-      name: 'Original brochure page 1/2',
-    })
-    expect(brochureHeading).toBeVisible()
-    expect(brochureHeading).not.toHaveClass('sr-only')
-    expect(brochureHeading).not.toHaveClass('hidden')
-    const brochureTab = screen.getByRole('tab', { name: 'Brochure' })
-    const brochurePanel = screen.getByRole('tabpanel', { name: 'Brochure' })
-    expect(brochurePanel).toHaveAttribute('aria-labelledby', brochureTab.id)
-    expect(brochurePanel).toContainElement(brochureHeading)
-    expect(brochureHeading.textContent).not.toBe(brochureTab.textContent)
-    expect(screen.queryByRole('heading', { level: 2, name: /^Brochure$/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    fireEvent.click(tabs[1]!)
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
     view.unmount()
   })
 })
@@ -1074,7 +1257,7 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
     expect(stack).toContainElement(header)
     expect(stack).not.toHaveClass('space-y-6')
     expect(stack.parentElement).toHaveClass('space-y-6')
-    expect(fallback.parentElement).toHaveClass('relative', 'z-10', '-mb-1')
+    expect(fallback.parentElement).toHaveClass('relative', 'z-10', '-mt-2', 'mb-1')
     direct.unmount()
 
     const history = await renderCatalogRoute(`/campaigns/${campaignId}`, {
@@ -1087,7 +1270,7 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
       .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
       .closest('header') as HTMLElement
     expect(historyBack.parentElement?.parentElement).toContainElement(historyHeader)
-    expect(historyBack.parentElement).toHaveClass('relative', 'z-10', '-mb-1')
+    expect(historyBack.parentElement).toHaveClass('relative', 'z-10', '-mt-2', 'mb-1')
     history.unmount()
   })
 

@@ -220,10 +220,14 @@ function parseSsrEvidenceBbox(raw: unknown): string | undefined {
   return parts.join(',')
 }
 
-// Mirrors web/src/routes/campaigns.$campaignId.tsx `validateCampaignDetailSearch`
-// so /campaigns/:id?view=brochure&page=2 server HTML matches the client router
-// search and hydrates without a #418 mismatch (#1116). `view=all` (Semua) is a
-// client-valid tab too and must survive the SSR mirror (#1245).
+// Intentionally mirrors only the SSR-visible subset (`view`, `page`, `bbox`) of
+// web/src/routes/campaigns.$campaignId.tsx `validateCampaignDetailSearch`, so
+// /campaigns/:id?view=brochure&page=2 server HTML matches the client router
+// search and hydrates without a #418 mismatch (#1116). `fullscreen`/`popup` are
+// client-only overlay state gated by `useHydrated()` (A3), so the server omits
+// them and renders the overlays closed; do not start mirroring them here.
+// `view=all` (Semua) is a client-valid tab too and must survive the SSR mirror
+// (#1245).
 export function parseCampaignDetailSearch(c: Context): Record<string, string> {
   const search = parseRouteSearch(c)
   const params: Record<string, string> = {}

@@ -604,7 +604,9 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       new Set([offerA.offerId, offerB.offerId])
     )
 
-    // 3. Past validity -> product 200 status: 'expired', campaign 200 status: 'ended' with offers: []
+    // 3. Past validity -> product status 'expired'; the campaign stays readable
+    // as 'ended' and still lists the brochure's published offers (only
+    // withdrawn/unpublished versions are hidden).
     const prodExpired = await app.request(
       `http://rumaq.test/api/v1/products/${prod.productId}?asOf=2026-12-25`
     )
@@ -622,18 +624,58 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       `http://rumaq.test/api/v1/campaigns/${offerA.campaignId}?asOf=2026-12-25`
     )
     expect(campEnded.status).toBe(200)
-    const campEndedBody = (await campEnded.json()) as { status: string; offers: unknown[] }
+    const campEndedBody = (await campEnded.json()) as {
+      status: string
+      offers: Array<{ offerId: string }>
+      pageOfferCount: number
+    }
     expect(campEndedBody.status).toBe('ended')
-    expect(campEndedBody.offers).toEqual([])
+    expect(campEndedBody.offers.map((offer) => offer.offerId)).toEqual([offerA.offerId])
+    expect(campEndedBody.pageOfferCount).toBe(1)
 
-    // Upcoming campaign -> 200 status: 'upcoming', offers: []
+    // Upcoming campaign -> 200 status: 'upcoming', with its published offers
+    // available for the brochure tab before the validity window opens.
     const campUpcoming = await app.request(
       `http://rumaq.test/api/v1/campaigns/${offerB.campaignId}?asOf=2026-12-01`
     )
     expect(campUpcoming.status).toBe(200)
-    const campUpcomingBody = (await campUpcoming.json()) as { status: string; offers: unknown[] }
+    const campUpcomingBody = (await campUpcoming.json()) as {
+      status: string
+      offers: Array<{ offerId: string }>
+      pageOfferCount: number
+    }
     expect(campUpcomingBody.status).toBe('upcoming')
-    expect(campUpcomingBody.offers).toEqual([])
+    expect(campUpcomingBody.offers.map((offer) => offer.offerId)).toEqual([offerB.offerId])
+    expect(campUpcomingBody.pageOfferCount).toBe(1)
+
+    // Campaign cards count every live published offer for non-current
+    // campaigns (current cards keep their as-of validity count).
+    const endedCards = await app.request(
+      `http://rumaq.test/api/v1/campaigns?status=all&asOf=2026-12-25&regionId=${src.regionId}`
+    )
+    expect(endedCards.status).toBe(200)
+    const endedCardsBody = (await endedCards.json()) as {
+      items: Array<{ campaignId: string; status: string; verifiedOfferCount: number }>
+    }
+    const endedCardA = endedCardsBody.items.find(
+      (campaign) => campaign.campaignId === offerA.campaignId
+    )
+    const endedCardB = endedCardsBody.items.find(
+      (campaign) => campaign.campaignId === offerB.campaignId
+    )
+    expect(endedCardA).toMatchObject({ status: 'ended', verifiedOfferCount: 1 })
+    expect(endedCardB).toMatchObject({ status: 'ended', verifiedOfferCount: 1 })
+
+    const upcomingCards = await app.request(
+      `http://rumaq.test/api/v1/campaigns?status=all&asOf=2026-12-01&regionId=${src.regionId}`
+    )
+    expect(upcomingCards.status).toBe(200)
+    const upcomingCardsBody = (await upcomingCards.json()) as {
+      items: Array<{ campaignId: string; status: string; verifiedOfferCount: number }>
+    }
+    expect(
+      upcomingCardsBody.items.find((campaign) => campaign.campaignId === offerB.campaignId)
+    ).toMatchObject({ status: 'upcoming', verifiedOfferCount: 1 })
 
     // 4. Withdraw both offers -> product status: 'withdrawn', campaign status: 'withdrawn'
     const withdrawBatch = await makeApprovedBatch(db, {
@@ -664,7 +706,9 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       `http://rumaq.test/api/v1/campaigns/${offerA.campaignId}?asOf=2026-12-05`
     )
     expect(campWithdrawn.status).toBe(200)
-    expect(((await campWithdrawn.json()) as { status: string }).status).toBe('withdrawn')
+    const campWithdrawnBody = (await campWithdrawn.json()) as { status: string; offers: unknown[] }
+    expect(campWithdrawnBody.status).toBe('withdrawn')
+    expect(campWithdrawnBody.offers).toEqual([])
 
     // 5. Internal lookup helpers for P3-4 (resolvePublicOffersByIds, resolvePublicProductsByIds, countCurrentKeywordMatches)
     const activeSrc = await makeSource(db)
@@ -720,6 +764,23 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     )
     expect(upcoming404.status).toBe(404)
     expect(upcoming404.headers.get('cache-control')).toBe('no-store')
+    // The upcoming campaign still exposes the product facts, but the product
+    // detail reader has no upcoming status: upcoming campaign cards/panels
+    // therefore must not link to /products/:id (PR #1350 A1 contract).
+    const upcomingCampaign = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${upcomingOffer.campaignId}?asOf=2026-12-05`
+    )
+    expect(upcomingCampaign.status).toBe(200)
+    const upcomingCampaignBody = (await upcomingCampaign.json()) as {
+      status: string
+      offers: Array<{ offerId: string }>
+      pageOfferCount: number
+    }
+    expect(upcomingCampaignBody.status).toBe('upcoming')
+    expect(upcomingCampaignBody.offers.map((offer) => offer.offerId)).toContain(
+      upcomingOffer.offerId
+    )
+    expect(upcomingCampaignBody.pageOfferCount).toBe(1)
 
     const otherRegionId = newId()
     const outOfRegion404 = await app.request(
@@ -1770,6 +1831,81 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     }
     expect(p2ProductBody.currentOffers[0]?.evidence[0]?.pageNo).toBe(2)
 
+    // Campaign detail exposes the exact union the per-page endpoints serve
+    // (24 = page 1's 22 + page 2's 2), independent of the detail offer limit.
+    const detailUnion = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}?asOf=2026-12-10&limit=1`
+    )
+    expect(detailUnion.status).toBe(200)
+    const detailUnionBody = (await detailUnion.json()) as {
+      offers: unknown[]
+      pageOfferCount: number
+      pageInfo: { hasMore: boolean }
+    }
+    expect(detailUnionBody.offers).toHaveLength(1)
+    expect(detailUnionBody.pageInfo.hasMore).toBe(true)
+    expect(detailUnionBody.pageOfferCount).toBe(24)
+
+    const detailRegionUnion = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}?asOf=2026-12-10&limit=1&regionId=${secondRegionId}`
+    )
+    expect(detailRegionUnion.status).toBe(200)
+    expect(((await detailRegionUnion.json()) as { pageOfferCount: number }).pageOfferCount).toBe(3)
+
+    // Inactive campaigns still expose their brochure's published offers on
+    // page endpoints: upcoming before the window and ended after it.
+    for (const asOf of ['2026-11-01', '2027-02-01']) {
+      const inactivePage = await app.request(
+        `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/1/offers?asOf=${asOf}`
+      )
+      expect(inactivePage.status, asOf).toBe(200)
+      const inactivePageBody = (await inactivePage.json()) as { offers: unknown[] }
+      expect(inactivePageBody.offers, asOf).toHaveLength(22)
+    }
+
+    // Withdrawal removes an offer from the page, detail and non-current card
+    // count even after the campaign has ended.
+    const withdrawOne = await makeApprovedBatch(db, {
+      items: [{ offerId: manifest[0]!.offerId, offerVersionId: null, action: 'withdraw' }],
+    })
+    await commitPublicationBatch(db.app, {
+      batchId: withdrawOne.batchId,
+      expectedManifestHashHex: withdrawOne.manifestHashHex,
+    })
+
+    const endedPage = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}/pages/1/offers?asOf=2027-02-01`
+    )
+    expect(endedPage.status).toBe(200)
+    const endedPageBody = (await endedPage.json()) as { offers: Array<{ offerId: string }> }
+    expect(endedPageBody.offers).toHaveLength(21)
+    expect(endedPageBody.offers.map((offer) => offer.offerId)).not.toContain(manifest[0]!.offerId)
+
+    const endedDetail = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}?asOf=2027-02-01&limit=50`
+    )
+    expect(endedDetail.status).toBe(200)
+    const endedDetailBody = (await endedDetail.json()) as {
+      status: string
+      offers: Array<{ offerId: string }>
+      pageOfferCount: number
+    }
+    expect(endedDetailBody.status).toBe('ended')
+    expect(endedDetailBody.offers).toHaveLength(23)
+    expect(endedDetailBody.pageOfferCount).toBe(23)
+    expect(endedDetailBody.offers.map((offer) => offer.offerId)).not.toContain(manifest[0]!.offerId)
+
+    const endedCards = await app.request(
+      `http://rumaq.test/api/v1/campaigns?status=ended&asOf=2027-02-01&regionId=${source.regionId}`
+    )
+    expect(endedCards.status).toBe(200)
+    const endedCardsBody = (await endedCards.json()) as {
+      items: Array<{ campaignId: string; verifiedOfferCount: number }>
+    }
+    expect(
+      endedCardsBody.items.find((entry) => entry.campaignId === campaign.campaignId)
+    ).toMatchObject({ verifiedOfferCount: 23 })
+
     // 404 on unknown pageNo & unknown campaignId; 400 on invalid pageNo
     expect(
       (
@@ -2636,7 +2772,7 @@ describePg('public offers search contract (#999)', () => {
     expect(unknownBody.categoryCounts).toEqual(expectedCounts)
   })
 
-  test('seeded hidden Hijrah Meatshop source is excluded from /meta, /home, /offers, and /campaigns', async () => {
+  test('seeded hidden Hijrahfood Meatshop source is excluded from /meta, /home, /offers, and /campaigns', async () => {
     const db = pgDb()
     const app = makeApp(db)
 

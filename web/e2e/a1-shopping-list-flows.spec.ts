@@ -301,7 +301,7 @@ test.describe('Shopping list catalog-add & move flows (2026-12-28)', () => {
     const mergedRow = option.getByTestId('catalog-option-merged')
     await expect(mergedRow).toHaveCSS('align-items', 'center')
     const metaRow = option.getByTestId('catalog-option-meta')
-    await expect(metaRow.getByText('Superindo')).toBeVisible()
+    await expect(metaRow.getByText('Super Indo')).toBeVisible()
     await expect(option.getByTestId('expiry-badge')).toHaveCount(0)
     const priceRow = option.getByTestId('catalog-option-price')
     await expect(priceRow).toContainText(/34\.900/)

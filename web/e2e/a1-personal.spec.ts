@@ -8,6 +8,7 @@ import {
 } from '../src/fixtures/catalog-fixtures'
 import { readDeviceLineGeometry, readPersonalHeaderGeometry } from './a1-helpers'
 import { E2E_LOCALES, GUEST_STORE_KEY, gotoWithLocale, seedSignedInHint } from './helpers'
+import { copy } from './i18n'
 
 test.describe('A1 personal headers, Watchlist counts & guest device line (#1125, #1161)', () => {
   test('guest keyword cards keep a long match count inside the card at 320 and 390 (#1125)', async ({
@@ -195,8 +196,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await gotoWithLocale(page, '/watchlist', 'id')
-      await expect(page.getByText('Superindo', { exact: true })).toBeVisible()
-      await expect(page.getByText('Superindo…')).toHaveCount(0)
+      await expect(page.getByText('Super Indo', { exact: true })).toBeVisible()
+      await expect(page.getByText('Super Indo…')).toHaveCount(0)
       await expect(page.getByText('Superindo (Jabodetabek-Palembang)')).toHaveCount(0)
       await expect(page.getByTestId('expiry-badge')).toHaveText('Besok')
       await expect(page.getByText('Termurah dari 2 toko')).toBeVisible()
@@ -204,7 +205,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
       const geometry = await page.evaluate(() => {
         const article = document.querySelector('main#main-content article')
         const storeLabel = Array.from(article?.querySelectorAll('span') ?? []).find(
-          (el) => el.textContent?.trim() === 'Superindo' && el.classList.contains('break-words')
+          (el) =>
+            el.textContent?.trim() === 'Super Indo' && el.classList.contains('whitespace-nowrap')
         )
         const storeChip = storeLabel?.parentElement
         const expiry = article?.querySelector('[data-testid="expiry-badge"]')
@@ -382,7 +384,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
         // Guest clear-local is a soft-berry trigger on its own row inside the
         // Privasi & Atribusi panel, below the Privasi/Kredit links.
         const clearButton = page.getByRole('button', {
-          name: locale === 'id' ? /Hapus data lokal perangkat ini/i : /Clear local device data/i,
+          name: copy(locale, 'profile.clearLocalCta'),
         })
         await expect(clearButton).toBeVisible()
         const clearContext = await clearButton.evaluate((el) => {
@@ -472,8 +474,8 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
               )
             }, route.summaryLabel)
             expect(gap, 'guest Shopping title must not add vertical space').not.toBeNull()
-            expect(gap!).toBeGreaterThanOrEqual(23)
-            expect(gap!).toBeLessThanOrEqual(25)
+            expect(gap!).toBeGreaterThanOrEqual(15)
+            expect(gap!).toBeLessThanOrEqual(17)
           }
           if (route.path.startsWith('/profile')) {
             await assertGuestProfile()
@@ -744,7 +746,9 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           )
         }
         expect(watchlistNonEmpty.gap, `Watchlist non-empty gap at ${width}px`).not.toBeNull()
-        expect(watchlistNonEmpty.gap!).toBeGreaterThanOrEqual(16)
+        // The compact root `space-y-4` rhythm measures ~15px against the last
+        // line box (same 1px measurement spread as the guest Shopping title).
+        expect(watchlistNonEmpty.gap!).toBeGreaterThanOrEqual(15)
         expect(watchlistNonEmpty.gap!).toBeLessThanOrEqual(32)
         expect(watchlistNonEmpty.scrollWidth).toBeLessThanOrEqual(watchlistNonEmpty.innerWidth)
 
@@ -767,7 +771,7 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           )
         }
         expect(watchlistEmpty.gap, `Watchlist empty gap at ${width}px`).not.toBeNull()
-        expect(watchlistEmpty.gap!).toBeGreaterThanOrEqual(16)
+        expect(watchlistEmpty.gap!).toBeGreaterThanOrEqual(15)
         expect(watchlistEmpty.gap!).toBeLessThanOrEqual(32)
         expect(watchlistEmpty.scrollWidth).toBeLessThanOrEqual(watchlistEmpty.innerWidth)
       }

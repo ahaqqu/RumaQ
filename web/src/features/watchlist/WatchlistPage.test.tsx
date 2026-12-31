@@ -787,7 +787,7 @@ describe('WatchlistPage', () => {
       'items-end',
       'self-stretch'
     )
-    const productStoreChip = within(productSection).getByText('Superindo').parentElement
+    const productStoreChip = within(productSection).getByText('Super Indo').parentElement
     expect(productStoreChip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
     expect(productStoreChip?.parentElement).toHaveClass('flex', 'flex-wrap')
     // Left meta chips still float to the bottom border of the row.
@@ -816,7 +816,7 @@ describe('WatchlistPage', () => {
     // owner refinement 2026-12-30). Keyword titles use the same berry color as
     // the "Kata kunci dipantau" heading, and the match count is a clickable
     // link with the promos search query.
-    const keywordStoreChip = within(keywordSection).getByText('Superindo').parentElement
+    const keywordStoreChip = within(keywordSection).getByText('Super Indo').parentElement
     expect(keywordStoreChip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
     const keywordTitle = within(keywordSection).getByRole('heading', { name: 'minyak goreng' })
     expect(keywordTitle).toHaveClass('text-berry-deep')
@@ -1012,7 +1012,7 @@ describe('WatchlistPage', () => {
     }
   })
 
-  it('shows the full retailer name in the store chip and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-30)', async () => {
+  it('shows the shared short retailer name in the store chip and fits an Rp 250.000 price in the compact aside (owner refinement 2026-12-30)', async () => {
     const bigOffer = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001212',
       productId: OFFER_SANIA.product.id,
@@ -1063,12 +1063,12 @@ describe('WatchlistPage', () => {
       'text-berry-deep'
     )
     expect(price.parentElement?.parentElement?.parentElement).toHaveClass('w-[88px]', 'shrink-0')
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
-    expect(screen.queryByText('Superindo…')).not.toBeInTheDocument()
+    expect(screen.getByText('Super Indo')).toBeInTheDocument()
+    expect(screen.queryByText('Super Indo…')).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo (Jabodetabek-Palembang)')).not.toBeInTheDocument()
-    const chip = screen.getByText('Superindo').parentElement
+    const chip = screen.getByText('Super Indo').parentElement
     expect(chip).toHaveClass('max-w-full', 'gap-1', 'px-1.5', 'py-0.5')
-    expect(chip?.textContent).toBe('Superindo')
+    expect(chip?.textContent).toBe('Super Indo')
   })
 
   it('renders English singular counts and hides availability when offers share one store (#1128)', async () => {
@@ -1125,7 +1125,7 @@ describe('WatchlistPage', () => {
     expect(screen.queryByText('Available at 1 store')).not.toBeInTheDocument()
     expect(screen.queryByText('Tersedia di 1 toko')).not.toBeInTheDocument()
     // Single-store scope hides the store chip under the same ≥2 rule as cards.
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo')).not.toBeInTheDocument()
     expect(screen.queryByText(/Termurah dari/)).not.toBeInTheDocument()
     expect(screen.queryByText('1 products')).not.toBeInTheDocument()
     expect(screen.queryByText('1 keywords')).not.toBeInTheDocument()

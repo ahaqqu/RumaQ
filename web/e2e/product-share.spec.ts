@@ -119,7 +119,7 @@ async function readPagerCoverage(page: Page): Promise<PagerCoverage[]> {
     const hero = document.querySelector<HTMLElement>('.a1-hero')
     const buttons = Array.from(
       document.querySelectorAll<HTMLElement>(
-        '[data-testid="campaign-items-pager-prev"], [data-testid="campaign-items-pager-next"]'
+        '[data-testid="campaign-brochure-pager-prev"], [data-testid="campaign-brochure-pager-next"]'
       )
     )
     return buttons.map((button) => {
@@ -347,7 +347,7 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
         await expect(button).toBeVisible()
       })
 
-      test(`campaign detail share button in the header, fallback sheet, wa.me link and copy at ${vp.label}px (${locale})`, async ({
+      test(`campaign detail share button above the hero, fallback sheet, wa.me link and copy at ${vp.label}px (${locale})`, async ({
         page,
         context,
       }) => {
@@ -356,13 +356,14 @@ test.describe('Share fallback sheet at 360/390 in id/en (#1139)', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height })
         await gotoWithLocale(
           page,
-          `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+          `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure&fixture=partial-total`,
           locale
         )
 
         const labels = copyFor(locale)
-        const header = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
-        const button = header.getByRole('button', { name: labels.campaignButton, exact: true })
+        const button = page
+          .locator('main')
+          .getByRole('button', { name: labels.campaignButton, exact: true })
         await expect(button).toBeVisible()
         await expect(button).toHaveClass(/a1-secondary-cta/)
         const box = await button.boundingBox()

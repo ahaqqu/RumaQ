@@ -555,7 +555,7 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         await page.getByRole('button', { name: expandBrochure }).click()
         const zoomDialog = page.getByRole('dialog')
         await expect(zoomDialog).toBeVisible()
-        await expect(zoomDialog).toHaveClass(/a1-panel/)
+        await expect(zoomDialog).toHaveAttribute('data-testid', 'brochure-fullscreen')
         await page.keyboard.press('Escape')
         await expect(zoomDialog).toHaveCount(0)
 

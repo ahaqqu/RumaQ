@@ -1,24 +1,22 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
 import {
   BookOpen,
   Check,
-  ChevronLeft,
-  ChevronRight,
   ExternalLink,
   Eye,
   Heart,
+  Info,
   Maximize2,
-  Package,
-  Plus,
+  ShoppingBag,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { parseEvidenceBbox, type EvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
-import { ModalDialog } from '../../components/ModalDialog'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
+import { useIsMember } from '../../lib/member-preference'
 import type { PersonalActionsResult } from '../../lib/personal-actions'
 import {
   formatIdr,
@@ -27,8 +25,10 @@ import {
   formatWibDateRange,
 } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
-import { clampPageIndex, steppedPageNo } from './BrochurePager'
+import { BrochureFullscreen, type BrochurePopupAnchor } from './BrochureFullscreen'
+import { BrochurePager, clampPageIndex, steppedPageNo } from './BrochurePager'
 import { normalizeBboxKey, type BrochurePageDto } from './brochure-evidence'
+import { useBrochureSwipe } from './use-brochure-swipe'
 
 export type { BrochurePageDto } from './brochure-evidence'
 
@@ -37,6 +37,68 @@ export interface BrochureHotspotGroup {
   bbox: EvidenceBbox
   offers: PublicOfferDto[]
   primaryPriceLabel: string
+}
+
+const BROCHURE_ACTION_BASE =
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold'
+const BROCHURE_ACTION_CLASS = `${BROCHURE_ACTION_BASE} a1-secondary-cta text-a1-cream`
+const BROCHURE_ACTION_SELECTED_CLASS = `${BROCHURE_ACTION_BASE} a1-berry-cta border border-berry text-white`
+
+const INSTAGRAM_HANDLE_PATTERN =
+  /(?<![A-Za-z0-9._])@([A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?)(?![A-Za-z0-9._])/
+
+/**
+ * Resolves an Instagram `@handle` inside an attribution string only when the
+ * page's own source URL is Instagram. The handle opens the public profile in a
+ * new tab; the source CTA still opens the exact post.
+ */
+function resolveInstagramProfileLink(
+  sourceUrl: string | null,
+  attribution: string
+): { start: number; end: number; href: string } | null {
+  if (!sourceUrl) {
+    return null
+  }
+  let hostname: string
+  try {
+    hostname = new URL(sourceUrl).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+  if (hostname !== 'instagram.com' && !hostname.endsWith('.instagram.com')) {
+    return null
+  }
+  const match = INSTAGRAM_HANDLE_PATTERN.exec(attribution)
+  const handle = match?.[1]
+  if (!match || !handle) {
+    return null
+  }
+  return {
+    start: match.index,
+    end: match.index + match[0].length,
+    href: `https://www.instagram.com/${handle}/`,
+  }
+}
+
+function renderAttributionText(attribution: string, sourceUrl: string | null) {
+  const profile = resolveInstagramProfileLink(sourceUrl, attribution)
+  if (!profile) {
+    return attribution
+  }
+  return (
+    <>
+      {attribution.slice(0, profile.start)}
+      <a
+        href={profile.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="rounded-sm font-bold text-gold underline decoration-gold/60 underline-offset-2 transition-colors hover:text-a1-gold-hi focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi"
+      >
+        {attribution.slice(profile.start, profile.end)}
+      </a>
+      {attribution.slice(profile.end)}
+    </>
+  )
 }
 
 function lowestOfferPriceAmount(offer: PublicOfferDto): number | null {
@@ -119,40 +181,157 @@ export interface BrochureViewerProps {
   pageOffers?: readonly PublicOfferDto[]
   personal?: PersonalActionsResult
   muted?: boolean
+  /**
+   * Upcoming/withdrawn campaign product facts stay visible, but their public
+   * product-detail reader has no upcoming/withdrawn status and would 404, so
+   * the Detail action is suppressed (PR #1350 review A1).
+   */
+  productDetailLinkEnabled?: boolean
+  /**
+   * URL-backed overlay requests. The validated search is the source of truth
+   * after hydration: a local open/close updates the URL, and Back/Forward or a
+   * deep link changes these props and is mirrored into local overlay state
+   * (A3/A4). During SSR/hydration the parent passes false so the first client
+   * render matches the server HTML.
+   */
+  fullscreenRequested?: boolean
+  popupRequested?: boolean
+  onViewStateChange?: (patch: {
+    bbox?: string | null
+    fullscreen?: boolean
+    popup?: boolean
+  }) => void
 }
 
-function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
+interface SelectedProductPanelProps {
+  group: BrochureHotspotGroup
+  locale: AppLocale
+  muted: boolean
+  personal?: PersonalActionsResult
+  testId: string
+  compact?: boolean
+  productDetailLinkEnabled?: boolean
+}
+
+/**
+ * Selected brochure tile details shown directly under the page (inline) or in
+ * the tile-side popup (fullscreen). The old thumbnail, “Produk dari ubin
+ * brosur” heading and outer panel were removed (owner refinement 2026-12-31) so
+ * the single bordered product card sits immediately below the brochure image.
+ */
+function SelectedProductPanel({
+  group,
+  locale,
+  muted,
+  personal,
+  testId,
+  compact = false,
+  productDetailLinkEnabled = true,
+}: SelectedProductPanelProps) {
   const { t } = useTranslation()
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const image = offer.product.image ?? null
-  const imageUrl = image?.url ?? null
-  const isIllustrative = image?.kind === 'illustrative_placeholder'
-  const showImage = Boolean(imageUrl) && failedUrl !== imageUrl
+  const isMember = useIsMember()
 
   return (
-    <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-a1-gold-line-mid bg-surface-2">
-      {showImage && imageUrl ? (
-        <>
-          <img
-            src={imageUrl}
-            alt={formatProductTitle(offer.product)}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailedUrl(imageUrl)}
-            className="h-full w-full object-contain"
-          />
-          {isIllustrative ? (
-            <span
-              data-testid="brochure-selected-illustrative-badge"
-              className="absolute bottom-0 left-0 right-0 bg-a1-espresso/90 px-1 py-0.5 text-center text-xs leading-tight font-bold text-a1-cream"
+    <div data-testid={testId} className="text-left text-ink">
+      <ul className={compact ? 'space-y-2' : 'space-y-3'}>
+        {group.offers.map((offer) => {
+          const descriptor = formatProductDescriptor(offer.product, locale)
+          const productTitle = formatProductTitle(offer.product)
+          const inShopping = personal?.isOfferInShopping(offer.offerId) ?? false
+          const isWatched = personal?.isProductWatched(offer.product.id) ?? false
+
+          return (
+            <li
+              key={offer.offerId}
+              data-testid={`${testId}-offer-${offer.offerId}`}
+              className={cn(
+                'rounded-xl border border-a1-gold-line-mid bg-surface text-ink',
+                compact ? 'space-y-2 p-2.5' : 'space-y-2.5 p-3'
+              )}
             >
-              {t('product.illustrativePhotoShort')}
-            </span>
-          ) : null}
-        </>
-      ) : (
-        <Package className="h-6 w-6 text-ink-3" aria-hidden="true" />
-      )}
+              <div className={compact ? 'pr-10' : undefined}>
+                {productTitle ? (
+                  <h4 className="text-sm font-bold text-ink">{productTitle}</h4>
+                ) : null}
+                {descriptor ? <p className="text-xs font-medium text-ink-3">{descriptor}</p> : null}
+              </div>
+
+              <ConditionBadges
+                prices={offer.prices}
+                memberRequired={offer.memberRequired}
+                multiBuyQuantity={offer.multiBuyQuantity}
+                multiBuyTotal={offer.multiBuyTotal}
+                quantityLimit={offer.quantityLimit}
+                pwpMinSpendIdr={offer.pwpMinSpendIdr}
+                referenceBasis={offer.referenceBasis}
+                referenceAmount={offer.referenceAmount}
+                muted={muted}
+                locale={locale}
+                chipVariant="card"
+                isMember={isMember}
+                conditionOffer={offer}
+              />
+
+              <p className="text-xs font-medium text-ink-3">
+                {t('truth.validRange', {
+                  dateRange: formatWibDateRange(offer.validFrom, offer.validUntilInclusive, locale),
+                })}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {productDetailLinkEnabled ? (
+                  <Link
+                    to="/products/$productId"
+                    params={{ productId: offer.product.id }}
+                    className={BROCHURE_ACTION_CLASS}
+                  >
+                    <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('campaigns.viewProductDetail')}</span>
+                  </Link>
+                ) : null}
+
+                {personal ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={muted}
+                      aria-pressed={inShopping}
+                      onClick={() => void personal.toggleOfferInShopping(offer)}
+                      className={
+                        inShopping ? BROCHURE_ACTION_SELECTED_CLASS : BROCHURE_ACTION_CLASS
+                      }
+                    >
+                      {inShopping ? (
+                        <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>
+                        {inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-pressed={isWatched}
+                      onClick={() => void personal.toggleProductWatch(offer)}
+                      className={isWatched ? BROCHURE_ACTION_SELECTED_CLASS : BROCHURE_ACTION_CLASS}
+                    >
+                      <Heart
+                        className={cn('h-4 w-4 shrink-0', isWatched && 'fill-current')}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isWatched ? t('truth.watchingProduct') : t('truth.watchProduct')}
+                      </span>
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -160,7 +339,7 @@ function SelectedOfferThumbnail({ offer }: { offer: PublicOfferDto }) {
 /**
  * Keyboard-complete original brochure viewer supporting lazy image loading, missing-image
  * fallback with direct official source link, ArrowLeft/ArrowRight navigation, interactive
- * clickable product hotspots (grouped for split tiles), and zoom modal.
+ * clickable product hotspots (grouped for split tiles), and a fullscreen lightbox.
  */
 export function BrochureViewer({
   campaignTitle,
@@ -175,14 +354,29 @@ export function BrochureViewer({
   pageOffers = [],
   personal,
   muted = false,
+  productDetailLinkEnabled = true,
+  fullscreenRequested = false,
+  popupRequested = false,
+  onViewStateChange,
 }: BrochureViewerProps) {
   const { i18n, t } = useTranslation()
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
 
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set())
-  const [zoomOpen, setZoomOpen] = useState(false)
+  const [fullscreenOpen, setFullscreenOpen] = useState(fullscreenRequested)
   const [showHotspots, setShowHotspots] = useState(true)
+  const [popupSelection, setPopupSelection] = useState<{
+    groupKey: string
+    rect: BrochurePopupAnchor
+  } | null>(null)
+  const [popupRestorePending, setPopupRestorePending] = useState(
+    popupRequested && fullscreenRequested
+  )
+  const [mirroredFullscreenRequest, setMirroredFullscreenRequest] = useState(fullscreenRequested)
+  const [mirroredPopupRequest, setMirroredPopupRequest] = useState(
+    popupRequested && fullscreenRequested
+  )
 
   const totalPages = pages.length
   const safeIndex = clampPageIndex(activePageNo, totalPages)
@@ -204,15 +398,65 @@ export function BrochureViewer({
   )
   const hasHotspots = hotspotGroups.length > 0
 
-  const [mirroredSelectionContext, setMirroredSelectionContext] = useState(
-    `${displayPageNo}:${highlightKey ?? ''}`
-  )
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(highlightKey)
+  const [lastLocalSelectionKey, setLastLocalSelectionKey] = useState<string | null>(highlightKey)
+  const [mirroredPageNo, setMirroredPageNo] = useState(displayPageNo)
+  const [mirroredHighlightKey, setMirroredHighlightKey] = useState<string | null>(highlightKey)
 
-  const selectionContext = `${displayPageNo}:${highlightKey ?? ''}`
-  if (selectionContext !== mirroredSelectionContext) {
-    setMirroredSelectionContext(selectionContext)
-    setSelectedGroupKey(highlightKey)
+  // Selection is URL-backed for the product-detail return path. Local
+  // selections reach the URL through replace navigation; only an externally
+  // changed highlight (page change, browser back, deep link) should reset the
+  // local selection or close the popup.
+  if (mirroredPageNo !== displayPageNo) {
+    setMirroredPageNo(displayPageNo)
+    setMirroredHighlightKey(highlightKey)
+    setLastLocalSelectionKey(highlightKey)
+    setPopupRestorePending(false)
+    if (selectedGroupKey !== highlightKey) {
+      setSelectedGroupKey(highlightKey)
+    }
+    if (popupSelection !== null) {
+      setPopupSelection(null)
+    }
+  } else if (mirroredHighlightKey !== highlightKey) {
+    setMirroredHighlightKey(highlightKey)
+    if (highlightKey !== lastLocalSelectionKey) {
+      setLastLocalSelectionKey(highlightKey)
+      setPopupRestorePending(false)
+      setSelectedGroupKey(highlightKey)
+      setPopupSelection(null)
+    }
+  }
+
+  // Search is authoritative after hydration. Only react when the URL-backed
+  // request itself changes: local clicks update local state first and then
+  // emit the same value to the URL, so the resulting prop change is a no-op
+  // here. Same-route Back/Forward and deep links flip these props and reopen
+  // or dismiss the dialog/popup (A4).
+  if (mirroredFullscreenRequest !== fullscreenRequested) {
+    setMirroredFullscreenRequest(fullscreenRequested)
+    if (fullscreenRequested) {
+      setFullscreenOpen(true)
+      if (popupRequested && popupSelection === null) {
+        setPopupRestorePending(true)
+      }
+    } else {
+      setFullscreenOpen(false)
+      setPopupRestorePending(false)
+      setPopupSelection(null)
+    }
+  }
+  if (mirroredPopupRequest !== (popupRequested && fullscreenRequested)) {
+    const popupRequest = popupRequested && fullscreenRequested
+    setMirroredPopupRequest(popupRequest)
+    if (popupRequest) {
+      if (popupSelection === null) {
+        setPopupRestorePending(true)
+      }
+    } else {
+      setPopupRestorePending(false)
+      setPopupSelection(null)
+    }
   }
 
   const selectedGroup = selectedGroupKey
@@ -242,7 +486,18 @@ export function BrochureViewer({
     }
   }
 
+  const swipeHandlers = useBrochureSwipe({
+    onSwipeLeft: goNext,
+    onSwipeRight: goPrev,
+  })
+
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // The fullscreen dialog owns ArrowLeft/ArrowRight while it is open (A2):
+    // stand down so a press does not start a second navigation attempt from
+    // this handler while the dialog is handling the keys.
+    if (fullscreenOpen) {
+      return
+    }
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
       goPrev()
@@ -252,7 +507,144 @@ export function BrochureViewer({
     }
   }
 
-  const renderHotspotOverlays = (testIdPrefix: string) => (
+  const emitViewStateChange = (patch: {
+    bbox?: string | null
+    fullscreen?: boolean
+    popup?: boolean
+  }) => {
+    onViewStateChange?.(patch)
+  }
+
+  const closeFullscreen = () => {
+    setPopupRestorePending(false)
+    setFullscreenOpen(false)
+    setPopupSelection(null)
+    emitViewStateChange({ fullscreen: false, popup: false })
+  }
+
+  const closePopup = () => {
+    setLastLocalSelectionKey(null)
+    setPopupRestorePending(false)
+    setSelectedGroupKey(null)
+    setPopupSelection(null)
+    emitViewStateChange({ bbox: null, popup: false })
+  }
+
+  const toggleHotspots = () => {
+    const next = !showHotspots
+    setShowHotspots(next)
+    if (!next) {
+      const hadOpenPopup = popupSelection !== null || popupRestorePending
+      setPopupRestorePending(false)
+      setPopupSelection(null)
+      if (hadOpenPopup) {
+        emitViewStateChange({ popup: false })
+      }
+    }
+  }
+
+  const handleHotspotClick = (
+    group: BrochureHotspotGroup,
+    event: ReactMouseEvent<HTMLButtonElement>,
+    mode: 'inline' | 'fullscreen'
+  ) => {
+    const isSelected = group.key === selectedGroup?.key
+    // An inline selection survives opening the fullscreen viewer, but its
+    // popup has not been placed yet. The first fullscreen tap on that same
+    // hotspot should open the popup instead of toggling the selection off.
+    const popupOpenForGroup = mode === 'fullscreen' && popupSelection?.groupKey === group.key
+    if (isSelected && (mode === 'inline' || popupOpenForGroup)) {
+      setLastLocalSelectionKey(null)
+      setPopupRestorePending(false)
+      setSelectedGroupKey(null)
+      setPopupSelection(null)
+      emitViewStateChange({ bbox: null, popup: false })
+      return
+    }
+    setLastLocalSelectionKey(group.key)
+    setPopupRestorePending(false)
+    setSelectedGroupKey(group.key)
+    if (mode === 'fullscreen') {
+      const rect = event.currentTarget.getBoundingClientRect()
+      setPopupSelection({
+        groupKey: group.key,
+        rect: {
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+        },
+      })
+      emitViewStateChange({ bbox: group.key, popup: true })
+    } else {
+      setPopupSelection(null)
+      emitViewStateChange({ bbox: group.key, popup: false })
+    }
+  }
+
+  useEffect(() => {
+    if (!fullscreenOpen) {
+      return
+    }
+    // A viewport change invalidates the tile rect the popup was positioned against.
+    const handleResize = () => {
+      if (popupSelection === null && !popupRestorePending) {
+        return
+      }
+      setPopupRestorePending(false)
+      setPopupSelection(null)
+      onViewStateChange?.({ popup: false })
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [fullscreenOpen, popupRestorePending, popupSelection, onViewStateChange])
+
+  // Returning from product detail restores the fullscreen popup too. The
+  // anchor rect is not URL data, so measure the restored hotspot once its
+  // image is laid out and the page offers have resolved.
+  useEffect(() => {
+    if (!fullscreenOpen || !popupRestorePending || !selectedGroupKey || !selectedGroup) {
+      return
+    }
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let attempts = 0
+    const tryPlace = () => {
+      if (cancelled) {
+        return
+      }
+      const hotspot = document.querySelector<HTMLElement>(
+        `[data-testid="brochure-fullscreen"] [data-testid="brochure-zoom-hotspot-${selectedGroupKey}"]`
+      )
+      const rect = hotspot?.getBoundingClientRect()
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setPopupRestorePending(false)
+        setPopupSelection({
+          groupKey: selectedGroupKey,
+          rect: {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+          },
+        })
+        return
+      }
+      attempts += 1
+      if (attempts < 300) {
+        timer = setTimeout(tryPlace, 16)
+      }
+    }
+    timer = setTimeout(tryPlace, 0)
+    return () => {
+      cancelled = true
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
+    }
+  }, [fullscreenOpen, popupRestorePending, selectedGroup, selectedGroupKey])
+
+  const renderHotspotOverlays = (testIdPrefix: string, mode: 'inline' | 'fullscreen') => (
     <>
       {validBbox && !hotspotGroups.some((g) => g.key === highlightKey) ? (
         <div
@@ -291,7 +683,7 @@ export function BrochureViewer({
                 data-testid={`${testIdPrefix}-hotspot-${group.key}`}
                 aria-pressed={isSelected}
                 aria-label={ariaLabel}
-                onClick={() => setSelectedGroupKey(isSelected ? null : group.key)}
+                onClick={(event) => handleHotspotClick(group, event, mode)}
                 className={cn(
                   'group absolute cursor-pointer rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry',
                   isSelected
@@ -326,126 +718,18 @@ export function BrochureViewer({
     </>
   )
 
-  const renderSelectedProductPanel = (testId: string) => {
+  const renderSelectedProductPanel = (testId: string, compact = false) => {
     if (!selectedGroup) return null
     return (
-      <div data-testid={testId} className="a1-panel space-y-3 rounded-2xl p-3.5 text-left text-ink">
-        <p className="text-xs font-extrabold uppercase tracking-wide text-berry-deep">
-          {selectedGroup.offers.length > 1
-            ? t('campaigns.selectedProductMultiTitle', { count: selectedGroup.offers.length })
-            : t('campaigns.selectedProductTitle')}
-        </p>
-
-        <ul className="space-y-2.5">
-          {selectedGroup.offers.map((offer) => {
-            const descriptor = formatProductDescriptor(offer.product, locale)
-            const productTitle = formatProductTitle(offer.product)
-            const inShopping = personal?.isOfferInShopping(offer.offerId) ?? false
-            const isWatched = personal?.isProductWatched(offer.product.id) ?? false
-
-            return (
-              <li
-                key={offer.offerId}
-                data-testid={`${testId}-offer-${offer.offerId}`}
-                className="flex flex-col gap-3 rounded-xl border border-a1-gold-line-mid bg-surface p-3 text-ink sm:flex-row sm:items-start"
-              >
-                <SelectedOfferThumbnail offer={offer} />
-
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div>
-                    {productTitle ? (
-                      <h4 className="text-sm font-bold text-ink">{productTitle}</h4>
-                    ) : null}
-                    {descriptor ? (
-                      <p className="text-xs font-medium text-ink-3">{descriptor}</p>
-                    ) : null}
-                  </div>
-
-                  <ConditionBadges
-                    prices={offer.prices}
-                    memberRequired={offer.memberRequired}
-                    multiBuyQuantity={offer.multiBuyQuantity}
-                    multiBuyTotal={offer.multiBuyTotal}
-                    quantityLimit={offer.quantityLimit}
-                    pwpMinSpendIdr={offer.pwpMinSpendIdr}
-                    referenceBasis={offer.referenceBasis}
-                    referenceAmount={offer.referenceAmount}
-                    muted={muted}
-                    locale={locale}
-                  />
-
-                  <p className="text-xs font-medium text-ink-3">
-                    {t('truth.validRange', {
-                      dateRange: formatWibDateRange(
-                        offer.validFrom,
-                        offer.validUntilInclusive,
-                        locale
-                      ),
-                    })}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Link
-                      to="/products/$productId"
-                      params={{ productId: offer.product.id }}
-                      onClick={() => setZoomOpen(false)}
-                      className="a1-secondary-cta inline-flex min-h-[44px] items-center justify-center rounded-xl px-3.5 text-xs font-bold text-a1-cream"
-                    >
-                      {t('campaigns.viewProductDetail')}
-                    </Link>
-
-                    {personal ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={muted}
-                          aria-pressed={inShopping}
-                          onClick={() => void personal.toggleOfferInShopping(offer)}
-                          className={cn(
-                            'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold',
-                            inShopping
-                              ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
-                              : 'a1-gold-cta border border-transparent text-a1-espresso'
-                          )}
-                        >
-                          {inShopping ? (
-                            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          )}
-                          <span>
-                            {inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-pressed={isWatched}
-                          onClick={() => void personal.toggleProductWatch(offer)}
-                          className={cn(
-                            'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors',
-                            isWatched
-                              ? 'border-berry/30 bg-berry-soft text-berry-deep'
-                              : 'border-line-control bg-surface text-ink hover:bg-surface-2'
-                          )}
-                        >
-                          <Heart
-                            className={cn('h-4 w-4 shrink-0', isWatched && 'fill-current')}
-                            aria-hidden="true"
-                          />
-                          <span>
-                            {isWatched ? t('truth.watchingProduct') : t('truth.watchProduct')}
-                          </span>
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+      <SelectedProductPanel
+        group={selectedGroup}
+        locale={locale}
+        muted={muted}
+        personal={personal}
+        testId={testId}
+        compact={compact}
+        productDetailLinkEnabled={productDetailLinkEnabled}
+      />
     )
   }
 
@@ -480,6 +764,10 @@ export function BrochureViewer({
     page: displayPageNo,
     total: totalPages,
   })
+  const popupGroup =
+    showHotspots && selectedGroup && popupSelection?.groupKey === selectedGroup.key
+      ? selectedGroup
+      : null
 
   return (
     <section
@@ -489,43 +777,59 @@ export function BrochureViewer({
       className="a1-panel-dark space-y-3 rounded-2xl p-4 focus-visible:outline-2"
     >
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {hasHotspots ? (
-            <button
-              type="button"
-              data-testid="brochure-toggle-hotspots"
-              aria-pressed={showHotspots}
-              aria-label={
-                showHotspots
-                  ? t('campaigns.productBoxesToggleOn')
-                  : t('campaigns.productBoxesToggleOff')
-              }
-              onClick={() => setShowHotspots((v) => !v)}
-              className={cn(
-                'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold',
-                showHotspots
-                  ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
-                  : 'a1-secondary-cta text-a1-cream'
-              )}
-            >
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              <span>{t('campaigns.productBoxesToggle')}</span>
-            </button>
-          ) : null}
-
+        {hasHotspots ? (
           <button
             type="button"
-            disabled={!showImage}
-            onClick={() => setZoomOpen(true)}
-            className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
+            data-testid="brochure-toggle-hotspots"
+            aria-pressed={showHotspots}
+            aria-label={
+              showHotspots
+                ? t('campaigns.productBoxesToggleOn')
+                : t('campaigns.productBoxesToggleOff')
+            }
+            onClick={toggleHotspots}
+            className={cn(
+              'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold',
+              showHotspots
+                ? 'a1-berry-cta border border-berry text-white'
+                : 'a1-secondary-cta text-a1-cream'
+            )}
           >
-            <Maximize2 className="h-4 w-4" aria-hidden="true" />
-            <span>{t('campaigns.expandBrochure')}</span>
+            <Eye className="h-4 w-4" aria-hidden="true" />
+            <span>{t('campaigns.productBoxesToggle')}</span>
           </button>
-        </div>
+        ) : null}
+
+        <button
+          type="button"
+          disabled={!showImage}
+          onClick={() => {
+            setPopupRestorePending(false)
+            setPopupSelection(null)
+            setFullscreenOpen(true)
+            emitViewStateChange({ fullscreen: true, popup: false })
+          }}
+          className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
+        >
+          <Maximize2 className="h-4 w-4" aria-hidden="true" />
+          <span>{t('campaigns.expandBrochure')}</span>
+        </button>
       </div>
 
-      <div className="flex min-h-[320px] items-center justify-center overflow-hidden rounded-xl border border-a1-gold-line-mid bg-a1-espresso">
+      <div className="flex items-center justify-center">
+        <BrochurePager
+          activePageNo={activePageNo}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          ariaLabel={t('campaigns.brochurePagerLabel')}
+          testId="campaign-brochure-pager"
+        />
+      </div>
+
+      <div
+        {...swipeHandlers}
+        className="flex min-h-[320px] touch-pan-y items-center justify-center overflow-hidden rounded-xl border border-a1-gold-line-mid bg-a1-espresso"
+      >
         {showImage && pageUrl ? (
           <div className="relative inline-block max-w-full">
             <img
@@ -533,10 +837,12 @@ export function BrochureViewer({
               alt={altText}
               loading="lazy"
               decoding="async"
+              draggable={false}
+              onDragStart={(event) => event.preventDefault()}
               onError={() => markFailed(pageUrl)}
-              className="block max-h-[600px] w-auto object-contain"
+              className="block max-h-[600px] w-auto select-none object-contain"
             />
-            {renderHotspotOverlays('brochure')}
+            {renderHotspotOverlays('brochure', 'inline')}
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 p-6 text-center text-a1-cream-2">
@@ -559,10 +865,13 @@ export function BrochureViewer({
 
       {renderSelectedProductPanel('brochure-selected-product-panel')}
 
-      <p className="text-xs text-a1-muted">{copy.campaignKeyboardHint}</p>
-
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-a1-gold-line-mid pt-3 text-xs text-a1-cream-2">
-        <span>{copy.campaignAttributionFooter(currentPage.attribution ?? retailerName)}</span>
+        <span>
+          {renderAttributionText(
+            copy.campaignAttributionFooter(currentPage.attribution ?? retailerName),
+            pageSourceUrl
+          )}
+        </span>
         {pageSourceUrl ? (
           <a
             href={pageSourceUrl}
@@ -576,74 +885,38 @@ export function BrochureViewer({
         ) : null}
       </footer>
 
-      <ModalDialog
-        open={zoomOpen}
-        onClose={() => setZoomOpen(false)}
-        title={copy.campaignZoomDialogTitle}
-        description={t('common.pageOf', { page: displayPageNo, total: totalPages })}
-        className="max-w-4xl"
-        tone="a1"
-      >
-        <div className="space-y-3" onKeyDown={handleKeyDown}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              disabled={safeIndex <= 0}
-              onClick={goPrev}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
-            >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              <span>{t('common.previous')}</span>
-            </button>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold tabular-nums text-ink">
-                {t('common.pageOf', { page: displayPageNo, total: totalPages })}
-              </span>
-              {hasHotspots ? (
-                <button
-                  type="button"
-                  data-testid="brochure-zoom-toggle-hotspots"
-                  aria-pressed={showHotspots}
-                  onClick={() => setShowHotspots((v) => !v)}
-                  className={cn(
-                    'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold',
-                    showHotspots
-                      ? 'a1-berry-cta border border-a1-wash-on-dark-strong text-white'
-                      : 'border border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
-                  )}
-                >
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('campaigns.productBoxesToggle')}</span>
-                </button>
-              ) : null}
-            </div>
-
-            <button
-              type="button"
-              disabled={safeIndex >= totalPages - 1}
-              onClick={goNext}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2 disabled:opacity-45"
-            >
-              <span>{t('common.next')}</span>
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          {showImage && pageUrl ? (
-            <div className="overflow-auto rounded-xl border border-a1-gold-line-mid bg-surface-2 p-2 text-center">
-              <div className="relative inline-block max-w-full">
-                <img
-                  src={pageUrl}
-                  alt={altText}
-                  className="mx-auto block max-h-[72dvh] w-auto object-contain"
-                />
-                {renderHotspotOverlays('brochure-zoom')}
-              </div>
-            </div>
-          ) : null}
-          {renderSelectedProductPanel('brochure-zoom-selected-product-panel')}
-        </div>
-      </ModalDialog>
+      {fullscreenOpen ? (
+        <BrochureFullscreen
+          ariaLabel={copy.campaignZoomDialogTitle}
+          pageUrl={pageUrl}
+          pageAlt={altText}
+          pageNo={displayPageNo}
+          totalPages={totalPages}
+          pageSourceUrl={pageSourceUrl}
+          showImage={showImage}
+          onImageError={() => {
+            if (pageUrl) {
+              markFailed(pageUrl)
+            }
+          }}
+          hasPrev={safeIndex > 0}
+          hasNext={safeIndex < totalPages - 1}
+          onPrev={goPrev}
+          onNext={goNext}
+          onClose={closeFullscreen}
+          onClosePopup={closePopup}
+          showHotspots={showHotspots}
+          hasHotspots={hasHotspots}
+          onToggleHotspots={toggleHotspots}
+          hotspotOverlay={renderHotspotOverlays('brochure-zoom', 'fullscreen')}
+          popupContent={
+            popupGroup
+              ? renderSelectedProductPanel('brochure-zoom-selected-product-panel', true)
+              : null
+          }
+          popupAnchor={popupGroup ? (popupSelection?.rect ?? null) : null}
+        />
+      ) : null}
     </section>
   )
 }

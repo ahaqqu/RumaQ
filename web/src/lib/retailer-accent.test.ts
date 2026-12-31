@@ -8,7 +8,7 @@ describe('retailerAccent', () => {
   })
 
   it('matches retailer accents by normalized display name when slug is missing', () => {
-    expect(retailerAccent(null, 'Hijrah Meatshop')).toBe('#166534')
+    expect(retailerAccent(null, 'Hijrahfood Meatshop')).toBe('#166534')
     expect(retailerAccent(undefined, 'Meat N Fresh')).toBe('#9A3412')
   })
 

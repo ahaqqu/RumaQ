@@ -11,6 +11,16 @@ export interface OfferConditionFacts {
   pwpMinSpendIdr: number | null
 }
 
+/**
+ * Offer fields that feed the shared card condition contract. Brochure cards
+ * pass their full offer through this type, so a new condition field reaches
+ * every card surface without a second chip list.
+ */
+export type OfferConditionFields = Pick<
+  PublicOfferDto,
+  'multiBuyQuantity' | 'multiBuyTotal' | 'quantityLimit' | 'memberRequired' | 'pwpMinSpendIdr'
+>
+
 export type OfferConditionChip =
   | { kind: 'member-only' } // Khusus member     → truth.memberOnly         (existing)
   | { kind: 'bundle'; quantity: number } // Beli N            → home.multiBuyChip        (existing)
@@ -36,12 +46,7 @@ export function hasQuantityLimit(
  * stays on the product page (`ConditionBadges`); cards show a compact PWP chip
  * instead of the PWP maximum (owner refinement 2026-12-30).
  */
-export function deriveOfferConditionFacts(
-  offer: Pick<
-    PublicOfferDto,
-    'multiBuyQuantity' | 'multiBuyTotal' | 'quantityLimit' | 'memberRequired' | 'pwpMinSpendIdr'
-  >
-): OfferConditionFacts {
+export function deriveOfferConditionFacts(offer: OfferConditionFields): OfferConditionFacts {
   const quantity = offer.multiBuyQuantity
   const bundle =
     quantity !== null && quantity >= 2

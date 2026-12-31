@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. */
+        /** @description Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns. */
         get: operations["getApiV1Campaigns"];
         put?: never;
         post?: never;
@@ -113,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Public campaign detail with brochure page evidence and current offers (empty when upcoming, ended, or withdrawn). Returns 404 for unknown, incomplete, or hidden sources. */
+        /** @description Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources. */
         get: operations["getApiV1CampaignsById"];
         put?: never;
         post?: never;
@@ -130,7 +130,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns ALL live published offers for a single brochure page of a public campaign, including evidence[].bbox for interactive brochure hotspots (no pagination cap). Returns 404 for unknown, incomplete, or hidden campaigns or missing page numbers. */
+        /** @description Returns ALL live published offers for a single brochure page of a public campaign, including evidence[].bbox for interactive brochure hotspots (no pagination cap). Published offers remain available for upcoming and ended campaigns; withdrawn offers are excluded. Returns 404 for unknown, incomplete, or hidden campaigns or missing page numbers. */
         get: operations["getApiV1CampaignsByIdPagesByPageNoOffers"];
         put?: never;
         post?: never;
@@ -2146,6 +2146,7 @@ export interface operations {
                             }[];
                             decidedAt: string | null;
                         }[];
+                        pageOfferCount: number;
                         pageInfo: {
                             hasMore: boolean;
                             nextCursor: string | null;

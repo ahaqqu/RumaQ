@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { OFFER_SANIA, type PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import {
   normalizeEvidencePageNo,
+  offerBelongsToPage,
   resolveEvidencePageNos,
   selectBrochureEvidence,
   selectOfferProofEvidence,
@@ -115,5 +116,26 @@ describe('brochure evidence page helpers (#1119)', () => {
       evidence: [evidence({ sha256Hex: 'b'.repeat(64), bbox, pageNo: null })],
     }
     expect(resolveEvidencePageNos(pages, [legacyOffer], bbox)).toEqual([5])
+  })
+
+  it('scopes a mixed offer to its source page via pageNo, with sha only for legacy rows (D1)', () => {
+    const pages = [page(1, 'a'.repeat(64)), page(2, 'b'.repeat(64))]
+    const mixedOffer = {
+      ...OFFER_SANIA,
+      evidence: [
+        evidence({ sha256Hex: 'b'.repeat(64), bbox: [0.2, 0.3, 0.6, 0.7], pageNo: 2 }),
+        evidence({ sha256Hex: 'a'.repeat(64), bbox: null, pageNo: null }),
+      ],
+    }
+    expect(offerBelongsToPage(mixedOffer, pages[0])).toBe(false)
+    expect(offerBelongsToPage(mixedOffer, pages[1])).toBe(true)
+
+    // Legacy payloads without any page metadata keep the sha fallback.
+    const legacyOffer = {
+      ...OFFER_SANIA,
+      evidence: [evidence({ sha256Hex: 'a'.repeat(64), bbox: null, pageNo: null })],
+    }
+    expect(offerBelongsToPage(legacyOffer, pages[0])).toBe(true)
+    expect(offerBelongsToPage(legacyOffer, pages[1])).toBe(false)
   })
 })

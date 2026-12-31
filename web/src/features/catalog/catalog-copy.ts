@@ -34,7 +34,6 @@ export const CATALOG_COPY = {
     campaignsEmptySection: 'Belum ada brosur pada bagian ini.',
     campaignCoveragePeriod: 'Periode berlaku',
     campaignStoreRegion: 'Toko & wilayah',
-    campaignKeyboardHint: 'Gunakan tombol Panah Kiri / Kanan untuk berpindah halaman brosur.',
     campaignZoomDialogTitle: 'Pratinjau Brosur Penuh',
     campaignNoOffersYet: 'Belum ada promo aktif yang ditampilkan untuk brosur ini.',
     campaignArchivedNotice:
@@ -94,7 +93,6 @@ export const CATALOG_COPY = {
     campaignsEmptySection: 'No brochures in this section yet.',
     campaignCoveragePeriod: 'Validity window',
     campaignStoreRegion: 'Store & region',
-    campaignKeyboardHint: 'Use Left / Right Arrow keys to move between brochure pages.',
     campaignZoomDialogTitle: 'Full Brochure View',
     campaignNoOffersYet: 'No active promos are currently displayed for this brochure.',
     campaignArchivedNotice:

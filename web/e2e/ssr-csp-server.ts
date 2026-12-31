@@ -57,7 +57,15 @@ if (
 }
 
 const page1 = baseCampaignDetail.pages[0]!
-const primaryOffer = baseCampaignDetail.offers[0]!
+const primaryOffer = {
+  ...baseCampaignDetail.offers[0]!,
+  // The deep-link hydration test needs a real hotspot box so the restored
+  // fullscreen popup can be anchored after hydration.
+  evidence: baseCampaignDetail.offers[0]!.evidence.map((entry) => ({
+    ...entry,
+    bbox: entry.bbox ?? ([0.08, 0.25, 0.92, 0.57] as [number, number, number, number]),
+  })),
+}
 const page2 = {
   ...page1,
   pageId: '01930000-0000-7000-8000-000000009102',
@@ -83,6 +91,7 @@ const campaignDetail = {
   },
   pages: [page1, page2],
   offers: [primaryOffer, page2Offer],
+  pageOfferCount: 2,
 }
 // Keep the campaign list summary consistent with the augmented fixture detail.
 const campaigns = {

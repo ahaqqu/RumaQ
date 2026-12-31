@@ -83,16 +83,17 @@ function matchSlugPrefix(storeName: string, slug: string): string | null {
 }
 
 /**
- * Store chip label: the retailer only (`retailerName`), never a branch/region
- * `storeName`, and never character-truncated with an ellipsis (owner refinement
- * 2026-12-30). When `retailerName` is missing it derives the retailer from
+ * Store chip source label: the retailer only (`retailerName`), never a
+ * branch/region `storeName`, and never character-truncated with an ellipsis
+ * (owner refinement 2026-12-30). `StoreBadge` applies the shared ≤10-character
+ * short name before rendering. When `retailerName` is missing it derives the retailer from
  * `retailerSlug` (preserving the matching `storeName` prefix, or humanizing the
  * slug), else strips only explicit trailing location suffixes from `storeName`:
  * parentheticals (`Superindo (Jabodetabek-Palembang)`), dash/dot separators
  * (`Superindo - Jakarta`, `Superindo · Jakarta`) or a comma-separated location
  * (`Superindo, Jakarta`). A bare multi-word `storeName` is kept intact, because
  * a space-separated suffix cannot be told apart from a legitimate retailer name
- * (`Super Indo`, `Hijrah Meatshop`).
+ * (`Super Indo`, `Hijrahfood Meatshop`).
  */
 export function storeChipLabel(input: {
   retailerSlug?: string | null
@@ -139,7 +140,7 @@ export interface CompactStoreBadgeProps {
   className?: string
 }
 
-/** Shared A1 supermarket chip: simple retailer label with retailer dot, never truncated. */
+/** Shared A1 supermarket chip: retailer dot + short label (never wrapped). */
 export function CompactStoreBadge({
   retailerSlug,
   retailerName,

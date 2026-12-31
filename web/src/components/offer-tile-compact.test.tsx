@@ -188,7 +188,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     const discount = screen.getByText(/^-\d+%$/)
     const termurah = screen.getByText('Termurah')
     const member = screen.getByText('Member')
-    const storeChip = screen.getByText('Superindo').parentElement as HTMLElement
+    const storeChip = screen.getByText('Super Indo').parentElement as HTMLElement
     const row = termurah.parentElement as HTMLElement
     expect(row).toHaveClass('flex', 'flex-wrap')
     expect(termurah.parentElement).toBe(row)
@@ -255,7 +255,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(screen.getByText('Beli 2')).not.toHaveClass('bg-berry-soft', 'text-berry-deep')
     // Store identity is now a Favorit-style chip in the left fact row inside
     // the product link, with Termurah last.
-    const storeBadge = screen.getByText('Superindo')
+    const storeBadge = screen.getByText('Super Indo')
     const storeBadgeRoot = storeBadge.parentElement as HTMLElement
     expect(storeBadgeRoot).toHaveClass(
       'max-w-full',
@@ -290,7 +290,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     // (the badge is retired from OfferTile in both card modes).
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     expect(screen.queryByTestId('offer-tile-aside')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -394,7 +394,7 @@ describe('OfferTile compact card mode (#1105)', () => {
         />
       </Wrapper>
     )
-    const storeChip = screen.getByText('Superindo').parentElement as HTMLElement
+    const storeChip = screen.getByText('Super Indo').parentElement as HTMLElement
     const beli = screen.getByText('Beli 2')
     const expiry = screen.getByTestId('expiry-badge')
     const termurah = screen.getByText('Termurah')
@@ -520,7 +520,7 @@ describe('OfferTile compact card mode (#1105)', () => {
     assertNoSub12pxText(container)
   })
 
-  it('renders store chips as the full retailer name, never a truncated or branch label', async () => {
+  it('renders store chips with the shared short retailer label, never a truncated or branch label', async () => {
     const Wrapper = await createWrapper()
     const verboseBranch = makeOffer({
       offerId: '01930000-0000-7000-8000-000000001299',
@@ -539,11 +539,11 @@ describe('OfferTile compact card mode (#1105)', () => {
         />
       </Wrapper>
     )
-    const chipLabel = screen.getByText('Superindo')
+    const chipLabel = screen.getByText('Super Indo')
     expect(chipLabel).toBeInTheDocument()
-    expect(chipLabel).toHaveClass('break-words')
+    expect(chipLabel).toHaveClass('whitespace-nowrap')
     expect(chipLabel).not.toHaveClass('truncate')
-    expect(screen.queryByText('Superindo…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo…')).not.toBeInTheDocument()
     expect(screen.queryByText('Superindo (Jabodetabek-Palembang)')).not.toBeInTheDocument()
     unmount()
 
@@ -565,7 +565,7 @@ describe('OfferTile compact card mode (#1105)', () => {
         />
       </Wrapper>
     )
-    expect(screen.getByText('Superindo')).toBeInTheDocument()
+    expect(screen.getByText('Super Indo')).toBeInTheDocument()
     expect(screen.queryByText('Superindo Surabaya')).not.toBeInTheDocument()
     second.unmount()
 
@@ -577,10 +577,10 @@ describe('OfferTile compact card mode (#1105)', () => {
     expect(storeChipLabel({ storeName: 'Superindo — Jakarta' })).toBe('Superindo')
     expect(storeChipLabel({ storeName: 'Superindo · Jakarta' })).toBe('Superindo')
     expect(storeChipLabel({ storeName: 'Superindo, Jakarta' })).toBe('Superindo')
-    expect(storeChipLabel({ storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)' })).toBe(
-      'Hijrah Meatshop'
+    expect(storeChipLabel({ storeName: 'Hijrahfood Meatshop (Jabodetabek & Bandung)' })).toBe(
+      'Hijrahfood Meatshop'
     )
-    expect(storeChipLabel({ storeName: 'Hijrah Meatshop' })).toBe('Hijrah Meatshop')
+    expect(storeChipLabel({ storeName: 'Hijrahfood Meatshop' })).toBe('Hijrahfood Meatshop')
     expect(storeChipLabel({ storeName: 'Super Indo' })).toBe('Super Indo')
     // A bare space-separated suffix cannot be told apart from a legitimate
     // multi-word retailer name without a slug, so every word is kept.

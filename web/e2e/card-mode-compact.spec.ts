@@ -289,7 +289,7 @@ test.describe('Compact product card mode (#1105)', () => {
         { url: '/promos?fixture=partial-total', heading: copy(locale, 'promos.title') },
         {
           url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
-          heading: copy(locale, 'campaigns.tabItems', { page: 1, pages: 1, count: 4 }),
+          heading: 'Katalog Mingguan Superindo',
         },
       ]
 
@@ -382,7 +382,7 @@ test.describe('Compact product card mode (#1105)', () => {
 
     const tile = page.getByTestId('offer-tile').first()
     await expect(tile).toHaveAttribute('data-card-mode', 'compact')
-    await expect(tile.getByText('Superindo')).toBeVisible()
+    await expect(tile.getByText('Super Indo')).toBeVisible()
     await expect(tile.getByText(/2 L/)).toBeVisible()
 
     const layout = await tile.evaluate((el) => {

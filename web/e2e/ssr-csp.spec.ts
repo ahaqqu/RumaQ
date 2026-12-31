@@ -337,20 +337,20 @@ const SSR_ROUTES = [
   },
   // minMainTextLength proves the SSR <main> carries real rendered copy (not an
   // empty shell), so the value tracks the page's actual wording. Recalibrated
-  // for the Brochure-first copy (PR #1332, #1331): measured 323/374 chars at
-  // DCL (348/391 raw HTML); thresholds keep ≥20% headroom below that.
+  // after the 2026-12-31 two-tab refinement retired the panel headings:
+  // measured 204/286 raw HTML main chars; thresholds keep ≥20% headroom.
   {
     name: '/campaigns/:id',
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}`,
     heading: /Katalog Mingguan Superindo/,
-    minMainTextLength: 250,
+    minMainTextLength: 160,
   },
   {
     name: '/campaigns/:id?view=brochure&page=2',
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
-    minMainTextLength: 290,
-    activeTab: copy('id', 'campaigns.tabBrochureNav'),
+    minMainTextLength: 220,
+    activeTab: /^Brosur/,
   },
   {
     name: '/pasar',
@@ -474,6 +474,35 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
     expect(after.mainTextLength).toBeGreaterThan(1_000_000)
     expectNoBrowserErrors(errors, path)
   })
+
+  test('campaign fullscreen/popup deep link renders closed overlays in SSR, hydrates cleanly, then adopts the URL state (A3/A4)', async ({
+    page,
+  }) => {
+    const errors = monitorPage(page)
+    const path = `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&bbox=0.08,0.25,0.92,0.57&fullscreen=1&popup=1`
+    const response = await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' })
+    expect(response?.status()).toBe(200)
+    await expectStrictProductionCsp(response!, { expectNonce: true, route: path })
+
+    // SSR (and the hydration render) cannot portal; the URL overlay is adopted
+    // only after useHydrated() flips true.
+    const rawHtml = await response!.text()
+    expect(rawHtml).not.toContain('data-testid="brochure-fullscreen"')
+
+    await waitForHydration(page)
+    await expect(page.getByTestId('brochure-fullscreen')).toBeVisible()
+    await expect(page.getByTestId('brochure-zoom-popup')).toBeVisible()
+    await expect(page.getByTestId('brochure-zoom-selected-product-panel')).toContainText(
+      'Sania Minyak Goreng Pouch'
+    )
+    const hydratedUrl = new URL(page.url())
+    expect(hydratedUrl.searchParams.get('view')).toBe('brochure')
+    expect(hydratedUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
+    expect(hydratedUrl.searchParams.get('fullscreen')).toBe('1')
+    expect(hydratedUrl.searchParams.get('popup')).toBe('1')
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('1/2')
+    expectNoBrowserErrors(errors, path)
+  })
 })
 
 const NAV_TAB_KEYS = [
@@ -544,19 +573,16 @@ function expectRawNav(
 // campaign route on the SSR server in a fresh context (never via SPA
 // navigation from /campaigns) and assert the APG tab keyboard model works
 // after hydration at the QA widths and locales.
-const DIRECT_SSR_TAB_COPY: Record<E2ELocale, { all: string; products: string; brochure: string }> =
-  {
-    id: {
-      all: copy('id', 'campaigns.tabAll'),
-      products: copy('id', 'campaigns.tabProducts'),
-      brochure: copy('id', 'campaigns.tabBrochureNav'),
-    },
-    en: {
-      all: copy('en', 'campaigns.tabAll'),
-      products: copy('en', 'campaigns.tabProducts'),
-      brochure: copy('en', 'campaigns.tabBrochureNav'),
-    },
-  }
+const DIRECT_SSR_TAB_COPY: Record<E2ELocale, { products: RegExp; brochure: RegExp }> = {
+  id: {
+    products: /^Produk(?: \(\d+\))?$/,
+    brochure: /^Brosur(?: \(\d+\))?$/,
+  },
+  en: {
+    products: /^Products(?: \(\d+\))?$/,
+    brochure: /^Brochure(?: \(\d+\))?$/,
+  },
+}
 
 async function pressTabKeyAndExpectDefaultPrevented(
   page: Page,
@@ -607,12 +633,12 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
 
         await waitForHydration(page)
 
-        const allTab = page.getByRole('tab', { name: labels.all, exact: true })
-        const productsTab = page.getByRole('tab', { name: labels.products, exact: true })
-        const brochureTab = page.getByRole('tab', { name: labels.brochure, exact: true })
+        const productsTab = page.getByRole('tab', { name: labels.products })
+        const brochureTab = page.getByRole('tab', { name: labels.brochure })
+        await expect(page.getByRole('tab'), label).toHaveCount(2)
         await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
         await expect(productsTab, label).toHaveAttribute('tabindex', '0')
-        await expect(allTab, label).toHaveAttribute('tabindex', '-1')
+        await expect(brochureTab, label).toHaveAttribute('tabindex', '-1')
         await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
 
         await productsTab.focus()
@@ -627,10 +653,9 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
 
         // Home jumps to the first tab, End to the last.
         await pressTabKeyAndExpectDefaultPrevented(page, 'Home')
-        await expect(allTab, label).toBeFocused()
-        await expect(allTab, label).toHaveAttribute('aria-selected', 'true')
-        await expect(page, label).toHaveURL(/[?&]view=all(?:&|$)/)
-        await expect(page.getByRole('tabpanel', { name: labels.all }), label).toBeVisible()
+        await expect(productsTab, label).toBeFocused()
+        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
 
         await pressTabKeyAndExpectDefaultPrevented(page, 'End')
         await expect(brochureTab, label).toBeFocused()
@@ -639,8 +664,8 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
         // ArrowRight wraps from the last tab to the first; ArrowLeft wraps back
         // and steps to the previous tab.
         await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowRight')
-        await expect(allTab, label).toBeFocused()
-        await expect(allTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(productsTab, label).toBeFocused()
+        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
 
         await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowLeft')
         await expect(brochureTab, label).toBeFocused()

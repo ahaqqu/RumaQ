@@ -904,7 +904,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const mergedRow = within(option).getByTestId('catalog-option-merged')
     expect(mergedRow).toHaveClass('items-center')
     const metaRow = within(option).getByTestId('catalog-option-meta')
-    const optionStoreChip = within(metaRow).getByText('Superindo').parentElement
+    const optionStoreChip = within(metaRow).getByText('Super Indo').parentElement
     expect(optionStoreChip).toHaveClass('rounded-full', 'border-a1-gold-line-mid', 'bg-surface-2')
     expect(mergedRow).toContainElement(metaRow)
     expect(within(option).queryByTestId('expiry-badge')).not.toBeInTheDocument()

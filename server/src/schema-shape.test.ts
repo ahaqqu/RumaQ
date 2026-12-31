@@ -550,7 +550,7 @@ describePg('the schema-shape catalog lint', () => {
     }
   })
 
-  test('Phase 4 & Phase 9 seeds install Superindo and Hijrah Meatshop (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
+  test('Phase 4 & Phase 9 seeds install Superindo and Hijrahfood Meatshop (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
     const d = db()
     const retailers = await d.app`
       select id, slug, name from app.retailers order by slug`
@@ -558,7 +558,7 @@ describePg('the schema-shape catalog lint', () => {
       {
         id: '01930000-0000-7000-8000-000000000002',
         slug: 'hijrah-meatshop',
-        name: 'Hijrah Meatshop',
+        name: 'Hijrahfood Meatshop',
       },
       {
         id: '01930000-0000-7000-8000-000000000001',
@@ -594,7 +594,7 @@ describePg('the schema-shape catalog lint', () => {
         retailer_id: '01930000-0000-7000-8000-000000000002',
         region_id: '01930000-0000-7000-8000-000000000102',
         store_code: 'hijrah-meatshop-jabodetabek-bandung',
-        name: 'Hijrah Meatshop (Jabodetabek & Bandung)',
+        name: 'Hijrahfood Meatshop (Jabodetabek & Bandung)',
         plugin_slug: 'instagram-promo',
         run_mode: 'manual_only',
         public_visibility: 'hidden',

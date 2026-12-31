@@ -234,27 +234,31 @@ describe('compact product card mode (#1105)', () => {
     expect(screen.getByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
   })
 
-  it('uses a single-column compact items grid on the campaign detail tab and leaves the pager alone', async () => {
+  it('uses a single-column compact items grid on the campaign Products tab', async () => {
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
 
-    const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
-    const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (4)' })
+    const itemsPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
     const tiles = expectCompactTiles(itemsPanel, 4)
     const grid = tiles[0]?.parentElement as HTMLElement
     expect(grid).toHaveClass('grid-cols-1', 'gap-2')
     expect(grid).not.toHaveClass('grid-cols-2')
-    expect(screen.getByTestId('campaign-items-pager')).toBeInTheDocument()
+    expect(within(itemsPanel).queryByTestId('campaign-items-pager')).not.toBeInTheDocument()
     for (const tile of tiles) {
       expect(within(tile).getByRole('button', { name: 'Tambah ke Belanja' })).toBeInTheDocument()
     }
-    expect(within(itemsPanel).queryByText('Superindo')).not.toBeInTheDocument()
+    expect(within(itemsPanel).queryByText('Super Indo')).not.toBeInTheDocument()
   })
 
   it('keeps the campaign detail two-column items grid in the default image mode', async () => {
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
-    const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
-    const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (4)' })
+    const itemsPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
     const tiles = within(itemsPanel).getAllByTestId('offer-tile')
     expect(tiles).toHaveLength(4)
     const grid = tiles[0]?.parentElement as HTMLElement

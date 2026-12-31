@@ -6,6 +6,7 @@ import type {
 } from '../../fixtures/catalog-fixtures'
 import type { GuestWatchItem } from '../../lib/guest-contract'
 import { ApiError } from '../../lib/api-client'
+import { retailerShortName } from '../../lib/retailer-short-name'
 
 /**
  * Backwards-compatible alias for the single shared hydration hook
@@ -83,7 +84,8 @@ export function resolveRegionName(
 export function resolveRetailerShortName(meta: PublicMetaDto | undefined): string | null {
   const activeRetailers =
     meta?.retailers.filter((retailer) => retailer.storeSources.length > 0) ?? []
-  return activeRetailers.length === 1 ? (activeRetailers[0]?.name ?? null) : null
+  const retailer = activeRetailers.length === 1 ? activeRetailers[0] : null
+  return retailer ? retailerShortName({ retailerSlug: retailer.slug, label: retailer.name }) : null
 }
 
 /**
@@ -91,7 +93,7 @@ export function resolveRetailerShortName(meta: PublicMetaDto | undefined): strin
  * Prefers the campaign's own store source region from `meta` so multi-region
  * catalogs never label a single-region campaign as "All regions"; falls back
  * to the selected region name, then a parenthetical region suffix in
- * `storeName` (e.g. "Hijrah Meatshop (Jabodetabek & Bandung)").
+ * `storeName` (e.g. "Hijrahfood Meatshop (Jabodetabek & Bandung)").
  */
 export function resolveCampaignRegionName(
   meta: PublicMetaDto | undefined,

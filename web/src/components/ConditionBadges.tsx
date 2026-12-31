@@ -1,7 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import type { AppLocale } from '../i18n'
 import { cn } from '../lib/cn'
-import { hasQuantityLimit, isPwpOffer } from '../lib/offer-conditions'
+import {
+  deriveOfferConditionChips,
+  deriveOfferConditionFacts,
+  hasQuantityLimit,
+  isPwpOffer,
+  type OfferConditionFields,
+} from '../lib/offer-conditions'
 import {
   computeMultiBuyPricing,
   computeOfferDiscountPercent,
@@ -9,6 +15,7 @@ import {
   formatWibDate,
 } from '../lib/truth-formatters'
 import { FACT_CHIP_CLASS } from './fact-chip'
+import { OfferConditionChips } from './OfferConditionChip'
 import { PriceDisplay } from './PriceDisplay'
 
 export interface ConditionPriceRow {
@@ -29,6 +36,19 @@ export interface ConditionBadgesProps {
   muted?: boolean
   locale?: AppLocale
   className?: string
+  /**
+   * `detail` keeps the long-form condition chips (product page), while `card`
+   * swaps them for the shared Home card chips (`Member`, `Khusus member`,
+   * `Beli N`/`Min beli N`, `PWP`/`Maks N`) used by the brochure product card.
+   */
+  chipVariant?: 'detail' | 'card'
+  /** Device member-mode preference; only used by the `card` chip variant. */
+  isMember?: boolean
+  /**
+   * Card variant source: Brochure cards pass the full offer so future promo
+   * condition fields reach the shared chip derivation unchanged.
+   */
+  conditionOffer?: OfferConditionFields
 }
 
 /**
@@ -53,6 +73,9 @@ export function ConditionBadges({
   muted = false,
   locale,
   className,
+  chipVariant = 'detail',
+  isMember = false,
+  conditionOffer,
 }: ConditionBadgesProps) {
   const { i18n, t } = useTranslation()
   const resolvedLocale: AppLocale = locale ?? (i18n.language === 'en' ? 'en' : 'id')
@@ -73,6 +96,22 @@ export function ConditionBadges({
 
   const pwpMinSpend = isPwpOffer(pwpMinSpendIdr) ? pwpMinSpendIdr : null
   const limit = hasQuantityLimit(quantityLimit) ? quantityLimit : null
+  const cardChips =
+    chipVariant === 'card'
+      ? deriveOfferConditionChips(
+          deriveOfferConditionFacts(
+            conditionOffer ?? {
+              memberRequired,
+              multiBuyQuantity,
+              multiBuyTotal,
+              quantityLimit,
+              pwpMinSpendIdr: pwpMinSpend,
+            }
+          ),
+          { isMember }
+        )
+      : []
+  const showMemberTag = chipVariant === 'card' && isMember && memberPrice !== undefined
 
   return (
     <div className={cn('space-y-1.5', className)}>
@@ -133,45 +172,52 @@ export function ConditionBadges({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap gap-1.5">
-        {memberRequired ? <span className={FACT_CHIP_CLASS}>{t('truth.memberOnly')}</span> : null}
+      {chipVariant === 'card' ? (
+        <div className="flex flex-wrap gap-1.5">
+          {showMemberTag ? <span className={FACT_CHIP_CLASS}>{t('home.memberTag')}</span> : null}
+          <OfferConditionChips chips={cardChips} />
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {memberRequired ? <span className={FACT_CHIP_CLASS}>{t('truth.memberOnly')}</span> : null}
 
-        {multiBuyQuantity !== null && multiBuyQuantity >= 2 ? (
-          <span className={cn(FACT_CHIP_CLASS, 'max-w-full flex-wrap')}>
-            {t('truth.multiBuy', {
-              qty: multiBuyQuantity,
-              total: multiBuyPricing
-                ? `Rp ${formatIdr(multiBuyPricing.bundleTotalIdr, resolvedLocale)}`
-                : primaryAmount !== null
-                  ? `Rp ${formatIdr(primaryAmount, resolvedLocale)}`
-                  : t('common.priceUnavailable'),
-            })}
-          </span>
-        ) : null}
+          {multiBuyQuantity !== null && multiBuyQuantity >= 2 ? (
+            <span className={cn(FACT_CHIP_CLASS, 'max-w-full flex-wrap')}>
+              {t('truth.multiBuy', {
+                qty: multiBuyQuantity,
+                total: multiBuyPricing
+                  ? `Rp ${formatIdr(multiBuyPricing.bundleTotalIdr, resolvedLocale)}`
+                  : primaryAmount !== null
+                    ? `Rp ${formatIdr(primaryAmount, resolvedLocale)}`
+                    : t('common.priceUnavailable'),
+              })}
+            </span>
+          ) : null}
 
-        {pwpMinSpend === null && limit !== null ? (
-          <span className={FACT_CHIP_CLASS}>{t('truth.maxBuyChip', { limit })}</span>
-        ) : null}
+          {pwpMinSpend === null && limit !== null ? (
+            <span className={FACT_CHIP_CLASS}>{t('truth.maxBuyChip', { limit })}</span>
+          ) : null}
 
-        {pwpMinSpend !== null ? (
-          <span
-            data-testid="pwp-badge"
-            className={cn(FACT_CHIP_CLASS, 'max-w-full flex-wrap gap-1')}
-          >
-            <span>{t('truth.pwpBadge')}</span>
-            {pwpMinSpend > 0 ? (
-              <span className="font-semibold">
-                {` · ${t('truth.pwpMinSpend', {
-                  amount: `Rp ${formatIdr(pwpMinSpend, resolvedLocale)}`,
-                })}`}
-              </span>
-            ) : null}
-            {limit !== null ? (
-              <span className="font-semibold">{` · ${t('truth.maxBuyChip', { limit })}`}</span>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
+          {pwpMinSpend !== null ? (
+            <span
+              data-testid="pwp-badge"
+              className={cn(FACT_CHIP_CLASS, 'max-w-full flex-wrap gap-1')}
+            >
+              <span>{t('truth.pwpBadge')}</span>
+              {pwpMinSpend > 0 ? (
+                <span className="font-semibold">
+                  {` · ${t('truth.pwpMinSpend', {
+                    amount: `Rp ${formatIdr(pwpMinSpend, resolvedLocale)}`,
+                  })}`}
+                </span>
+              ) : null}
+              {limit !== null ? (
+                <span className="font-semibold">{` · ${t('truth.maxBuyChip', { limit })}`}</span>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
+      )}
     </div>
   )
 }
