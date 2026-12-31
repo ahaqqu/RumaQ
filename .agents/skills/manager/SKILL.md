@@ -115,7 +115,7 @@ A WAVE is one step run once over several tickets. Use one when two or more ticke
 ## Deploy and test discipline
 
 - VPS app deploys are manual (`deploy.yml` with `confirm=rumaq-app`). Before any manual deploy or post-deploy probing, check the latest deploy run; never re-deploy what is already live.
-- `./scripts/test.sh unit server` requires Docker for PG17 unless `RUMAQ_TEST_PG_ADMIN_URL` is set; run `./scripts/test.sh unit web` and `bun run --cwd web e2e` for UI/E2E verification.
+- `./scripts/test.sh unit server` requires Docker for PG17 unless `RUMAQ_TEST_PG_ADMIN_URL` is set; run `./scripts/test.sh affected` for the reachable unit suites and `./scripts/test.sh e2e` for the affected PR-lane E2E specs.
 
 ## Subagent termination and recovery
 

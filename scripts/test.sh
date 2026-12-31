@@ -9,6 +9,15 @@ case "$SUITE" in
   unit)
     exec "$ROOT_DIR/scripts/test/unit.sh" "$@"
     ;;
+  affected)
+    # Reachable unit suites + offline guards for the current change set
+    # (the same ci-scope/unit-test-scope selection the PR gate uses).
+    exec "$ROOT_DIR/scripts/test/affected.sh" "$@"
+    ;;
+  e2e)
+    # Per-PR E2E lane, narrowed to the specs the change set selects.
+    exec "$ROOT_DIR/scripts/test/e2e.sh" "$@"
+    ;;
   deploy-vps)
     # Offline guard for the v2 VPS deploy target (#763: R10): argument
     # handling, the missing-key refusal, the dry-run plan, the
@@ -40,6 +49,16 @@ case "$SUITE" in
     # unknown paths run them.
     exec "$ROOT_DIR/scripts/test/ci-scope.sh" "$@"
     ;;
+  affected-scope)
+    # Offline guard for `test.sh affected`: the local selection mirrors the
+    # CI unit gates and fails safe on unknown paths.
+    exec "$ROOT_DIR/scripts/test/affected-scope.sh" "$@"
+    ;;
+  e2e-local)
+    # Offline guard for the local `test.sh e2e` wrapper and the shared e2e
+    # verdict/spec parser the PR workflow's web-qa lane uses.
+    exec "$ROOT_DIR/scripts/test/e2e-local.sh" "$@"
+    ;;
   changed-paths)
     # Offline guard for the change-set resolver: a PR behind its base must
     # report only its own paths, and an unavailable base must stay unknown so
@@ -60,10 +79,12 @@ case "$SUITE" in
     "$ROOT_DIR/scripts/test/unit-test-scope.sh" "$@"
     "$ROOT_DIR/scripts/test/e2e-scope.sh" "$@"
     "$ROOT_DIR/scripts/test/ci-scope.sh" "$@"
+    "$ROOT_DIR/scripts/test/affected-scope.sh" "$@"
+    "$ROOT_DIR/scripts/test/e2e-local.sh" "$@"
     "$ROOT_DIR/scripts/test/unit.sh" "$@"
     ;;
   *)
-    echo "Usage: $0 [unit|deploy-vps|migrations|unit-test-scope|e2e-scope|ci-scope|changed-paths|reaches|all]"
+    echo "Usage: $0 [unit|affected|e2e|deploy-vps|migrations|unit-test-scope|e2e-scope|ci-scope|affected-scope|e2e-local|changed-paths|reaches|all]"
     exit 1
     ;;
 esac

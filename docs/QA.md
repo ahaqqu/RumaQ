@@ -2,7 +2,7 @@
 
 Standing workflow for optional exploratory QA passes against **production** (`https://rumaq.ahaqqu.com`). It complements — never replaces — [`docs/TEST_STRATEGY.md`](TEST_STRATEGY.md), `web/e2e/`, `server/` PG17 integration tests, and the scheduled `smoke.yml` workflow (`scripts/github/smoke-v2.sh`).
 
-For local pre-PR verification, run `./scripts/test.sh unit server` (real PG17 via Docker), `./scripts/test.sh unit web`, and `bun run --cwd web e2e` after `./scripts/build.sh`.
+For local pre-PR verification, run `./scripts/test.sh affected` (reachable unit suites + guards), `./scripts/test.sh e2e` (affected PR-lane specs), and `./scripts/style.sh --check`; `./scripts/check.sh` covers generated drift. `./scripts/test.sh unit server` starts a real PG17 container (Docker required).
 
 ## 1. Trigger and tracking ticket
 

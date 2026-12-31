@@ -75,10 +75,13 @@ cp "$SRC" scripts/github/changed-paths.sh
 printf 'scripts/\n' >>.git/info/exclude
 
 # resolve <out> <env assignment...>: run the resolver with the given environment.
+# CHANGED_PATHS is unset because ci.sh and affected.sh export the real PR
+# change set for their scope gates; the resolver would otherwise short-circuit
+# before exercising the temp-repo git behavior this guard covers.
 resolve() {
   local out=$1
   shift
-  env -u GITHUB_BASE_REF -u PR_BASE_SHA -u GITHUB_REF "$@" bash scripts/github/changed-paths.sh 2>/dev/null |
+  env -u CHANGED_PATHS -u GITHUB_BASE_REF -u PR_BASE_SHA -u GITHUB_REF "$@" bash scripts/github/changed-paths.sh 2>/dev/null |
     sed '/^$/d' >"$out" || true
 }
 

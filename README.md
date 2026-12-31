@@ -34,6 +34,8 @@ bun install
 ./scripts/style.sh --check
 ```
 
+For a change-scoped pre-PR pass, run `./scripts/test.sh affected` and `./scripts/test.sh e2e`; the commands above remain the full local verification.
+
 `server/` and `web/` are standalone Bun packages with their own lockfiles; root `bun install` installs both via `postinstall`. See [`docs/ONBOARDING.md`](docs/ONBOARDING.md) for local setup and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture.
 
 ---
@@ -65,16 +67,16 @@ Store discovery, Gemini extraction, enrichment, and scheduled runs live in the p
 
 ## Scripts
 
-| Script                       | When to use                                 | How to use                                                                             | What it does                                                                                                        |
-| ---------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `scripts/build.sh`           | Verify the web client + SSR bundle compiles | `./scripts/build.sh`                                                                   | Runs `bun run --cwd web build` (client + SSR + prerender)                                                           |
-| `scripts/check.sh`           | Before pushing API/contract changes         | `./scripts/check.sh [--all]`                                                           | Regenerates `server/openapi/` and `web/src/lib/api-types.gen.ts` and fails on drift                                 |
-| `scripts/clean-worktrees.sh` | After heavy worktree use, to reclaim disk   | `./scripts/clean-worktrees.sh [--list]`                                                | Removes stale RumaQ worktrees and orphan directories whose work is merged                                           |
-| `scripts/deploy.sh`          | Deploying or rolling back the v2 VPS server | `./scripts/deploy.sh server vps [--dry-run\|--rollback]`                               | Builds and deploys (or rolls back) the v2 server artifact on the VPS                                                |
-| `scripts/docs.sh`            | After adding/changing server routes         | `./scripts/docs.sh`                                                                    | Regenerates `server/openapi/{web-api,internal}.json` and `web/src/lib/api-types.gen.ts`                             |
-| `scripts/style.sh`           | Check or fix formatting and lint            | `./scripts/style.sh` / `./scripts/style.sh --check`                                    | Runs `vp check` (formatting + lint + typecheck) across the repo                                                     |
-| `scripts/test.sh`            | Running unit suites or offline CI guards    | `./scripts/test.sh [unit server\|unit web\|unit scripts\|deploy-vps\|migrations\|...]` | Dispatches to `bun test`, `vp test`, or offline guard scripts. See [`docs/TEST_STRATEGY.md`](docs/TEST_STRATEGY.md) |
-| `scripts/admin-review.sh`    | Scoped admin review & pipeline-health CLI   | `./scripts/admin-review.sh pipeline-health`                                            | Queries scoped admin Bearer endpoints without reading secrets directly                                              |
+| Script                       | When to use                                 | How to use                                               | What it does                                                                                                                                   |
+| ---------------------------- | ------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/build.sh`           | Verify the web client + SSR bundle compiles | `./scripts/build.sh`                                     | Runs `bun run --cwd web build` (client + SSR + prerender)                                                                                      |
+| `scripts/check.sh`           | Before pushing API/contract changes         | `./scripts/check.sh [--all]`                             | Regenerates `server/openapi/` and `web/src/lib/api-types.gen.ts` and fails on drift                                                            |
+| `scripts/clean-worktrees.sh` | After heavy worktree use, to reclaim disk   | `./scripts/clean-worktrees.sh [--list]`                  | Removes stale RumaQ worktrees and orphan directories whose work is merged                                                                      |
+| `scripts/deploy.sh`          | Deploying or rolling back the v2 VPS server | `./scripts/deploy.sh server vps [--dry-run\|--rollback]` | Builds and deploys (or rolls back) the v2 server artifact on the VPS                                                                           |
+| `scripts/docs.sh`            | After adding/changing server routes         | `./scripts/docs.sh`                                      | Regenerates `server/openapi/{web-api,internal}.json` and `web/src/lib/api-types.gen.ts`                                                        |
+| `scripts/style.sh`           | Check or fix formatting and lint            | `./scripts/style.sh` / `./scripts/style.sh --check`      | Runs `vp check` (formatting + lint + typecheck) across the repo                                                                                |
+| `scripts/test.sh`            | Unit suites, scoped checks or guards        | `./scripts/test.sh [unit ...\|affected\|e2e\|...]`       | Dispatches tests; `affected` runs reachable suites + guards, `e2e` selects PR-lane specs. See [`docs/TEST_STRATEGY.md`](docs/TEST_STRATEGY.md) |
+| `scripts/admin-review.sh`    | Scoped admin review & pipeline-health CLI   | `./scripts/admin-review.sh pipeline-health`              | Queries scoped admin Bearer endpoints without reading secrets directly                                                                         |
 
 ---
 

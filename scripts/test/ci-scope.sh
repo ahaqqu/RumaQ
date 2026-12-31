@@ -89,7 +89,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo/scripts/github/lib"
 cp "$ROOT_DIR/scripts/github/ci.sh" "$ROOT_DIR/scripts/github/ci-scope.sh" \
-  "$ROOT_DIR/scripts/github/changed-paths.sh" "$ROOT_DIR/scripts/github/skippable-paths.txt" \
+  "$ROOT_DIR/scripts/github/changed-paths.sh" "$ROOT_DIR/scripts/github/unit-test-scope.sh" \
+  "$ROOT_DIR/scripts/github/reaches.sh" "$ROOT_DIR/scripts/github/skippable-paths.txt" \
   "$tmp/repo/scripts/github/"
 cp "$ROOT_DIR/scripts/github/lib/scope-verdict.sh" "$tmp/repo/scripts/github/lib/"
 printf '#!/usr/bin/env bash\necho "style check: $*"\n' >"$tmp/repo/scripts/style.sh"
@@ -115,6 +116,62 @@ if [ "$code" -ne 0 ] && printf '%s' "$out" | grep -q 'guard suite: deploy-vps' &
   pass 'ci.sh runs the code gates on run'
 else
   fail "ci.sh runs the code gates on run (exit $code, stdout: ${out:-<empty>})"
+fi
+
+# --- the ci.sh mode wiring (ci.yml's split PR gate) ---
+# A success stub lets ci.sh reach the lane selection; bun/git are stubbed so
+# no install, build or drift command runs.
+printf '#!/usr/bin/env bash\necho "suite: $*"\n' >"$tmp/repo/scripts/test.sh"
+chmod +x "$tmp/repo/scripts/test.sh"
+mkdir -p "$tmp/bin"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/bun"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/git"
+chmod +x "$tmp/bin/bun" "$tmp/bin/git"
+
+ci_run_mode() {
+  (cd "$tmp/repo" && CHANGED_PATHS=$1 PATH="$tmp/bin:$PATH" bash scripts/github/ci.sh "$2" 2>&1)
+}
+
+out="$(ci_run_mode 'web/src/App.tsx' code)" && code=0 || code=$?
+if [ "$code" -eq 0 ] && ! printf '%s' "$out" | grep -q 'suite: unit web' &&
+  ! printf '%s' "$out" | grep -q 'suite: unit server' &&
+  printf '%s' "$out" | grep -q 'suite: unit scripts'; then
+  pass 'ci.sh code runs static gates without the web or server suite'
+else
+  fail "ci.sh code runs static gates without the web or server suite (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(ci_run_mode 'web/src/App.tsx' web)" && code=0 || code=$?
+if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'suite: unit web' &&
+  ! printf '%s' "$out" | grep -q 'suite: unit server' &&
+  ! printf '%s' "$out" | grep -q 'suite: unit scripts'; then
+  pass 'ci.sh web runs only the web lane'
+else
+  fail "ci.sh web runs only the web lane (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(ci_run_mode 'web/src/App.tsx' server)" && code=0 || code=$?
+if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'suite: unit server' &&
+  ! printf '%s' "$out" | grep -q 'suite: unit web' &&
+  ! printf '%s' "$out" | grep -q 'suite: deploy-vps'; then
+  pass 'ci.sh server runs only the server lane'
+else
+  fail "ci.sh server runs only the server lane (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(ci_run_mode 'unknown/path.xyz' all)" && code=0 || code=$?
+if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'suite: unit server' &&
+  printf '%s' "$out" | grep -q 'suite: unit web'; then
+  pass 'ci.sh all still runs both unit suites'
+else
+  fail "ci.sh all still runs both unit suites (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(ci_run_mode 'web/src/App.tsx' bogus)" && code=0 || code=$?
+if [ "$code" -eq 2 ] && printf '%s' "$out" | grep -q 'usage:'; then
+  pass 'ci.sh rejects an unknown mode'
+else
+  fail "ci.sh rejects an unknown mode (exit $code, stdout: ${out:-<empty>})"
 fi
 
 if [ "$failures" -eq 0 ]; then

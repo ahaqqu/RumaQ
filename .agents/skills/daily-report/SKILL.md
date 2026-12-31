@@ -164,7 +164,7 @@ gh run view "$NIGHTLY_RUN" -R "$REPO" --json jobs \
   --jq '.jobs[] | select(.name | test("web-qa|e2e"; "i")) | [.name,.status,.conclusion] | @tsv'
 ```
 
-- **Per-PR `web-qa` (release gate)**: green only when the `web-qa` job (`web/e2e/` Playwright + axe-core PR lane) concluded `success`. If `skipped` or `queued`, write `not checked — run <status>`. A missing run in the window is `unknown — no web-qa run in the window`, not green.
+- **Per-PR `web-qa` (release gate)**: green only when all four `web-qa (<shard>/4)` jobs (`web/e2e/` Playwright + axe-core PR lane) concluded `success`. If any shard is `skipped` or `queued`, write `not checked — run <status>` for that shard. A missing run in the window is `unknown — no web-qa run in the window`, not green. Report every shard's status.
 - **Nightly full matrix (`e2e-nightly.yml`, informational — no release gate)**: report the latest run's conclusion, duration, age, and failed job link (`https://github.com/ahaqqu/RumaQ/actions/runs/<id>`). A red nightly is a next-day triage item, not a release blocker; name the failed job. A missing scheduled run is `unknown — no nightly e2e run in the window`.
 - Report both results, durations, and ages.
 

@@ -16,24 +16,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
+  # Each lane resolves its own scope and starts in parallel, so no job waits
+  # for a shared scope job. The required `ci` check is the aggregator at the
+  # end of this file. The old single job ran the server and web suites back to
+  # back (138-156s full stack) and paid the PostgreSQL startup (13-19s) even
+  # on web-only changes. No gate or test is removed — each lane runs the same
+  # script it ran before, and each uploads its own failure logs.
+
+  ci-code:
     runs-on: ubuntu-latest
-    # The v2 test database for `./scripts/test.sh unit server` (Phase 2, #763):
-    # a real PostgreSQL 17 with pgvector 0.8.0 and pg_trgm on the same Debian
-    # line as production. `unit server` fails rather than skips without it, so
-    # the service is on the job itself.
-    services:
-      postgres:
-        image: pgvector/pgvector:0.8.0-pg17-trixie
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
@@ -43,23 +34,151 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - run: bash ./scripts/github/ci.sh
+      # Guards, installs, style, drift checks, script tests and audits. The
+      # server and web suites are the ci-server/ci-web lanes below, so this
+      # job needs no PostgreSQL service.
+      - run: bash ./scripts/github/ci.sh code
         env:
           # Exact base tree for the scope diffs (changed-paths.sh).
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          # The v2 test database published by the `postgres` service above.
-          RUMAQ_TEST_PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
 
       # The test scripts print failures only; the full output is in these logs.
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-logs
+          name: test-logs-code
           path: test-results/*.log
           if-no-files-found: ignore
 
+  ci-server:
+    runs-on: ubuntu-latest
+    # `unit server` starts its throwaway PostgreSQL 17 (pgvector 0.8.0 +
+    # pg_trgm, same image as production, server/compose.yaml) through Docker
+    # when RUMAQ_TEST_PG_ADMIN_URL is unset. That keeps the database startup
+    # off the web/docs lanes and on the lane that actually runs the suite.
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: server-scope
+        name: Check if server tests are needed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          verdict="$(bash ./scripts/github/unit-test-scope.sh server)" || {
+            echo "server-scope gate errored"
+            exit 1
+          }
+          echo "server-scope: $verdict"
+          case "${verdict%%[[:space:]]*}" in
+            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            skip)
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "server tests: skipped for this change set"
+              ;;
+            *) echo "unknown server-scope verdict: $verdict"; exit 1 ;;
+          esac
+
+      - if: steps.server-scope.outputs.run == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - if: steps.server-scope.outputs.run == 'true'
+        run: bun install --frozen-lockfile
+
+      # Builds web for the real-dist server test, then runs the PG-backed
+      # suite (starting PostgreSQL through server/compose.yaml).
+      - if: steps.server-scope.outputs.run == 'true'
+        run: bash ./scripts/github/ci.sh server
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-server
+          path: test-results/*.log
+          if-no-files-found: ignore
+
+  ci-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: web-scope
+        name: Check if web tests are needed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          verdict="$(bash ./scripts/github/unit-test-scope.sh web)" || {
+            echo "web-scope gate errored"
+            exit 1
+          }
+          echo "web-scope: $verdict"
+          case "${verdict%%[[:space:]]*}" in
+            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            skip)
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "web tests: skipped for this change set"
+              ;;
+            *) echo "unknown web-scope verdict: $verdict"; exit 1 ;;
+          esac
+
+      - if: steps.web-scope.outputs.run == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bun install --frozen-lockfile
+
+      # Runs the web unit suite and the production build.
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bash ./scripts/github/ci.sh web
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-web
+          path: test-results/*.log
+          if-no-files-found: ignore
+
+  ci:
+    # The ruleset requires the status check named `ci`, so the aggregator keeps
+    # that exact name. Each lane succeeds whether its suite ran or was skipped;
+    # a failed or cancelled lane fails this job.
+    needs: [ci-code, ci-server, ci-web]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required lanes
+        env:
+          CODE: ${{ needs['ci-code'].result }}
+          SERVER: ${{ needs['ci-server'].result }}
+          WEB: ${{ needs['ci-web'].result }}
+        run: |
+          echo "ci-code: $CODE"
+          echo "ci-server: $SERVER"
+          echo "ci-web: $WEB"
+          failed=0
+          case "$CODE" in success) ;; *) failed=1 ;; esac
+          case "$SERVER" in success) ;; *) failed=1 ;; esac
+          case "$WEB" in success) ;; *) failed=1 ;; esac
+          [ "$failed" -eq 0 ]
+
   web-qa:
+    # Four shards of the same selected PR-lane test list, running in parallel.
+    # Playwright's --shard partitions that list, so every selected test still
+    # runs exactly once; retries and the spec selection are unchanged. The old
+    # single lane took ~165s for the full PR lane; each shard now carries
+    # roughly a quarter of the tests plus the shared setup. Four shards keep
+    # the slowest shard below the ci-code/ci-server/ci-web lanes.
+    name: web-qa (${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -94,28 +213,7 @@ jobs:
         if: steps.web-scope.outputs.run == 'true'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          out="$(bash ./scripts/github/e2e-scope.sh)" || {
-            echo "e2e-scope gate errored"
-            exit 1
-          }
-          echo "e2e-scope: $out"
-          verdict_word="${out%%[[:space:]]*}"
-          case "$verdict_word" in
-            run)
-              specs="$(printf '%s\n' "$out" | tail -n +2 | tr '\n' ' ')"
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              echo "specs=$specs" >> "$GITHUB_OUTPUT"
-              ;;
-            skip)
-              echo "run=false" >> "$GITHUB_OUTPUT"
-              echo "e2e: skipped for this change set"
-              ;;
-            *)
-              echo "unknown e2e-scope verdict: $out"
-              exit 1
-              ;;
-          esac
+        run: bash ./scripts/github/e2e-selection.sh --github-output
 
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: oven-sh/setup-bun@v2
@@ -131,8 +229,7 @@ jobs:
         run: echo "version=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
 
       # The key tracks the Playwright version (the browser revision follows it);
-      # on a cache hit the Chromium + headless-shell download is skipped and
-      # `playwright install --with-deps` only installs the apt dependencies.
+      # on a cache hit the Chromium + headless-shell download is skipped.
       - name: Cache Playwright browsers
         if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: actions/cache@v6
@@ -145,26 +242,32 @@ jobs:
           VITE_ENABLE_FIXTURES: "true"
         run: bun run --cwd web build
 
+      # The ubuntu-latest image already provides Chromium's shared libraries.
+      # Only the extra fonts/X packages from --with-deps are omitted here,
+      # which removes an apt-get run (9-39s) from each PR shard; the nightly
+      # lane keeps --with-deps for the full matrix. The tests themselves still
+      # fail if a required runtime library is missing.
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
-        run: bunx playwright install chromium --with-deps
+        run: bunx playwright install chromium
 
       # Per-PR lane (owner decision 2026-12-30): only the flow-logic specs the
       # changed paths select (scripts/github/e2e-spec-map.txt via e2e-scope.sh;
       # unknown paths run the full PR lane), id locale; the full matrix (both
       # locales, geometry/a11y) runs in the nightly E2E workflow. The build
-      # step above already produced the fixture bundle (E2E_SKIP_BUILD).
+      # step above already produced the fixture bundle (E2E_SKIP_BUILD). The
+      # shard flag partitions the same selected list across the four jobs.
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         env:
           E2E_SUITE: pr
           E2E_LOCALES: id
           E2E_SKIP_BUILD: "1"
-        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }}
+        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }} --shard=${{ matrix.shard }}/4
 
       - name: Upload C1 screenshots
         if: always() && steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: c1-screenshots
+          name: c1-screenshots-${{ matrix.shard }}
           path: web/test-results/c1-screenshots/
           retention-days: 14
           if-no-files-found: ignore

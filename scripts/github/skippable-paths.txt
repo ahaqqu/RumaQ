@@ -20,6 +20,8 @@ unit/server skip    ^docs/
 unit/server skip    ^\.agents/
 unit/server skip    ^automation/
 unit/server skip    \.md$
+unit/server skip    ^LICENSE$
+unit/server skip    ^\.gitignore$
 unit/server skip    ^backend/
 unit/server skip    ^frontend/
 unit/server skip    ^contract/
@@ -49,6 +51,8 @@ unit/web skip  ^docs/
 unit/web skip  ^\.agents/
 unit/web skip  ^automation/
 unit/web skip  \.md$
+unit/web skip  ^LICENSE$
+unit/web skip  ^\.gitignore$
 unit/web skip  ^backend/
 unit/web skip  ^frontend/
 unit/web skip  ^contract/
