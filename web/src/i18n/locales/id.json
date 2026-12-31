@@ -750,7 +750,7 @@
       },
       "harga_mulai_unresolved_variant": {
         "label": "Harga \"Mulai dari\" belum lengkap",
-        "description": "Hanya harga minimum yang tercetak; harga tiap varian tidak diketahui."
+        "description": "Hanya harga minimal yang tercetak; harga tiap varian tidak diketahui."
       },
       "member_basis_unverified": {
         "label": "Status harga member perlu dicek",
@@ -834,7 +834,7 @@
       },
       "invalid_multi_buy_quantity": {
         "label": "Jumlah beli banyak tidak valid",
-        "description": "Jumlah minimum pembelian paket harus minimal 2."
+        "description": "Jumlah minimal pembelian paket harus minimal 2."
       },
       "multi_buy_exceeds_quantity_limit": {
         "label": "Beli banyak melebihi batas jumlah",

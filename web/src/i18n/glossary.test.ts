@@ -154,6 +154,27 @@ describe('glossary guard', () => {
     expect(publicEn.filter(([, text]) => /\boffers?\b/i.test(text))).toEqual([])
   })
 
+  it('keeps public copy on the Brochure-first / Regular price / minimal glossary (#1331)', () => {
+    // Glossary conventions (2026-12-31 copy audit): public Indonesian says
+    // "brosur" never "kampanye", "minimal" never "minimum", and spells out
+    // "Maksimal"/"Minimal" instead of the "Maks. "/"Min. " abbreviations;
+    // public English says "Regular price" never "Shelf price", "Brochure"
+    // never "campaign", and the hero CTA leads with "Watchlist" (the
+    // "Favorites (" hero-pill phrasing is retired). Admin-only vocabulary is
+    // exempt via the admin.* key filter.
+    const publicId = idStrings.filter(([key]) => !key.startsWith('admin.'))
+    expect(publicId.filter(([, text]) => /kampanye/i.test(text))).toEqual([])
+    expect(publicId.filter(([, text]) => /minimum/i.test(text))).toEqual([])
+    expect(publicId.filter(([, text]) => /Maks\. |Min\. |maks\. |min\. /.test(text))).toEqual([])
+    const publicEn = enStrings.filter(([key]) => !key.startsWith('admin.'))
+    expect(publicEn.filter(([, text]) => /shelf price/i.test(text))).toEqual([])
+    expect(publicEn.filter(([, text]) => /campaign/i.test(text))).toEqual([])
+    expect(publicEn.filter(([, text]) => /\bFavorites \(/.test(text))).toEqual([])
+    // Positive pin: "Favorites" survives as a segment label and in the
+    // watchlist page title, but the hero CTA must lead with "Watchlist".
+    expect(en.home.heroWatchlistCta).toContain('Watchlist')
+  })
+
   it('keeps hard-coded catalog copy on the public glossary', () => {
     // #1138 cleaned the locale JSON; catalog-copy.ts carries the same public
     // route copy (campaigns, product detail, credits) and must not regress.
