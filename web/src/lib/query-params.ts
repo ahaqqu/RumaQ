@@ -23,6 +23,8 @@ export const ROUTE_OWNED_SEARCH_KEYS = [
   'view',
   'page',
   'bbox',
+  'fullscreen',
+  'popup',
   'revisionId',
 ] as const
 

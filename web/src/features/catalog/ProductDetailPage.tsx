@@ -29,6 +29,7 @@ import { useNavBack } from '../../lib/nav-origin'
 import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-titles'
 import { usePasarArea } from '../../lib/pasar-area'
 import { usePersonalActions } from '../../lib/personal-actions'
+import { retailerShortName } from '../../lib/retailer-short-name'
 import { isUuid } from '../../lib/search-params'
 import { showShoppingAssignmentToast } from '../../lib/shopping-toast'
 import {
@@ -610,7 +611,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                           : 'a1-secondary-cta text-a1-cream'
                       )}
                     >
-                      {offer.retailerName}
+                      {retailerShortName({
+                        retailerSlug: offer.retailerSlug,
+                        label: offer.retailerName,
+                      })}
                     </button>
                   )
                 })}

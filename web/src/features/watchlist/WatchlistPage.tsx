@@ -310,10 +310,11 @@ export function WatchlistPage() {
 
   return (
     <>
-      <div className={cn('space-y-6', showAddFab && 'pb-16')}>
+      <div className={cn('space-y-4', showAddFab && 'pb-16')}>
         {/* First element of the tab on both segments (#997): the selected half
-            is the route, so /watchlist always opens with Favorit selected. */}
-        <PersonalSegment />
+          is the route, so /watchlist always opens with Favorit selected. The
+          -mt-2 gives the same 8px top inset as the Promo/Katalog tabs. */}
+        <PersonalSegment className="-mt-2" />
 
         <header className="sr-only sm:not-sr-only">
           <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-3xl">

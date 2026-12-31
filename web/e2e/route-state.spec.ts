@@ -105,11 +105,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&lang=id&regionId=${REGION_JKT_ID}&utm_source=preview&bbox=${PAGED_PAGE1_BBOX}`,
       'id'
     )
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 2 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('1/2')
     await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
       'Minyak Goreng Pouch'
     )
@@ -121,11 +117,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     // Paging to the next brochure page clears the stale bbox and keeps ambient params.
     await page.getByTestId('campaign-brochure-pager-next').click()
     await expect(page).toHaveURL(/page=2/)
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.brochureHeading', { page: 2, pages: 2 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('2/2')
     let url = new URL(page.url())
     expect(url.searchParams.get('fixture')).toBe('paged')
     expect(url.searchParams.get('view')).toBe('brochure')
@@ -143,11 +135,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=2&bbox=${PAGED_PAGE1_BBOX}`,
       'id'
     )
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.brochureHeading', { page: 2, pages: 2 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('2/2')
     await expect(page.getByTestId('brochure-tile-highlight')).toHaveCount(0)
     await expect(page.getByTestId('brochure-selected-product-panel')).toHaveCount(0)
     await expect(page.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toHaveAttribute(
@@ -156,10 +144,11 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     )
 
     // Switching tabs clears the bbox as well and preserves the fixture.
-    await page.getByRole('tab', { name: copy('id', 'campaigns.tabProducts') }).click()
-    await expect(
-      page.getByRole('tab', { name: copy('id', 'campaigns.tabProducts') })
-    ).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('tab', { name: /^Produk/ }).click()
+    await expect(page.getByRole('tab', { name: /^Produk/ })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
     await expect.poll(() => new URL(page.url()).searchParams.get('bbox')).toBeNull()
     url = new URL(page.url())
     expect(url.searchParams.get('view')).toBeNull()

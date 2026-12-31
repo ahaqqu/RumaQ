@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
-import { ArrowLeft, Calendar, ExternalLink, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Calendar, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { parseEvidenceBbox } from '../../components/BrochureCropPreview'
@@ -28,7 +28,7 @@ import {
 } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
-import { BrochurePager, clampPageIndex } from './BrochurePager'
+import { clampPageIndex } from './BrochurePager'
 import { resolveEvidencePageNos } from './brochure-evidence'
 import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import { StoreBadge } from '../../components/StoreBadge'
@@ -47,9 +47,17 @@ export interface CampaignDetailSearch {
   view?: 'items' | 'all' | 'brochure'
   page?: number
   bbox?: string
+  /**
+   * Brochure overlay state. These live in the URL so a product-detail back
+   * navigation remounts the exact brochure view (and browser history stays
+   * truthful) instead of dropping the fullscreen popup/selection.
+   */
+  fullscreen?: 1
+  popup?: 1
 }
 
-type CampaignTabKey = 'all' | 'items' | 'brochure'
+const CAMPAIGN_TAB_KEYS = ['products', 'brochure'] as const
+type CampaignTabKey = (typeof CAMPAIGN_TAB_KEYS)[number]
 
 export interface CampaignDetailPageProps {
   campaignId: string
@@ -88,11 +96,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const isCompactCards = useCardMode() === 'compact'
   const navBack = useNavBack({ fallbackTo: '/campaigns', fallbackLabel: copy.backToCampaigns })
 
-  const itemsTabId = useId()
-  const allTabId = useId()
+  const productsTabId = useId()
   const brochureTabId = useId()
-  const itemsPanelId = useId()
-  const allPanelId = useId()
+  const productsPanelId = useId()
   const brochurePanelId = useId()
 
   // A malformed path ID can never resolve: skip the API request (the server
@@ -140,25 +146,14 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     : null
 
   const campaignPages = campaignQuery.data?.pages ?? []
-  // One page-count source for tab visibility, pager bounds and the item headings.
+  // One page-count source for the brochure tab label and pager bounds.
   const pageCount = campaignPages.length
-  const showAllTab = pageCount > 1
-  const activeTab: CampaignTabKey =
-    search.view === 'brochure' ? 'brochure' : search.view === 'all' && showAllTab ? 'all' : 'items'
+  // The old page-scoped "Produk" tab was retired (owner refinement 2026-12-31):
+  // the two tabs are the all-pages product list and the original brochure.
+  // Legacy `?view=all|items` links keep rendering the product list.
+  const activeTab: CampaignTabKey = search.view === 'brochure' ? 'brochure' : 'products'
   // Roving-focus refs for the WAI-ARIA tabs pattern (#1129).
   const tabRefs = useRef<Partial<Record<CampaignTabKey, HTMLButtonElement | null>>>({})
-  const tabs: Array<{ key: CampaignTabKey; id: string; panelId: string; label: string }> = [
-    ...(showAllTab
-      ? [{ key: 'all' as const, id: allTabId, panelId: allPanelId, label: t('campaigns.tabAll') }]
-      : []),
-    { key: 'items', id: itemsTabId, panelId: itemsPanelId, label: t('campaigns.tabProducts') },
-    {
-      key: 'brochure',
-      id: brochureTabId,
-      panelId: brochurePanelId,
-      label: t('campaigns.tabBrochureNav'),
-    },
-  ]
   const clampedActivePage =
     campaignPages[clampPageIndex(activePageNo, campaignPages.length)] ?? null
   const effectivePageNo = clampedActivePage?.pageNo ?? 1
@@ -173,11 +168,12 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     enabled: campaignPages.length > 0 && clampedActivePage !== null,
     staleTime: activeFixture ? 0 : 30_000,
   })
-  // The "Semua" tab loads every brochure page's offers in parallel so the
-  // reader can browse all products without stepping through the pager.
+  // The Product tab loads every brochure page's offers in parallel so the
+  // reader can browse all products without stepping through the pager, and its
+  // tab label can carry the total product count.
   const allPageOfferQueries = useQueries({
     queries:
-      activeTab === 'all' && campaignPages.length > 0
+      campaignPages.length > 0
         ? campaignPages.map((page) => ({
             ...publicCampaignPageOffersQueryOptions(campaignId, page.pageNo, { regionId }),
             staleTime: activeFixture ? 0 : 30_000,
@@ -262,9 +258,11 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     // clears any stale `?bbox=` unless the caller explicitly supplies one
     // (#1247). Ambient params are preserved by the helper.
     const owned: CampaignDetailSearch = {
-      view: next.view === 'brochure' ? 'brochure' : next.view === 'all' ? 'all' : undefined,
+      view: next.view === 'brochure' ? 'brochure' : undefined,
       page: next.page && next.page > 1 ? next.page : undefined,
       bbox: next.bbox,
+      fullscreen: next.fullscreen,
+      popup: next.popup,
     }
     void navigate({
       to: '/campaigns/$campaignId',
@@ -274,11 +272,50 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     })
   }
 
+  const updateBrochureViewState = (patch: {
+    bbox?: string | null
+    fullscreen?: boolean
+    popup?: boolean
+  }) => {
+    void navigate({
+      to: '/campaigns/$campaignId',
+      params: { campaignId },
+      replace: true,
+      resetScroll: false,
+      hash: true,
+      hashScrollIntoView: false,
+      state: true,
+      search: (prev: CampaignDetailSearch & Record<string, unknown>) => {
+        const owned: CampaignDetailSearch = {
+          view: 'brochure',
+          page: prev.page && prev.page > 1 ? prev.page : undefined,
+          bbox: prev.bbox,
+          fullscreen: prev.fullscreen,
+          popup: prev.popup,
+        }
+        if ('bbox' in patch) {
+          owned.bbox = patch.bbox ?? undefined
+        }
+        if ('fullscreen' in patch) {
+          owned.fullscreen = patch.fullscreen ? 1 : undefined
+        }
+        if ('popup' in patch) {
+          owned.popup = patch.popup ? 1 : undefined
+        }
+        // A popup cannot outlive either its selection or the fullscreen view.
+        if (!owned.popup || !owned.fullscreen || !owned.bbox) {
+          owned.popup = undefined
+        }
+        return withPreservedQueryParams(prev, owned)
+      },
+    })
+  }
+
   const selectTab = (key: CampaignTabKey) => {
     if (key === activeTab) {
       return
     }
-    updateViewSearch({ view: key, page: activePageNo })
+    updateViewSearch({ view: key === 'brochure' ? 'brochure' : undefined, page: activePageNo })
   }
 
   // WAI-ARIA APG tabs keyboard model (#1129): Left/Right move between tabs and
@@ -291,34 +328,34 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     event: KeyboardEvent<HTMLButtonElement>,
     currentKey: CampaignTabKey
   ) => {
-    const currentIndex = tabs.findIndex((tab) => tab.key === currentKey)
+    const currentIndex = CAMPAIGN_TAB_KEYS.indexOf(currentKey)
     if (currentIndex < 0) {
       return
     }
     let nextIndex: number
     switch (event.key) {
       case 'ArrowRight':
-        nextIndex = (currentIndex + 1) % tabs.length
+        nextIndex = (currentIndex + 1) % CAMPAIGN_TAB_KEYS.length
         break
       case 'ArrowLeft':
-        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length
+        nextIndex = (currentIndex - 1 + CAMPAIGN_TAB_KEYS.length) % CAMPAIGN_TAB_KEYS.length
         break
       case 'Home':
         nextIndex = 0
         break
       case 'End':
-        nextIndex = tabs.length - 1
+        nextIndex = CAMPAIGN_TAB_KEYS.length - 1
         break
       default:
         return
     }
     event.preventDefault()
-    const nextTab = tabs[nextIndex]
-    if (!nextTab) {
+    const nextTabKey = CAMPAIGN_TAB_KEYS[nextIndex]
+    if (!nextTabKey) {
       return
     }
-    selectTab(nextTab.key)
-    tabRefs.current[nextTab.key]?.focus()
+    selectTab(nextTabKey)
+    tabRefs.current[nextTabKey]?.focus()
   }
 
   const notFoundView = (
@@ -404,11 +441,8 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           : highlightPageNos[0]
     : undefined
   const isNonCurrent = status !== 'current' || isStaleFixture
-  // Label keeps "page 1/1" for a campaign with no embedded pages; the pager hides.
-  const labelPageCount = pageCount > 0 ? pageCount : 1
   const displayPageNo = effectivePageNo
   const pageOffersLoading = pageOffersQuery.isPending && pageOffersQuery.fetchStatus !== 'idle'
-  const pageOffersFailed = pageOffersQuery.isError
   // While the page endpoint is pending, bridge with the matching slice of detail.offers
   // approximated by evidence hash (bbox may be null when a tile has no crop box).
   const fallbackPageOffers = clampedActivePage
@@ -422,26 +456,18 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     : pageOffersLoading
       ? fallbackPageOffers
       : []
-  const showOfferCount =
-    pageOffersQuery.isSuccess || (pageOffersLoading && fallbackPageOffers.length > 0)
-  const tabItemsLabel = showOfferCount
-    ? t('campaigns.tabItems', {
-        count: activePageOffers.length,
-        page: displayPageNo,
-        pages: labelPageCount,
-      })
-    : t('campaigns.tabItemsLoading', {
-        page: displayPageNo,
-        pages: labelPageCount,
-      })
-  const allOffersHeading =
+  const productsTabLabel =
     allOffersPending || allOffersFailedQuery
-      ? t('campaigns.allProductsHeadingLoading')
-      : t('campaigns.allProductsHeading', { count: allOffers.length })
-  const brochureHeading =
-    pageCount > 0
-      ? t('campaigns.brochureHeading', { page: displayPageNo, pages: pageCount })
-      : t('campaigns.brochureHeadingNoPages')
+      ? t('campaigns.tabProducts')
+      : t('campaigns.tabProductsCount', { count: allOffers.length })
+  const brochureTabLabel =
+    pageCount > 1
+      ? t('campaigns.tabBrochureNavCount', { pages: pageCount })
+      : t('campaigns.tabBrochureNav')
+  const tabs: Array<{ key: CampaignTabKey; id: string; panelId: string; label: string }> = [
+    { key: 'products', id: productsTabId, panelId: productsPanelId, label: productsTabLabel },
+    { key: 'brochure', id: brochureTabId, panelId: brochurePanelId, label: brochureTabLabel },
+  ]
   const tabButtonClassName = (isActive: boolean) =>
     cn(
       'inline-flex min-h-[44px] items-center justify-center rounded-xl px-2 text-xs font-bold',
@@ -466,19 +492,19 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       ))}
     </div>
   )
-  // The dated-prior basis note moved to the brochure header (one note, not one per
-  // tile), derived from the offers the active tab renders (Semua → all pages; others
-  // → active page). The printed-basis note is retired (#1317).
-  const basisOffers = activeTab === 'all' ? allOffers : activePageOffers
+  // The dated-prior basis note lives in the hero (one note, not one per tile),
+  // derived from the offers the active tab renders (products → all pages;
+  // brochure → active page). The printed-basis note is retired (#1317).
+  const basisOffers = activeTab === 'products' ? allOffers : activePageOffers
   const hasPriorReference = basisOffers.some(hasDatedPriorDiscount)
 
   return (
     <div className="space-y-6">
-      {/* The back link and hero share one tight stack: the 44px touch target
-          overlaps the hero's top padding by 4px so the visible gap stays ~10px
-          while the target stays 44×44px (#1317). */}
+      {/* The back link and share button share one tight row above the hero.
+          The 44px targets stay clear of the hero surface (4px gap) instead of
+          overlapping its top edge (#1317). */}
       <div>
-        <div className="relative z-10 -mb-1">
+        <div className="relative z-10 -mt-2 mb-1 flex items-start justify-between gap-2">
           {navBack.kind === 'history' ? (
             <button
               type="button"
@@ -497,57 +523,41 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               <span>{navBack.label ?? t(navBack.labelKey)}</span>
             </Link>
           )}
+          <ShareButton
+            label={t('share.buttonCampaign')}
+            testId="campaign-share-button"
+            payload={() =>
+              buildCampaignSharePayload({
+                title: campaign.title,
+                storeName: campaign.storeName || campaign.retailerName,
+                validFrom: campaign.validFrom,
+                validUntilInclusive: campaign.validUntilInclusive,
+                offerCount: campaign.verifiedOfferCount,
+                locale,
+                url: currentShareUrl(locale),
+              })
+            }
+          />
         </div>
 
         {/* Coverage Header — A1 espresso hero with gold hairline, cream title and
             gold accents (#1163). */}
         <header className="a1-hero space-y-3 p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <StoreBadge
-                  retailerSlug={campaign.retailerSlug}
-                  retailerName={campaign.retailerName}
-                  label={campaign.retailerName}
-                  tone="a1"
-                />
-                <span className="text-xs font-bold text-a1-cream-2">
-                  {regionName ?? t('nav.allRegions')}
-                </span>
-              </div>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
-                {campaign.title}
-              </h1>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {officialSourceUrl ? (
-                <a
-                  href={officialSourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
-                >
-                  <span>{t('common.openOfficialSource')}</span>
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                </a>
-              ) : null}
-              <ShareButton
-                label={t('share.buttonCampaign')}
-                testId="campaign-share-button"
-                payload={() =>
-                  buildCampaignSharePayload({
-                    title: campaign.title,
-                    storeName: campaign.storeName || campaign.retailerName,
-                    validFrom: campaign.validFrom,
-                    validUntilInclusive: campaign.validUntilInclusive,
-                    offerCount: campaign.verifiedOfferCount,
-                    locale,
-                    url: currentShareUrl(locale),
-                  })
-                }
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <StoreBadge
+                retailerSlug={campaign.retailerSlug}
+                retailerName={campaign.retailerName}
+                label={campaign.retailerName}
+                tone="a1"
               />
+              <span className="text-xs font-bold text-a1-cream-2">
+                {regionName ?? t('nav.allRegions')}
+              </span>
             </div>
+            <h1 className="font-display text-xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
+              {campaign.title}
+            </h1>
           </div>
 
           <div className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-a1-cream-2">
@@ -589,10 +599,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       <div
         role="tablist"
         aria-label={campaign.title}
-        className={cn(
-          'a1-panel-dark grid gap-2 rounded-2xl p-1.5',
-          showAllTab ? 'grid-cols-3' : 'grid-cols-2'
-        )}
+        className="a1-panel-dark grid grid-cols-2 gap-2 rounded-2xl p-1.5"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.key
@@ -622,88 +629,36 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           breakpoint so the brochure viewer and pager keep 44px controls (#1163). */}
       <div className="space-y-6">
         <div
-          id={itemsPanelId}
+          id={productsPanelId}
           role="tabpanel"
-          aria-labelledby={itemsTabId}
-          hidden={activeTab !== 'items'}
+          aria-labelledby={productsTabId}
+          hidden={activeTab !== 'products'}
           className="space-y-4"
         >
-          {activeTab === 'items' ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream">
-                  {tabItemsLabel}
-                </h2>
-                {pageCount > 0 ? (
-                  <BrochurePager
-                    activePageNo={displayPageNo}
-                    totalPages={pageCount}
-                    onPageChange={(nextPageNo) =>
-                      updateViewSearch({ view: 'items', page: nextPageNo })
-                    }
-                    ariaLabel={t('campaigns.itemsPagerLabel')}
-                    testId="campaign-items-pager"
-                  />
-                ) : null}
+          {activeTab === 'products' ? (
+            allOffersFailedQuery ? (
+              <StatePanel
+                state={classifyApiError(allOffersFailedQuery.error)}
+                retryAfterSeconds={getRetryAfterSeconds(allOffersFailedQuery.error)}
+                onRetry={() => {
+                  void Promise.all(
+                    allPageOfferQueries
+                      .filter((query) => query.isError)
+                      .map((query) => query.refetch())
+                  )
+                }}
+              />
+            ) : allOffersPending ? (
+              <StatePanel state="loading" skeletonCount={4} />
+            ) : allOffers.length === 0 ? (
+              <div className="a1-panel rounded-2xl p-5 text-sm font-semibold text-ink-2">
+                {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
               </div>
-
-              {pageOffersFailed ? (
-                <StatePanel
-                  state={classifyApiError(pageOffersQuery.error)}
-                  retryAfterSeconds={getRetryAfterSeconds(pageOffersQuery.error)}
-                  onRetry={() => void pageOffersQuery.refetch()}
-                />
-              ) : pageOffersLoading && activePageOffers.length === 0 ? (
-                <StatePanel state="loading" skeletonCount={4} />
-              ) : activePageOffers.length === 0 ? (
-                <div className="a1-panel rounded-2xl p-5 text-sm font-semibold text-ink-2">
-                  {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
-                </div>
-              ) : (
-                renderOfferGrid(activePageOffers)
-              )}
-            </>
+            ) : (
+              renderOfferGrid(allOffers)
+            )
           ) : null}
         </div>
-
-        {showAllTab ? (
-          <div
-            id={allPanelId}
-            role="tabpanel"
-            aria-labelledby={allTabId}
-            hidden={activeTab !== 'all'}
-            className="space-y-4"
-          >
-            {activeTab === 'all' ? (
-              <>
-                <h2 className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream">
-                  {allOffersHeading}
-                </h2>
-                {allOffersFailedQuery ? (
-                  <StatePanel
-                    state={classifyApiError(allOffersFailedQuery.error)}
-                    retryAfterSeconds={getRetryAfterSeconds(allOffersFailedQuery.error)}
-                    onRetry={() => {
-                      void Promise.all(
-                        allPageOfferQueries
-                          .filter((query) => query.isError)
-                          .map((query) => query.refetch())
-                      )
-                    }}
-                  />
-                ) : allOffersPending ? (
-                  <StatePanel state="loading" skeletonCount={4} />
-                ) : allOffers.length === 0 ? (
-                  <div className="a1-panel rounded-2xl p-5 text-sm font-semibold text-ink-2">
-                    {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
-                  </div>
-                ) : (
-                  renderOfferGrid(allOffers)
-                )}
-              </>
-            ) : null}
-          </div>
-        ) : null}
 
         <div
           id={brochurePanelId}
@@ -713,40 +668,29 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           className="space-y-3"
         >
           {activeTab === 'brochure' ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-bold tracking-[-0.2px] text-a1-cream">
-                  {brochureHeading}
-                </h2>
-                {pageCount > 0 ? (
-                  <BrochurePager
-                    activePageNo={displayPageNo}
-                    totalPages={pageCount}
-                    onPageChange={(nextPageNo) =>
-                      updateViewSearch({ view: 'brochure', page: nextPageNo })
-                    }
-                    ariaLabel={t('campaigns.brochurePagerLabel')}
-                    testId="campaign-brochure-pager"
-                  />
-                ) : null}
-              </div>
-              <BrochureViewer
-                campaignTitle={campaign.title}
-                storeName={campaign.storeName}
-                retailerName={campaign.retailerName}
-                pages={displayPages}
-                officialSourceUrl={officialSourceUrl}
-                activePageNo={displayPageNo}
-                onPageChange={(nextPageNo) =>
-                  updateViewSearch({ view: 'brochure', page: nextPageNo })
-                }
-                highlightBbox={parsedHighlightBbox}
-                highlightPageNo={highlightPageNo}
-                pageOffers={activePageOffers}
-                personal={personal}
-                muted={isNonCurrent}
-              />
-            </>
+            <BrochureViewer
+              campaignTitle={campaign.title}
+              storeName={campaign.storeName}
+              retailerName={campaign.retailerName}
+              pages={displayPages}
+              officialSourceUrl={officialSourceUrl}
+              activePageNo={displayPageNo}
+              onPageChange={(nextPageNo) =>
+                updateViewSearch({
+                  view: 'brochure',
+                  page: nextPageNo,
+                  fullscreen: search.fullscreen,
+                })
+              }
+              highlightBbox={parsedHighlightBbox}
+              highlightPageNo={highlightPageNo}
+              pageOffers={activePageOffers}
+              personal={personal}
+              muted={isNonCurrent}
+              initialFullscreen={search.fullscreen === 1}
+              initialPopupOpen={search.popup === 1}
+              onViewStateChange={updateBrochureViewState}
+            />
           ) : null}
         </div>
       </div>

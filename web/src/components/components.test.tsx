@@ -266,7 +266,7 @@ describe('shared UI primitives', () => {
     )
 
     expect(screen.getByText('Sania Minyak Goreng Pouch')).toBeInTheDocument()
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo')).not.toBeInTheDocument()
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
     // Quantity-limit detail left the tile (issue #1000); it lives on the product page.
     expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
@@ -334,7 +334,7 @@ describe('shared UI primitives', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     const twoStoreTile = screen.getByTestId('offer-tile')
     const twoStoreMedia = twoStoreTile.querySelector('a')?.firstElementChild as HTMLElement
-    const storeBadge = screen.getByText('Superindo')
+    const storeBadge = screen.getByText('Super Indo')
     const storeBadgeRoot = storeBadge.parentElement as HTMLElement
     // Two or more stores: the store badge is the top-left media overlay.
     expect(storeBadgeRoot).toHaveClass('absolute', 'left-2', 'top-2', 'rounded-full')
@@ -354,7 +354,7 @@ describe('shared UI primitives', () => {
         />
       </Wrapper>
     )
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
 
     rerender(
@@ -2640,7 +2640,7 @@ describe('shared UI primitives', () => {
     expect(sizeEl).not.toHaveClass('line-clamp-2')
 
     // One enabled store: the whole footer (store badge + Termurah) is hidden.
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     // Quantity-limit detail left the tile; the product page owns it.
     expect(screen.queryByText('Maks 3 barang')).not.toBeInTheDocument()
@@ -2697,7 +2697,7 @@ describe('shared UI primitives', () => {
     )
     const storeTile = screen.getByTestId('offer-tile')
     const storeMedia = storeTile.querySelector('a')?.firstElementChild as HTMLElement
-    const storeBadge = screen.getByText('Superindo')
+    const storeBadge = screen.getByText('Super Indo')
     const storeBadgeRoot = storeBadge.parentElement as HTMLElement
     expect(storeBadgeRoot).toHaveClass('absolute', 'left-2', 'top-2', 'rounded-full')
     expect(storeMedia.contains(storeBadgeRoot)).toBe(true)
@@ -2719,7 +2719,7 @@ describe('shared UI primitives', () => {
         <OfferTile offer={OFFER_SANIA} />
       </Wrapper>
     )
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Super Indo')).not.toBeInTheDocument()
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     expect(
       screen
@@ -2740,7 +2740,7 @@ describe('shared UI primitives', () => {
     expect(screen.queryByText('Termurah')).not.toBeInTheDocument()
     const multiBuyTile = screen.getByTestId('offer-tile')
     const multiBuyMedia = multiBuyTile.querySelector('a')?.firstElementChild as HTMLElement
-    const multiBuyStoreBadge = screen.getByText('Superindo')
+    const multiBuyStoreBadge = screen.getByText('Super Indo')
     expect(multiBuyStoreBadge.parentElement).toHaveClass('absolute', 'left-2', 'top-2')
     expect(multiBuyMedia.contains(multiBuyStoreBadge.parentElement)).toBe(true)
     assertNoSub12pxText(container)
@@ -2754,7 +2754,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByRole('img', { name: /Ikan Fillet Pangasius\/Dori/i })).toBeInTheDocument()
     expect(screen.queryByTestId('illustrative-photo-badge')).not.toBeInTheDocument()
-    const illustrativeStoreBadge = screen.getByText('Superindo')
+    const illustrativeStoreBadge = screen.getByText('Super Indo')
     expect(illustrativeStoreBadge.parentElement).toHaveClass('absolute', 'left-2', 'top-2')
     assertNoSub12pxText(container)
 

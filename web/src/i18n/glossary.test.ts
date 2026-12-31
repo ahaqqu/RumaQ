@@ -123,8 +123,8 @@ describe('glossary guard', () => {
   it('uses produk in catalog contexts', () => {
     expect(id.nav.searchPlaceholder).toContain('produk')
     expect(id.campaigns.itemCount).toContain('produk')
-    expect(id.campaigns.tabItems).toMatch(/\bproduk\b/i)
-    expect(en.campaigns.tabItems).toMatch(/\bproducts?\b/i)
+    expect(id.campaigns.tabProducts).toMatch(/\bproduk\b/i)
+    expect(en.campaigns.tabProducts).toMatch(/\bproducts?\b/i)
     expect(id.watchlist.productsCount_other).toContain('produk')
     expect(en.watchlist.productsCount_one).toContain('product')
     expect(en.watchlist.productsCount_other).toContain('products')

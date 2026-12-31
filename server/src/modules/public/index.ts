@@ -409,7 +409,7 @@ export function publicRoutes({
     '/api/v1/campaigns',
     describeRoute({
       description:
-        'Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date.',
+        'Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns.',
       responses: {
         200: {
           description: 'Paginated public campaign summaries.',
@@ -446,7 +446,7 @@ export function publicRoutes({
     '/api/v1/campaigns/:id',
     describeRoute({
       description:
-        'Public campaign detail with brochure page evidence and current offers (empty when upcoming, ended, or withdrawn). Returns 404 for unknown, incomplete, or hidden sources.',
+        'Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. Returns 404 for unknown, incomplete, or hidden sources.',
       responses: {
         200: {
           description: 'Campaign detail.',
@@ -488,7 +488,7 @@ export function publicRoutes({
     '/api/v1/campaigns/:id/pages/:pageNo/offers',
     describeRoute({
       description:
-        'Returns ALL live published offers for a single brochure page of a public campaign, including evidence[].bbox for interactive brochure hotspots (no pagination cap). Returns 404 for unknown, incomplete, or hidden campaigns or missing page numbers.',
+        'Returns ALL live published offers for a single brochure page of a public campaign, including evidence[].bbox for interactive brochure hotspots (no pagination cap). Published offers remain available for upcoming and ended campaigns; withdrawn offers are excluded. Returns 404 for unknown, incomplete, or hidden campaigns or missing page numbers.',
       responses: {
         200: {
           description: 'All live published offers on the requested brochure page.',

@@ -29,7 +29,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
     await expect(page.getByTestId('home-hero-count')).toHaveText(
       `1 ${copy('id', 'home.heroCountUnit')}`
     )
-    await expect(page.getByText('Superindo').first()).toBeVisible()
+    await expect(page.getByText('Super Indo').first()).toBeVisible()
     await expect(
       page.getByText(copy('id', 'truth.cheapestMultiStore', { storeCount: 1 }))
     ).toHaveCount(0)
@@ -307,11 +307,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=1&bbox=${bbox}`,
       'id'
     )
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 2 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('1/2')
     await expect(page.getByTestId('brochure-selected-product-panel')).toContainText(
       'Minyak Goreng Pouch'
     )
@@ -321,11 +317,7 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
       `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&page=2&bbox=${bbox}`,
       'id'
     )
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.brochureHeading', { page: 2, pages: 2 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('2/2')
     await expect(page.getByTestId('brochure-tile-highlight')).toHaveCount(0)
     await expect(page.getByTestId('brochure-selected-product-panel')).toHaveCount(0)
   })

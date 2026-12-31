@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
 import { CAMPAIGN_CURRENT_ID } from './helpers'
-import { copy } from './i18n'
 
 const AS_OF = '2026-12-01'
 const NEXT_TRANSITION_AT = '2026-12-01T17:00:00.000Z'
@@ -134,11 +133,7 @@ test.describe('Campaign page URL canonicalization (#1131)', () => {
     await page.goto(`/campaigns/${CAMPAIGN_CURRENT_ID}?page=999`, {
       waitUntil: 'domcontentloaded',
     })
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.tabItems', { page: 3, pages: 3, count: 0 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Brosur (3)' })).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}\\?page=3$`))
     expect(page.url()).not.toContain('page=999')
 
@@ -148,11 +143,7 @@ test.describe('Campaign page URL canonicalization (#1131)', () => {
 
     await page.goForward({ waitUntil: 'domcontentloaded' })
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}\\?page=3$`))
-    await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.tabItems', { page: 3, pages: 3, count: 0 }),
-      })
-    ).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Brosur (3)' })).toBeVisible()
     expect(page.url()).not.toContain('page=999')
   })
 })

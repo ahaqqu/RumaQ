@@ -78,7 +78,10 @@ export function PasarPage({ search = {} }: PasarPageProps) {
 
   return (
     <div className="space-y-4">
-      <CatalogSegment />
+      {/* Matches the Promo tab's 8px top inset below the 16px main padding. */}
+      <div className="-mt-2">
+        <CatalogSegment />
+      </div>
 
       <section aria-labelledby="pasar-hero-heading" className="a1-hero p-4">
         <div className="relative z-10">

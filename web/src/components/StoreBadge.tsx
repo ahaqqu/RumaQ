@@ -1,5 +1,6 @@
 import { cn } from '../lib/cn'
 import { retailerAccent } from '../lib/retailer-accent'
+import { retailerShortName } from '../lib/retailer-short-name'
 
 export interface StoreBadgeProps {
   retailerSlug?: string | null
@@ -14,7 +15,11 @@ export interface StoreBadgeProps {
   tone?: 'default' | 'a1' | 'overlay'
 }
 
-/** Retailer-tinted label (dot + tint) so supermarkets are distinguishable at a glance. */
+/**
+ * Retailer-tinted label (dot + tint) so supermarkets are distinguishable at a
+ * glance. Every caller gets the same one-line, at-most-10-character retailer
+ * short name here, so no page renders a long store name inside a chip.
+ */
 export function StoreBadge({
   retailerSlug,
   retailerName,
@@ -23,6 +28,7 @@ export function StoreBadge({
   tone = 'default',
 }: StoreBadgeProps) {
   const accent = retailerAccent(retailerSlug, retailerName ?? label)
+  const chipLabel = retailerShortName({ retailerSlug, label })
   const isA1 = tone === 'a1'
   const isOverlay = tone === 'overlay'
   return (
@@ -49,7 +55,7 @@ export function StoreBadge({
         className="h-2 w-2 shrink-0 rounded-full"
         style={{ backgroundColor: accent }}
       />
-      <span className="min-w-0 break-words">{label}</span>
+      <span className="min-w-0 whitespace-nowrap">{chipLabel}</span>
     </span>
   )
 }

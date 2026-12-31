@@ -256,7 +256,9 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     expect(restored.searchParams.get('page')).toBe('1')
     expect(restored.searchParams.get('fixture')).toBe('partial-total')
     await expect(
-      page.getByRole('tab', { name: copy('id', 'campaigns.tabProducts') })
+      page.getByRole('tab', {
+        name: copy('id', 'campaigns.tabProductsCount', { count: 4 }),
+      })
     ).toHaveAttribute('aria-selected', 'true')
     await expect(brosurLink).toHaveAttribute('aria-current', 'page')
     await expect(brosurLink).toHaveAttribute('href', '/campaigns?fixture=partial-total')
@@ -278,11 +280,12 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(brochureLink).toBeVisible()
     await brochureLink.click()
     await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('1/2')
     await expect(
-      page.getByRole('heading', {
-        name: copy('id', 'campaigns.brochureHeading', { page: 1, pages: 2 }),
+      page.getByRole('tab', {
+        name: copy('id', 'campaigns.tabBrochureNavCount', { pages: 2 }),
       })
-    ).toBeVisible()
+    ).toHaveAttribute('aria-selected', 'true')
     const campaignUrl = new URL(page.url())
     expect(campaignUrl.searchParams.get('fixture')).toBe('paged')
     expect(campaignUrl.searchParams.get('lang')).toBe('id')
@@ -447,6 +450,6 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     ).toHaveCount(1)
     await expect(
       page.getByTestId('product-price-section').locator('.rounded-full.border-a1-gold-line-mid')
-    ).toContainText('Superindo')
+    ).toContainText('Super Indo')
   })
 })

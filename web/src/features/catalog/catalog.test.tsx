@@ -147,7 +147,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect((await screen.findAllByText('Sania Minyak Goreng Pouch')).length).toBeGreaterThanOrEqual(
       1
     )
-    expect(screen.getAllByText('Superindo').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Super Indo').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Termurah/)).not.toBeInTheDocument()
   })
 
@@ -538,7 +538,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(subtitle).not.toHaveClass('hidden')
     expect(subtitle).not.toHaveAttribute('aria-hidden')
 
-    const scopeLine = within(header).getByText(/Superindo · /)
+    const scopeLine = within(header).getByText(/Super Indo · /)
     expect(scopeLine).toBeInTheDocument()
     expect(scopeLine).toHaveClass('text-xs', 'font-semibold', 'text-a1-muted')
     expect(scopeLine).not.toHaveClass('sr-only')
@@ -628,7 +628,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         await screen.findByRole('heading', { level: 1, name: detail.campaign.title })
       ).closest('header') as HTMLElement
       expect(header).toHaveClass('a1-hero', 'p-5')
-      expect(within(header).getAllByText('Superindo')).toHaveLength(1)
+      expect(within(header).getAllByText('Super Indo')).toHaveLength(1)
       expect(within(header).getAllByText(/Jabodetabek-Palembang/)).toHaveLength(1)
       expect(within(header).queryByText(verboseStore)).not.toBeInTheDocument()
       expect(document.querySelector('.a1-page-outer')).not.toBeNull()
@@ -653,7 +653,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     const card = await screen.findByRole('link', { name: /Katalog Mingguan Superindo/ })
-    expect(within(card).getByText('Superindo')).toBeInTheDocument()
+    expect(within(card).getByText('Super Indo')).toBeInTheDocument()
     expect(within(card).queryByText(verboseStore)).not.toBeInTheDocument()
     campaignsRender.unmount()
   })
@@ -678,8 +678,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const missingTiles = screen.getAllByTestId('offer-tile')
     expect(missingTiles.length).toBeGreaterThanOrEqual(1)
     expect(within(missingTiles[0]!).queryByRole('img')).not.toBeInTheDocument()
+    // The official-source fallback lives in the Brochure tab; Products is the
+    // default view and carries only the product list.
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur' }))
     expect(
-      screen.getAllByRole('link', { name: /Buka sumber resmi/i }).length
+      (await screen.findAllByRole('link', { name: /Buka sumber resmi/i })).length
     ).toBeGreaterThanOrEqual(1)
     missingImgRender.unmount()
 
@@ -764,7 +767,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Perbesar brosur' }))
     const zoomDialog = screen.getByRole('dialog')
     expect(zoomDialog).toBeInTheDocument()
-    expect(zoomDialog).toHaveClass('a1-panel', 'border-a1-gold-line-strong')
+    expect(zoomDialog).toHaveAttribute('data-testid', 'brochure-fullscreen')
+    expect(zoomDialog).toHaveClass('fixed', 'inset-0', 'z-[80]')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -1059,7 +1063,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const chooser = await screen.findByRole('group', { name: 'Pilih toko' })
     const indomaret = within(chooser).getByRole('button', { name: 'Indomaret' })
-    const superindo = within(chooser).getByRole('button', { name: 'Superindo' })
+    const superindo = within(chooser).getByRole('button', { name: 'Super Indo' })
     expect(indomaret).toHaveClass('min-h-[44px]')
     expect(superindo).toHaveClass('min-h-[44px]')
     expect(indomaret).toHaveAttribute('aria-pressed', 'true')
@@ -1070,7 +1074,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Store badge in the Home "Brosur Aktif" style, with "Termurah" as its own
     // emerald pill (owner refinement 2026-12-27).
     const cheapestBadgeLabel = within(priceSection).getAllByText('Indomaret')[1]
-    expect(cheapestBadgeLabel).toHaveClass('min-w-0', 'break-words')
+    expect(cheapestBadgeLabel).toHaveClass('min-w-0', 'whitespace-nowrap')
     expect(cheapestBadgeLabel).not.toHaveClass('truncate')
     expect(cheapestBadgeLabel?.parentElement).toHaveClass(
       'rounded-full',
@@ -1093,7 +1097,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(priceSection).toHaveTextContent('Rp 34.900')
     expect(priceSection).not.toHaveTextContent('Rp 33.900')
     expect(within(priceSection).queryByText('Termurah')).not.toBeInTheDocument()
-    const superindoBadgeLabel = within(priceSection).getAllByText('Superindo')[1]
+    const superindoBadgeLabel = within(priceSection).getAllByText('Super Indo')[1]
     expect(superindoBadgeLabel?.parentElement).toHaveClass('rounded-full', 'bg-surface-2')
   })
 
@@ -3110,7 +3114,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       expect(campaign.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
     )
     expect(campaign.router.state.location.search).toMatchObject({ view: 'items' })
-    expect(await screen.findByRole('tab', { name: 'Produk' })).toHaveAttribute(
+    expect(await screen.findByRole('tab', { name: /^Produk/ })).toHaveAttribute(
       'aria-selected',
       'true'
     )
@@ -3370,7 +3374,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
   })
 
-  it('renders interactive clickable brochure hotspots, groups split-tile variants, toggles boxes, and syncs inside Zoom modal (#964)', async () => {
+  it('renders interactive brochure hotspots, groups split-tile variants, and opens the product popup in fullscreen (#964)', async () => {
     const base = getCatalogFixture('one')
     const sharedBbox: [number, number, number, number] = [0.1, 0.2, 0.5, 0.6]
     const pageSha = base.campaignDetail.pages[0].sha256Hex
@@ -3454,7 +3458,16 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     // Click grouped hotspot -> shows both split variants, PWP badge & detail links
     fireEvent.click(hotspot)
     const panel = await screen.findByTestId('brochure-selected-product-panel')
-    expect(panel).toHaveClass('a1-panel', 'text-ink')
+    expect(panel).toHaveClass('text-left', 'text-ink')
+    expect(panel).not.toHaveClass('a1-panel')
+    const productCards = within(panel).getAllByRole('listitem')
+    expect(productCards).toHaveLength(2)
+    expect(productCards[0]).toHaveClass(
+      'rounded-xl',
+      'border',
+      'border-a1-gold-line-mid',
+      'bg-surface'
+    )
     // One combined Brand + Product title row per offer; no separate brand row (#1097).
     expect(
       within(panel).getByRole('heading', { level: 4, name: 'Sania Minyak Goreng 1L' })
@@ -3463,15 +3476,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       within(panel).getByRole('heading', { level: 4, name: 'Sania Minyak Goreng 2L' })
     ).toBeInTheDocument()
     expect(within(panel).queryByText('Sania')).not.toBeInTheDocument()
-    expect(panel).toHaveTextContent('Tebus Murah (PWP)')
+    expect(within(panel).getByText('PWP')).toBeInTheDocument()
     expect(panel.querySelectorAll('a[href^="/products/"]')).toHaveLength(2)
 
     // Zoom modal also displays clickable hotspots and selected product panel
     fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
-    expect(screen.getByRole('dialog')).toHaveClass('a1-panel', 'border-a1-gold-line-strong')
-    expect(
-      await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600')
-    ).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-testid', 'brochure-fullscreen')
+    const zoomHotspot = await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600')
+    fireEvent.click(zoomHotspot)
     expect(
       within(screen.getByTestId('brochure-zoom-selected-product-panel')).getByRole('heading', {
         level: 4,
@@ -3479,7 +3491,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     ).toBeInTheDocument()
 
-    // Close zoom modal and toggle Kotak produk OFF
+    // Close fullscreen and toggle Interaktif brosur OFF
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() =>
       expect(screen.queryByTestId('brochure-zoom-selected-product-panel')).not.toBeInTheDocument()
@@ -3488,7 +3500,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
   })
 
-  it('keeps the public brochure view at the 12px text floor, including the selected-offer illustrative badge (#1038)', async () => {
+  it('keeps the public brochure view at the 12px text floor (#1038)', async () => {
     const base = getCatalogFixture('one')
     const campaignId = base.campaignDetail.campaign.campaignId
     const illustrativeOffer = OFFER_ILLUSTRATIVE_WITH_BBOX
@@ -3532,14 +3544,15 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
         name: 'Ikan Fillet Pangasius/Dori',
       })
     ).toBeInTheDocument()
-    // The "Foto ilustrasi" badge is public brochure copy at the 12px floor (#1038 B1).
-    const badge = await screen.findByTestId('brochure-selected-illustrative-badge')
-    expect(badge).toHaveTextContent('Foto ilustrasi')
-    expect(badge).toHaveClass('text-xs')
+    // The retired illustrative badge no longer carries public brochure copy; the
+    // selected product card still stays at the 12px floor (#1038 B1).
+    expect(
+      within(selectedPanel).queryByTestId('brochure-selected-illustrative-badge')
+    ).not.toBeInTheDocument()
     assertNoSub12pxText(document.body)
   })
 
-  it('labels the product tab with the brochure page and pages through all 15 pages (#1046)', async () => {
+  it('lists all 15 page offers on Products and pages the Brochure through all 15 pages (#1046)', async () => {
     const base = getCatalogFixture('one')
     const campaignId = base.campaignDetail.campaign.campaignId
     const pageOffer = (pageNo: number, sha256Hex: string) =>
@@ -3585,22 +3598,36 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     }
 
     const first = await renderCatalogRoute(`/campaigns/${campaignId}`, { seedQueryClient: seed })
-    const heading = await screen.findByRole('heading', { name: 'Produk halaman 1/15 (1)' })
-    const panel = heading.parentElement?.parentElement as HTMLElement
-    const prev = within(panel).getByTestId('campaign-items-pager-prev')
-    const next = within(panel).getByTestId('campaign-items-pager-next')
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (15)' })
+    const productsPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
+    expect(productsTab).toHaveAttribute('aria-selected', 'true')
+    expect(within(productsPanel).getAllByTestId('offer-tile')).toHaveLength(15)
+    for (let pageNo = 1; pageNo <= 15; pageNo++) {
+      expect(within(productsPanel).getByText(`Sania Produk Halaman ${pageNo}`)).toBeInTheDocument()
+    }
+    expect(within(productsPanel).queryByTestId('campaign-items-pager')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur (15)' }))
+    expect(
+      await screen.findByRole('region', { name: 'Brosur asli (15 halaman)' })
+    ).toBeInTheDocument()
+    const pageMarker = () => screen.getByTestId('campaign-brochure-pager-page')
+    const prev = screen.getByTestId('campaign-brochure-pager-prev')
+    const next = screen.getByTestId('campaign-brochure-pager-next')
+    expect(pageMarker()).toHaveTextContent('1/15')
     expect(prev).toBeDisabled()
     expect(next).toBeEnabled()
-    // The product tab shows the active brochure page's offers, not the paginated detail list.
-    expect(within(panel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
-    expect(within(panel).queryByText('Sania Produk Halaman 2')).not.toBeInTheDocument()
 
     for (let pageNo = 2; pageNo <= 15; pageNo++) {
       fireEvent.click(next)
-      await screen.findByRole('heading', { name: `Produk halaman ${pageNo}/15 (1)` })
-      expect(within(panel).getByText(`Sania Produk Halaman ${pageNo}`)).toBeInTheDocument()
+      await waitFor(() => expect(pageMarker()).toHaveTextContent(`${pageNo}/15`))
       await waitFor(() =>
-        expect(first.router.state.location.search).toMatchObject({ page: pageNo })
+        expect(first.router.state.location.search).toMatchObject({
+          view: 'brochure',
+          page: pageNo,
+        })
       )
       if (pageNo < 15) {
         expect(prev).toBeEnabled()
@@ -3611,8 +3638,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(prev).toBeEnabled()
 
     fireEvent.click(prev)
-    await screen.findByRole('heading', { name: 'Produk halaman 14/15 (1)' })
-    expect(within(panel).getByText('Sania Produk Halaman 14')).toBeInTheDocument()
+    await waitFor(() => expect(pageMarker()).toHaveTextContent('14/15'))
     await waitFor(() => expect(first.router.state.location.search).toMatchObject({ page: 14 }))
     first.unmount()
 
@@ -3620,23 +3646,23 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const clamped = await renderCatalogRoute(`/campaigns/${campaignId}?page=99`, {
       seedQueryClient: seed,
     })
-    const clampedHeading = await screen.findByRole('heading', { name: 'Produk halaman 15/15 (1)' })
-    const clampedPanel = clampedHeading.parentElement?.parentElement as HTMLElement
-    expect(within(clampedPanel).getByText('Sania Produk Halaman 15')).toBeInTheDocument()
-    expect(within(clampedPanel).getByTestId('campaign-items-pager-next')).toBeDisabled()
-    fireEvent.click(within(clampedPanel).getByTestId('campaign-items-pager-prev'))
-    await screen.findByRole('heading', { name: 'Produk halaman 14/15 (1)' })
+    expect(await screen.findByRole('tab', { name: 'Produk (15)' })).toBeInTheDocument()
+    await waitFor(() => expect(clamped.router.state.location.search).toMatchObject({ page: 15 }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Brosur (15)' }))
+    await waitFor(() => expect(pageMarker()).toHaveTextContent('15/15'))
+    expect(screen.getByTestId('campaign-brochure-pager-next')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('campaign-brochure-pager-prev'))
+    await waitFor(() => expect(pageMarker()).toHaveTextContent('14/15'))
     await waitFor(() => expect(clamped.router.state.location.search).toMatchObject({ page: 14 }))
     clamped.unmount()
 
-    // English copy names the page count too.
+    // English copy names the product and brochure counts too.
     await renderCatalogRoute(`/campaigns/${campaignId}`, {
       locale: 'en',
       seedQueryClient: seed,
     })
-    expect(
-      await screen.findByRole('heading', { name: 'Products page 1/15 (1)' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Products (15)' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Brochure (15)' })).toBeInTheDocument()
   })
 
   it('shows a page-offers error with retry even when detail.offers has a matching fallback (#1046)', async () => {
@@ -3672,16 +3698,19 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     ).toBe(true)
 
     const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=2`, {
-      seedQueryClient: (qc) => seedDetail(qc),
+      seedQueryClient: (qc) => {
+        seedDetail(qc)
+        qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), pageOffersPayload(1))
+      },
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Server sedang mengalami gangguan')
-    expect(await screen.findByRole('heading', { name: 'Produk halaman 2/2' })).toBeInTheDocument()
     expect(screen.queryByText('Sania Produk Halaman 2')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Produk' })).toBeInTheDocument()
     expect(page2Requests).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
     expect(await screen.findByText('Sania Produk Halaman 2')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Produk halaman 2/2 (1)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (2)' })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(page2Requests).toBe(2)
     view.unmount()
@@ -3693,16 +3722,18 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const currentView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
       seedQueryClient: (qc) => {
         current.seedDetail(qc, emptyPageDetail)
-        qc.setQueryData(
-          publicCampaignPageOffersQueryKey(current.campaignId, 1),
-          current.pageOffersPayload(1, [])
-        )
+        for (const pageNo of [1, 2]) {
+          qc.setQueryData(
+            publicCampaignPageOffersQueryKey(current.campaignId, pageNo),
+            current.pageOffersPayload(pageNo, [])
+          )
+        }
       },
     })
     expect(
       await screen.findByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Produk halaman 1/2 (0)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (0)' })).toBeInTheDocument()
     expect(
       screen.queryByText(
         'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
@@ -3718,10 +3749,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const archivedView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
       seedQueryClient: (qc) => {
         current.seedDetail(qc, archivedDetail)
-        qc.setQueryData(
-          publicCampaignPageOffersQueryKey(current.campaignId, 1),
-          current.pageOffersPayload(1, [])
-        )
+        for (const pageNo of [1, 2]) {
+          qc.setQueryData(
+            publicCampaignPageOffersQueryKey(current.campaignId, pageNo),
+            current.pageOffersPayload(pageNo, [])
+          )
+        }
       },
     })
     expect(
@@ -3744,7 +3777,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: (qc) => seedDetail(qc, { ...detail, offers: [] }),
     })
-    expect(await screen.findByRole('heading', { name: 'Produk halaman 1/2' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Produk (0)' })).not.toBeInTheDocument()
     const loadingLabel = await screen.findByText('Memuat data promo…')
     expect(loadingLabel.closest('[aria-busy="true"]')).not.toBeNull()
     expect(screen.queryByTestId('offer-tile')).not.toBeInTheDocument()
@@ -3753,20 +3787,18 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('drops ?page when paging back from page 2 to page 1 (#1046)', async () => {
     const { campaignId, seedDetail, pageOffersPayload } = buildPagedCampaign(2)
-    const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=2`, {
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=2`, {
       seedQueryClient: (qc) => {
         seedDetail(qc)
         qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), pageOffersPayload(1))
         qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 2), pageOffersPayload(2))
       },
     })
-    const page2Heading = await screen.findByRole('heading', { name: 'Produk halaman 2/2 (1)' })
-    const page2Panel = page2Heading.parentElement?.parentElement as HTMLElement
-    fireEvent.click(within(page2Panel).getByTestId('campaign-items-pager-prev'))
-
-    const page1Heading = await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
-    const page1Panel = page1Heading.parentElement?.parentElement as HTMLElement
-    expect(within(page1Panel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
+    fireEvent.click(screen.getByTestId('campaign-brochure-pager-prev'))
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
+    )
     await waitFor(() => {
       const search = view.router.state.location.search as { page?: number }
       expect(search.page).toBeUndefined()
@@ -4823,7 +4855,7 @@ describe('compact Home hero (#996)', () => {
     expect(await screen.findByRole('button', { name: 'Pilih tanggal' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: /^\d+ promo$/ })).not.toBeInTheDocument()
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Super ?Indo/i)).not.toBeInTheDocument()
     expect(screen.queryByText('Belum ada pemeriksaan selesai')).not.toBeInTheDocument()
   })
 
@@ -4843,7 +4875,7 @@ describe('compact Home hero (#996)', () => {
     expect(await screen.findByText('Server sedang mengalami gangguan')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: /^\d+ promo$/ })).not.toBeInTheDocument()
-    expect(screen.queryByText('Superindo')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Super ?Indo/i)).not.toBeInTheDocument()
     expect(screen.queryByText('Belum ada pemeriksaan selesai')).not.toBeInTheDocument()
   })
 
@@ -5138,7 +5170,7 @@ describe('compact Home hero (#996)', () => {
       await screen.findByRole('heading', { level: 1, name: /^\d+ promo$/ })
     ).toBeInTheDocument()
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
-    expect(await within(hero).findByText('Superindo')).toBeInTheDocument()
+    expect(await within(hero).findByText('Super Indo')).toBeInTheDocument()
     expect(within(hero).queryByText('Jabodetabek-Palembang')).not.toBeInTheDocument()
   })
 
@@ -5186,7 +5218,7 @@ describe('compact Home hero (#996)', () => {
     ).toBeInTheDocument()
     const hero = document.querySelector('[aria-labelledby="home-hero-heading"]') as HTMLElement
     expect(within(hero).getByText('Semua wilayah')).toBeInTheDocument()
-    expect(within(hero).queryByText('Superindo')).not.toBeInTheDocument()
+    expect(within(hero).queryByText('Super Indo')).not.toBeInTheDocument()
     expect(within(hero).queryByText('Indomaret')).not.toBeInTheDocument()
   })
 })
@@ -5827,7 +5859,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('CampaignsPage omits hardcoded Superindo when multiple retailers are active', async () => {
+  it('CampaignsPage omits hardcoded retailer names when multiple retailers are active', async () => {
     const twoRegion = getCatalogFixture('two-region')
     await renderCatalogRoute('/campaigns', {
       seedQueryClient: (qc) => {
@@ -5842,7 +5874,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Brosur' })
     const header = heading.closest('header') as HTMLElement
     expect(within(header).getByText('Semua wilayah')).toBeInTheDocument()
-    expect(within(header).queryByText(/Superindo/)).not.toBeInTheDocument()
+    expect(within(header).queryByText(/Super ?Indo/i)).not.toBeInTheDocument()
     expect(within(header).queryByText(/^\s*·/)).not.toBeInTheDocument()
   })
 
@@ -5889,10 +5921,10 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
       ...jktDetail.campaign,
       campaignId: '01930000-0000-7000-8000-000000000901',
       storeSourceId: '01930000-0000-7000-8000-000000000202',
-      storeName: 'Hijrah Meatshop (Jabodetabek & Bandung)',
+      storeName: 'Hijrahfood Meatshop (Jabodetabek & Bandung)',
       retailerId: '01930000-0000-7000-8000-000000000002',
       retailerSlug: 'hijrah-meatshop',
-      retailerName: 'Hijrah Meatshop',
+      retailerName: 'Hijrahfood Meatshop',
       title: 'Promo Daging Akhir Pekan',
     }
     const hijrahDetail: PublicCampaignDetailDto = {
@@ -5908,7 +5940,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
     const hijrahHeader = (
       await screen.findByRole('heading', { level: 1, name: hijrahCampaign.title })
     ).closest('header') as HTMLElement
-    expect(within(hijrahHeader).getAllByText('Hijrah Meatshop')).toHaveLength(1)
+    expect(within(hijrahHeader).getAllByText('Hijrahfood')).toHaveLength(1)
     expect(within(hijrahHeader).getByText('Jabodetabek & Bandung')).toBeInTheDocument()
     expect(within(hijrahHeader).queryByText('Semua wilayah')).not.toBeInTheDocument()
   })
@@ -5969,7 +6001,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: new RegExp(product.name) })
     ).toBeInTheDocument()
-    expect(screen.queryByText(/superindo/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/super\s*indo/i)).not.toBeInTheDocument()
 
     const watchBtn = screen.getByRole('button', { name: 'Favorit produk ini' })
     fireEvent.click(watchBtn)

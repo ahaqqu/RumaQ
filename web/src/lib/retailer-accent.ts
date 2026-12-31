@@ -5,12 +5,12 @@
 const RETAILER_ACCENTS: Readonly<Record<string, string>> = {
   superindo: '#C8102E',
   'hijrah-meatshop': '#166534',
+  hijrahfood: '#166534',
   'meat-n-fresh': '#9A3412',
   alfamart: '#0B5FA5',
   indomaret: '#C2410C',
   hypermart: '#7A1FA2',
   transmart: '#0F766E',
-  lottemart: '#B45309',
   'lotte-mart': '#B45309',
 }
 

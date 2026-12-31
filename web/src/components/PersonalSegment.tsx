@@ -6,6 +6,10 @@ import { cn } from '../lib/cn'
 import { useHouseholdOverview } from '../lib/household-queries'
 import { resolvePersonalTabRoute, type PersonalTabRoute } from './nav-tabs'
 
+export interface PersonalSegmentProps {
+  className?: string
+}
+
 interface PersonalSegmentDefinition {
   to: PersonalTabRoute
   labelKey: 'shopping.segmentShopping' | 'shopping.segmentFavorites' | 'shopping.segmentPantry'
@@ -40,7 +44,7 @@ const STOK_SEGMENT: PersonalSegmentDefinition = {
  * buttons/links (no tablist on the page). Icons stay `aria-hidden` so each
  * link's accessible name is just its label.
  */
-export function PersonalSegment() {
+export function PersonalSegment({ className }: PersonalSegmentProps = {}) {
   const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { isModuleEnabled } = useHouseholdOverview()
@@ -71,7 +75,8 @@ export function PersonalSegment() {
       aria-label={t('shopping.segmentGroupLabel')}
       className={cn(
         'grid gap-2 rounded-2xl border border-a1-gold-line-mid bg-a1-wash-on-dark p-1.5 shadow-[var(--a1-shadow-card)]',
-        showStok ? 'grid-cols-3' : 'grid-cols-2'
+        showStok ? 'grid-cols-3' : 'grid-cols-2',
+        className
       )}
     >
       {segments.map(({ to, labelKey, Icon }) => {

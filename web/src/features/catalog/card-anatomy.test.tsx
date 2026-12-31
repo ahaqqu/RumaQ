@@ -101,8 +101,10 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
   it('renders the brochure product tab with OfferTile cards and shows store, dates and coverage once in the header', async () => {
     await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
 
-    const itemsHeading = await screen.findByRole('heading', { name: 'Produk halaman 1/1 (4)' })
-    const itemsPanel = itemsHeading.parentElement?.parentElement as HTMLElement
+    const productsTab = await screen.findByRole('tab', { name: 'Produk (4)' })
+    const itemsPanel = document.getElementById(
+      productsTab.getAttribute('aria-controls') ?? ''
+    ) as HTMLElement
     const tiles = within(itemsPanel).getAllByTestId('offer-tile')
     expect(tiles).toHaveLength(4)
     for (const tile of tiles) {
@@ -114,7 +116,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(itemsPanel.querySelector('article.rounded-2xl')).toBeNull()
     expect(within(itemsPanel).queryByText('+ Belanja')).not.toBeInTheDocument()
     expect(within(itemsPanel).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
-    expect(within(itemsPanel).queryByText('Superindo')).not.toBeInTheDocument()
+    expect(within(itemsPanel).queryByText('Super Indo')).not.toBeInTheDocument()
     expect(
       within(itemsPanel).queryByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).not.toBeInTheDocument()
@@ -134,7 +136,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const header = screen
       .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
       .closest('header') as HTMLElement
-    expect(within(header).getAllByText('Superindo')).toHaveLength(1)
+    expect(within(header).getAllByText('Super Indo')).toHaveLength(1)
     expect(
       within(header).getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).toHaveLength(1)
@@ -274,7 +276,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     // current "Aktif" pill; the store badge leads the top row of the right
     // text column above the title (#1161, owner refinement 2026-12-27).
     expect(within(card).queryByText('Aktif')).not.toBeInTheDocument()
-    const storeBadge = within(card).getByText('Superindo').parentElement as HTMLElement
+    const storeBadge = within(card).getByText('Super Indo').parentElement as HTMLElement
     const topRow = storeBadge.parentElement as HTMLElement
 
     // Espresso-framed cover tile keeps a fixed 3:4 portrait frame (matching the
@@ -397,16 +399,16 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     }
 
     expect(within(active).queryByText('Aktif')).not.toBeInTheDocument()
-    const activeStore = within(active).getByText('Superindo').parentElement as HTMLElement
+    const activeStore = within(active).getByText('Super Indo').parentElement as HTMLElement
     expect(activeStore.parentElement?.children).toHaveLength(1)
     expect(within(upcoming).getByText(/Akan datang/)).toHaveClass('bg-gold-soft', 'text-gold-ink')
-    const upcomingStore = within(upcoming).getByText('Superindo').parentElement as HTMLElement
+    const upcomingStore = within(upcoming).getByText('Super Indo').parentElement as HTMLElement
     const upcomingTopRow = upcomingStore.parentElement as HTMLElement
     expect(upcomingTopRow).toHaveClass('flex', 'flex-wrap', 'items-center', 'gap-2')
     expect(upcomingTopRow).toContainElement(within(upcoming).getByText(/Akan datang/))
     expect(upcomingTopRow.children).toHaveLength(2)
     expect(within(ended).getByText('Berakhir')).toHaveClass('bg-surface-2', 'text-ink-2')
-    const endedStore = within(ended).getByText('Superindo').parentElement as HTMLElement
+    const endedStore = within(ended).getByText('Super Indo').parentElement as HTMLElement
     const endedTopRow = endedStore.parentElement as HTMLElement
     expect(endedTopRow).toContainElement(within(ended).getByText('Berakhir'))
     expect(endedTopRow.children).toHaveLength(2)
@@ -455,7 +457,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(a1Card.querySelector('svg.lucide-chevron-right')).toBeNull()
     expect(a1Card.querySelector('.border-t')).toBeNull()
     const a1Title = within(a1Card).getByText('Katalog Mingguan Superindo')
-    const a1Store = within(a1Card).getByText('Superindo').parentElement as HTMLElement
+    const a1Store = within(a1Card).getByText('Super Indo').parentElement as HTMLElement
     const a1TopRow = a1Store.parentElement as HTMLElement
     expect(a1Store).toHaveClass(
       'rounded-full',
@@ -475,7 +477,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     const heading = await screen.findByRole('heading', { name: 'Aktif sekarang' })
     const section = heading.closest('section') as HTMLElement
     const grid = section.querySelector('div.grid') as HTMLElement
-    expect(grid).toHaveClass('grid-cols-1', 'gap-3')
+    expect(grid).toHaveClass('grid-cols-1', 'gap-2.5')
     expect(grid).not.toHaveClass('md:grid-cols-2')
     expect(grid).not.toHaveClass('grid-cols-2')
     expect(section.querySelectorAll('a[href^="/campaigns/"]')).toHaveLength(2)

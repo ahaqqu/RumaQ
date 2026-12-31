@@ -35,7 +35,7 @@ export interface BrochurePagerProps {
 
 /**
  * Shared brochure prev/next pager: 44×44 targets, one 1-based step/clamp convention and
- * disabled bounds, used by the campaign product, all-products and brochure tabs.
+ * disabled bounds, used by the campaign brochure viewer.
  */
 export function BrochurePager({
   activePageNo,
@@ -48,6 +48,7 @@ export function BrochurePager({
   const { t } = useTranslation()
   const prevPageNo = steppedPageNo(activePageNo, totalPages, -1)
   const nextPageNo = steppedPageNo(activePageNo, totalPages, 1)
+  const currentPageNo = totalPages > 0 ? clampPageIndex(activePageNo, totalPages) + 1 : activePageNo
 
   return (
     <div
@@ -71,6 +72,14 @@ export function BrochurePager({
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline">{t('common.previous')}</span>
       </button>
+
+      <span
+        data-testid={testId ? `${testId}-page` : undefined}
+        aria-label={t('common.pageOf', { page: currentPageNo, total: totalPages })}
+        className="min-w-9 px-1 text-center text-xs font-bold tabular-nums text-a1-cream-2"
+      >
+        {t('common.pageRatio', { page: currentPageNo, total: totalPages })}
+      </span>
 
       <button
         type="button"

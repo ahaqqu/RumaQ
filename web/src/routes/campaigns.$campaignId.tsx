@@ -26,11 +26,17 @@ export function validateCampaignDetailSearch(raw: Record<string, unknown>): Camp
       ? parsedPage
       : undefined
   const bbox = parseBboxSearchParam(raw.bbox)
+  const fullscreen =
+    view === 'brochure' && (raw.fullscreen === 1 || raw.fullscreen === '1') ? 1 : undefined
+  const popup =
+    fullscreen !== undefined && bbox !== undefined && (raw.popup === 1 || raw.popup === '1')
+      ? 1
+      : undefined
 
   // Return every key explicitly (undefined included): the router merges the
   // validated object over the raw search, so omitted keys would leave raw
   // non-string values (e.g. `bbox=123`) in place.
-  return { view, page, bbox }
+  return { view, page, bbox, fullscreen, popup }
 }
 
 function CampaignDetailRouteComponent() {

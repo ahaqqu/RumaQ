@@ -364,13 +364,13 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
 
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure`, 'id')
     const viewer = page.getByRole('region', { name: /Brosur asli/i })
-    const brochureHeading = page.getByRole('heading', { name: /Brosur asli halaman/ })
-    await expect(brochureHeading).toHaveText(/1\/2/)
+    const pageMarker = page.getByTestId('campaign-brochure-pager-page')
+    await expect(pageMarker).toHaveText('1/2')
     await viewer.focus()
     await page.keyboard.press('ArrowRight')
-    await expect(brochureHeading).toHaveText(/2\/2/)
+    await expect(pageMarker).toHaveText('2/2')
     await page.keyboard.press('ArrowLeft')
-    await expect(brochureHeading).toHaveText(/1\/2/)
+    await expect(pageMarker).toHaveText('1/2')
   })
 
   test('Campaign tabs follow the WAI-ARIA tabs keyboard pattern at 390px in id and en (#1129)', async ({
@@ -379,17 +379,13 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
     for (const locale of E2E_LOCALES) {
       await page.setViewportSize({ width: 390, height: 844 })
       await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, locale)
-      const allLabel = locale === 'id' ? 'Semua' : 'All'
-      const productsLabel = locale === 'id' ? 'Produk' : 'Products'
-      const brochureLabel = locale === 'id' ? 'Brosur' : 'Brochure'
-
-      const allTab = page.getByRole('tab', { name: allLabel })
-      const productsTab = page.getByRole('tab', { name: productsLabel })
-      const brochureTab = page.getByRole('tab', { name: brochureLabel })
-      await expect(allTab).toHaveAttribute('tabindex', '-1')
+      const productsTab = page.getByRole('tab', { name: /^(Produk|Products)/ })
+      const brochureTab = page.getByRole('tab', { name: /^(Brosur|Brochure)/ })
+      await expect(page.getByRole('tab')).toHaveCount(2)
       await expect(productsTab).toHaveAttribute('tabindex', '0')
       await expect(productsTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('tabpanel', { name: productsLabel })).toBeVisible()
+      await expect(brochureTab).toHaveAttribute('tabindex', '-1')
+      await expect(page.getByRole('tabpanel', { name: /^(Produk|Products)/ })).toBeVisible()
 
       await productsTab.focus()
       await page.keyboard.press('ArrowRight')
@@ -398,12 +394,12 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
       await expect(brochureTab).toHaveAttribute('tabindex', '0')
       await expect(productsTab).toHaveAttribute('tabindex', '-1')
       await expect(page).toHaveURL(/view=brochure/)
-      await expect(page.getByRole('tabpanel', { name: brochureLabel })).toBeVisible()
+      await expect(page.getByRole('tabpanel', { name: /^(Brosur|Brochure)/ })).toBeVisible()
 
       await page.keyboard.press('Home')
-      await expect(allTab).toBeFocused()
-      await expect(allTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('tabpanel', { name: allLabel })).toBeVisible()
+      await expect(productsTab).toBeFocused()
+      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: /^(Produk|Products)/ })).toBeVisible()
 
       await page.keyboard.press('End')
       await expect(brochureTab).toBeFocused()
@@ -411,14 +407,14 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
 
       // ArrowRight wraps from the last tab to the first; ArrowLeft wraps back.
       await page.keyboard.press('ArrowRight')
-      await expect(allTab).toBeFocused()
-      await expect(allTab).toHaveAttribute('aria-selected', 'true')
+      await expect(productsTab).toBeFocused()
+      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
       await page.keyboard.press('ArrowLeft')
       await expect(brochureTab).toBeFocused()
       await page.keyboard.press('ArrowLeft')
       await expect(productsTab).toBeFocused()
       await expect(productsTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('tabpanel', { name: productsLabel })).toBeVisible()
+      await expect(page.getByRole('tabpanel', { name: /^(Produk|Products)/ })).toBeVisible()
     }
   })
 

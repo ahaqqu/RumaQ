@@ -1204,6 +1204,13 @@ function currentOfferWhereSql(
      * days; otherwise the single-date containment `@>` applies.
      */
     effectiveAsOfTo?: string
+    /**
+     * Archived/upcoming campaign detail shows the brochure's published
+     * products even though their validity window is not current. The offer
+     * still has to be the live published version (not withdrawn) for the
+     * campaign revision; only the as-of validity predicate is skipped.
+     */
+    ignoreValidity?: boolean
     regionId: string | null
     storeSourceId?: string | null
     campaignId?: string | null
@@ -1218,13 +1225,17 @@ function currentOfferWhereSql(
 ) {
   const tokens = opts.searchTokens ?? []
   const lexiconTokens = opts.searchLexiconTokens ?? []
-  const validityPredicate = opts.effectiveAsOfTo
-    ? tx`ov.valid_during && daterange(${opts.effectiveAsOf}::date, ${opts.effectiveAsOfTo}::date, '[]')`
-    : tx`ov.valid_during @> ${opts.effectiveAsOf}::date`
+  // Include the leading `and` in the fragment so skipping validity leaves a
+  // syntactically valid predicate instead of a dangling `and and`.
+  const validityClause = opts.ignoreValidity
+    ? tx``
+    : opts.effectiveAsOfTo
+      ? tx`and ov.valid_during && daterange(${opts.effectiveAsOf}::date, ${opts.effectiveAsOfTo}::date, '[]')`
+      : tx`and ov.valid_during @> ${opts.effectiveAsOf}::date`
   return tx`
     pc.withdrawn_at is null
     and ov.state = 'accepted'
-    and ${validityPredicate}
+    ${validityClause}
     and cr.coverage_state = 'complete'
     and ss.public_visibility = 'public'
     and (${opts.regionId}::uuid is null or exists (
@@ -2090,6 +2101,7 @@ async function queryCampaignRows(
         stats.active_non_withdrawn_pointers,
         stats.active_current_pointers,
         stats.verified_offer_count,
+        stats.nonwithdrawn_offer_count,
         stats.has_region_offer,
         coalesce(lower(lc.rev_valid_during), stats.offer_min_lower) as eff_lower,
         coalesce(upper(lc.rev_valid_during), stats.offer_max_upper) as eff_upper,
@@ -2116,6 +2128,17 @@ async function queryCampaignRows(
                   and r2.retailer_region_id = ${opts.regionId}::uuid
               ))
           )::int as verified_offer_count,
+          -- Archived/upcoming campaign pages still show the brochure's
+          -- products, so their card count includes every live (non-withdrawn)
+          -- published pointer for the revision within the selected region.
+          count(*) filter (
+            where pc.withdrawn_at is null
+              and (${opts.regionId}::uuid is null or exists (
+                select 1 from app.offer_version_regions r4
+                where r4.offer_version_id = ov.id
+                  and r4.retailer_region_id = ${opts.regionId}::uuid
+              ))
+          )::int as nonwithdrawn_offer_count,
           count(*) filter (
             where ${opts.regionId}::uuid is not null and exists (
               select 1 from app.offer_version_regions r3
@@ -2177,7 +2200,10 @@ async function queryCampaignRows(
       case when eff_upper is not null then (eff_upper - 1)::text else null end as valid_until_inclusive,
       status,
       page_count,
-      verified_offer_count,
+      case
+        when status = 'current' then verified_offer_count
+        else nonwithdrawn_offer_count
+      end as verified_offer_count,
       cover_sha256_hex,
       cover_mime_type,
       cover_source_url,
@@ -2327,36 +2353,39 @@ export async function getPublicCampaignById(
     let offers: PublicOffer[] = []
     let hasMore = false
     let nextCursor: string | null = null
+    // A published brochure remains readable when it is not currently running:
+    // its product list is part of the brochure evidence. Keep withdrawn and
+    // superseded versions hidden, but skip the as-of validity window.
+    const includePublishedBrochureOffers = campaign.status !== 'current'
     const predicate = currentOfferWhereSql(tx, {
       effectiveAsOf: clock.effectiveAsOf,
       regionId,
       campaignRevisionId: campaign.campaignRevisionId,
+      ignoreValidity: includePublishedBrochureOffers,
     })
 
-    if (campaign.status === 'current') {
-      const cKey = decodedCursor?.k ?? null
-      const cId = decodedCursor?.id ?? null
-      const offerPageRows = (await tx`
-        select pc.offer_id, upper(ov.valid_during)::text as sort_key
-        ${currentOfferFromSql(tx, false)}
-        where ${predicate}
-          and (${cKey}::date is null or (upper(ov.valid_during), pc.offer_id) > (${cKey}::date, ${cId}::uuid))
-        order by upper(ov.valid_during) asc, pc.offer_id asc
-        limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
+    const cKey = decodedCursor?.k ?? null
+    const cId = decodedCursor?.id ?? null
+    const offerPageRows = (await tx`
+      select pc.offer_id, upper(ov.valid_during)::text as sort_key
+      ${currentOfferFromSql(tx, false)}
+      where ${predicate}
+        and (${cKey}::date is null or (upper(ov.valid_during), pc.offer_id) > (${cKey}::date, ${cId}::uuid))
+      order by upper(ov.valid_during) asc, pc.offer_id asc
+      limit ${limit + 1}`) as unknown as Array<{ offer_id: string; sort_key: string }>
 
-      hasMore = offerPageRows.length > limit
-      const slice = hasMore ? offerPageRows.slice(0, limit) : offerPageRows
-      offers = await hydrateOffersByIds(
-        tx,
-        slice.map((r) => r.offer_id),
-        input.publicEvidenceBaseUrl
-      )
-      const last = slice.at(-1)
-      nextCursor =
-        hasMore && last !== undefined
-          ? encodeCursor({ s: 'ending_soon', k: last.sort_key, id: last.offer_id })
-          : null
-    }
+    hasMore = offerPageRows.length > limit
+    const slice = hasMore ? offerPageRows.slice(0, limit) : offerPageRows
+    offers = await hydrateOffersByIds(
+      tx,
+      slice.map((r) => r.offer_id),
+      input.publicEvidenceBaseUrl
+    )
+    const last = slice.at(-1)
+    nextCursor =
+      hasMore && last !== undefined
+        ? encodeCursor({ s: 'ending_soon', k: last.sort_key, id: last.offer_id })
+        : null
 
     if (regionId !== null) {
       const [regCount] = await tx`
@@ -2432,29 +2461,30 @@ export async function getPublicCampaignPageOffers(
       return null
     }
 
-    let offers: PublicOffer[] = []
-    if (campaign.status === 'current') {
-      const predicate = currentOfferWhereSql(tx, {
-        effectiveAsOf: clock.effectiveAsOf,
-        regionId,
-        campaignRevisionId: campaign.campaignRevisionId,
-      })
-      const offerRows = (await tx`
-        select pc.offer_id
-        ${currentOfferFromSql(tx, false)}
-        join app.offers off on off.id = ov.offer_id
-        join app.source_tiles st on st.id = off.source_tile_id
-        where ${predicate}
-          and st.page_id = ${pageRow.page_id}::uuid
-        order by st.tile_no asc, off.source_line asc, pc.offer_id asc`) as unknown as Array<{
-        offer_id: string
-      }>
-      offers = await hydrateOffersByIds(
-        tx,
-        offerRows.map((r) => r.offer_id),
-        input.publicEvidenceBaseUrl
-      )
-    }
+    // Inactive campaigns still expose the products printed on their brochure
+    // pages; only the validity window is skipped, never the publication state
+    // (withdrawn versions and unpublished revisions remain hidden).
+    const predicate = currentOfferWhereSql(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      regionId,
+      campaignRevisionId: campaign.campaignRevisionId,
+      ignoreValidity: campaign.status !== 'current',
+    })
+    const offerRows = (await tx`
+      select pc.offer_id
+      ${currentOfferFromSql(tx, false)}
+      join app.offers off on off.id = ov.offer_id
+      join app.source_tiles st on st.id = off.source_tile_id
+      where ${predicate}
+        and st.page_id = ${pageRow.page_id}::uuid
+      order by st.tile_no asc, off.source_line asc, pc.offer_id asc`) as unknown as Array<{
+      offer_id: string
+    }>
+    const offers = await hydrateOffersByIds(
+      tx,
+      offerRows.map((r) => r.offer_id),
+      input.publicEvidenceBaseUrl
+    )
 
     const data: PublicCampaignPageOffersResponse = {
       campaignId: campaign.campaignId,
