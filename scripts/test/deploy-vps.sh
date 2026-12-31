@@ -139,8 +139,10 @@ pin() { # pin <description> <file> <fixed string>
 pin_re() {
   if grep -qE -- "$3" "$2"; then pass "$1"; else fail "$1 (missing: $3)"; fi
 }
-pin "the artifact members are exactly dist+node_modules+migrations+web-dist" "$VPS_SH" \
-  'tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations -C "$WORK/stage" web-dist'
+pin "the artifact members are exactly dist+node_modules+migrations+web-dist, hardlinks dereferenced (ahaqqu/RumaQ#1344)" "$VPS_SH" \
+  'tar --hard-dereference -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations -C "$WORK/stage" web-dist'
+pin_re "the artifact non-regular-entry fast-fail guard (ahaqqu/RumaQ#1344)" "$VPS_SH" \
+  '^[[:space:]]*nonregular="\$\(artifact_nonregular_entries "\$ARTIFACT_FILE"\)" \|\| die'
 pin "the remote artifact path" "$VPS_SH" \
   'readonly ARTIFACT_REMOTE="/srv/vps-incoming/rumaq-app.tar.gz"'
 pin "the stale artifact is removed before the upload" "$VPS_SH" \
