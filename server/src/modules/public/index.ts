@@ -93,6 +93,25 @@ function validationHook(
   return noStoreJson(c, { error: 'bad_request', issues }, 400)
 }
 
+// Cross-field `asOf`/`asOfTo` range rules shared by the home and offers
+// handlers (#1354 review B2): `asOfTo` requires `asOf`, and a reversed pair is
+// a 400. Lives in the handlers (not a piped object schema) so hono-openapi
+// keeps emitting the plain query object schema (#1140). Returns the issue
+// list for a 400, or null when the pair is valid or absent.
+function asOfRangeIssues(query: {
+  asOf?: string
+  asOfTo?: string
+}): Array<{ path: string; message: string }> | null {
+  if (query.asOfTo === undefined) return null
+  if (query.asOf === undefined) {
+    return [{ path: 'asOfTo', message: 'asOfTo requires asOf' }]
+  }
+  if (query.asOfTo < query.asOf) {
+    return [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }]
+  }
+  return null
+}
+
 function badRequestResponse(description: string) {
   return {
     description,
@@ -316,29 +335,10 @@ export function publicRoutes({
     validator('query', homeQuerySchema, validationHook),
     async (c) => {
       const query = c.req.valid('query')
-      // Same cross-field range rules as the offers endpoint: `asOfTo` requires
-      // `asOf` and must not precede it.
-      if (query.asOfTo !== undefined) {
-        if (query.asOf === undefined) {
-          return noStoreJson(
-            c,
-            {
-              error: 'bad_request',
-              issues: [{ path: 'asOfTo', message: 'asOfTo requires asOf' }],
-            },
-            400
-          )
-        }
-        if (query.asOfTo < query.asOf) {
-          return noStoreJson(
-            c,
-            {
-              error: 'bad_request',
-              issues: [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }],
-            },
-            400
-          )
-        }
+      // Same cross-field range rules as the offers endpoint (shared helper).
+      const rangeIssues = asOfRangeIssues(query)
+      if (rangeIssues !== null) {
+        return noStoreJson(c, { error: 'bad_request', issues: rangeIssues }, 400)
       }
       const envelope = await getPublicHome(requireSql(sql), {
         regionId: query.regionId,
@@ -367,30 +367,9 @@ export function publicRoutes({
     validator('query', offersQuerySchema, validationHook),
     async (c) => {
       const query = c.req.valid('query')
-      // Cross-field range validation lives in the handler (not a piped object
-      // schema) so hono-openapi keeps emitting the plain query object schema
-      // (#1140): `asOfTo` requires `asOf`, and a reversed pair is a 400.
-      if (query.asOfTo !== undefined) {
-        if (query.asOf === undefined) {
-          return noStoreJson(
-            c,
-            {
-              error: 'bad_request',
-              issues: [{ path: 'asOfTo', message: 'asOfTo requires asOf' }],
-            },
-            400
-          )
-        }
-        if (query.asOfTo < query.asOf) {
-          return noStoreJson(
-            c,
-            {
-              error: 'bad_request',
-              issues: [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }],
-            },
-            400
-          )
-        }
+      const rangeIssues = asOfRangeIssues(query)
+      if (rangeIssues !== null) {
+        return noStoreJson(c, { error: 'bad_request', issues: rangeIssues }, 400)
       }
       try {
         const db = requireSql(sql)

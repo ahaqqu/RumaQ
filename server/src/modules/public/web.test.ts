@@ -1355,16 +1355,46 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     ])
     expect(homeCalls[1]).toEqual({ regionId: undefined, asOf: '2026-12-26', asOfTo: '2026-12-31' })
 
+    // A reversed pair is swapped so the render URL, dehydrated key and loader
+    // call all carry the ordered pair like the client `canonicalDateFields` —
+    // an unordered pair must never reach `daterange(lower > upper)` as a PG
+    // 22000 SSR 500 (#1354 review A2).
+    const reversedRange = await app.request('http://rumaq.test/?date=2026-12-31&dateTo=2026-12-26')
+    expect(reversedRange.status).toBe(200)
+    const reversedHtml = await reversedRange.text()
+    expect(reversedHtml).toContain('data-url="/?date=2026-12-26&dateTo=2026-12-31"')
+    expect(readStubSsrState(reversedHtml).queries[1]?.queryKey).toEqual([
+      'public',
+      'home',
+      { regionId: null, asOf: '2026-12-26', asOfTo: '2026-12-31' },
+    ])
+    expect(homeCalls[2]).toEqual({ regionId: undefined, asOf: '2026-12-26', asOfTo: '2026-12-31' })
+
     // A degenerate date===dateTo collapses to the single date like the
     // client `normalizePromoDateFilter`.
     const degenerate = await app.request('http://rumaq.test/?date=2026-12-26&dateTo=2026-12-26')
     expect(degenerate.status).toBe(200)
     expect(await degenerate.text()).toContain('data-url="/?date=2026-12-26"')
-    expect(homeCalls[2]).toEqual({ regionId: undefined, asOf: '2026-12-26', asOfTo: undefined })
+    expect(homeCalls[3]).toEqual({ regionId: undefined, asOf: '2026-12-26', asOfTo: undefined })
 
     const legacy = await app.request('http://rumaq.test/?from=2026-12-25&to=2026-12-26')
     expect(legacy.status).toBe(200)
     expect(await legacy.text()).toContain('data-url="/?date=2026-12-26"')
+
+    // A present-but-invalid `date` never falls back to the legacy keys: the
+    // client coalesces the raw winner first, so both sides render the undated
+    // home and one cache entry instead of a hydration flash (#1354 review A4).
+    const invalidDateWithLegacyTo = await app.request(
+      'http://rumaq.test/?date=not-a-date&to=2026-12-26'
+    )
+    expect(invalidDateWithLegacyTo.status).toBe(200)
+    const invalidDateWithLegacyToHtml = await invalidDateWithLegacyTo.text()
+    expect(invalidDateWithLegacyToHtml).toContain('data-url="/"')
+    expect(readStubSsrState(invalidDateWithLegacyToHtml).queries[1]?.queryKey).toEqual([
+      'public',
+      'home',
+      { regionId: null, asOf: null, asOfTo: null },
+    ])
 
     const invalidDate = await app.request('http://rumaq.test/?date=not-a-date')
     expect(invalidDate.status).toBe(200)
@@ -1434,6 +1464,10 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       { query: '?date=123', date: null },
       { query: '?from=2026-12-25&to=2026-12-26', date: '2026-12-26' },
       { query: '?date=2026-02-31', date: null },
+      // A present-but-invalid `date` wins the raw coalesce over the legacy
+      // keys, so the pair drops entirely on both sides (#1354 review A4).
+      { query: '?date=not-a-date&to=2026-12-26', date: null },
+      { query: '?to=not-a-date&from=2026-12-26', date: null },
     ] as const
     for (const testCase of homeCases) {
       const res = await app.request(`http://rumaq.test/${testCase.query}`)

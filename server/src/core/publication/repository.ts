@@ -2218,9 +2218,6 @@ async function queryCampaignRows(
         case
           when e.total_pointers > 0 and e.withdrawn_pointers = e.total_pointers then 'withdrawn'
           when e.active_current_pointers > 0 then 'current'
-          when e.rev_valid_during is not null
-               and e.rev_valid_during @> ${opts.effectiveAsOf}::date
-               and e.active_non_withdrawn_pointers = 0 then 'current'
           when e.eff_lower is not null and e.eff_lower > ${opts.effectiveAsOf}::date then 'upcoming'
           else 'ended'
         end as status

@@ -29,14 +29,21 @@ const categoryQuerySchema = v.optional(
   )
 )
 
-const uuidPattern = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+// Mirrors Valibot's `UUID_REGEX` (the `v.uuid()` check on `storeSourceId`)
+// including its /iu flags: RFC 9562 version 1–8 and variant 8/9/a/b plus the
+// nil and max UUIDs, upper or lower case. The single and CSV store params must
+// share one acceptance rule — the client `isUuid`/`asOptionalUuidCsv`
+// (`web/src/lib/search-params.ts`) passes an uppercase UUID through, so a
+// lowercase-only CSV regex would 400 a URL the API accepted pre-#1354.
+const uuidPattern =
+  '(?:[\\da-f]{8}-[\\da-f]{4}-[1-8][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})'
 
 const storeIdsQuerySchema = v.optional(
   v.pipe(
     v.string(),
     v.maxLength(600),
     v.regex(
-      new RegExp(`^${uuidPattern}(,${uuidPattern})*$`),
+      new RegExp(`^${uuidPattern}(,${uuidPattern})*$`, 'iu'),
       'storeSourceIds must be comma-separated UUIDs'
     )
   )

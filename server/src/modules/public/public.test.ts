@@ -3005,6 +3005,169 @@ describePg('public offers search contract (#999)', () => {
     expect(staleValidator.status).toBe(200)
   })
 
+  test('offers storeSourceIds CSV filter: two-store union, combines with storeSourceId, uppercase UUID accepted, invalid CSV 400 (#1354)', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const srcA = await makeSource(db)
+    const srcB = await makeSource(db)
+    const srcC = await makeSource(db)
+    const productA = await makeProduct(db, { name: 'Kopi Toko A', brand: 'Kopi Test' })
+    const productB = await makeProduct(db, { name: 'Kopi Toko B', brand: 'Kopi Test' })
+    const productC = await makeProduct(db, { name: 'Kopi Toko C', brand: 'Kopi Test' })
+    const common = {
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-20' },
+      validDuring: { lower: '2026-12-01', upper: '2026-12-06' },
+      prices: [{ basis: 'shelf' as const, amount: 20000 }],
+    }
+    const offerA = await makePublishedOffer(db, storage, {
+      ...common,
+      storeSourceId: srcA.storeSourceId,
+      regionId: srcA.regionId,
+      productId: productA.productId,
+      campaignTitle: 'Katalog Toko A',
+      offerSeed: 961,
+    })
+    const offerB = await makePublishedOffer(db, storage, {
+      ...common,
+      storeSourceId: srcB.storeSourceId,
+      regionId: srcB.regionId,
+      productId: productB.productId,
+      campaignTitle: 'Katalog Toko B',
+      offerSeed: 962,
+    })
+    const offerC = await makePublishedOffer(db, storage, {
+      ...common,
+      storeSourceId: srcC.storeSourceId,
+      regionId: srcC.regionId,
+      productId: productC.productId,
+      campaignTitle: 'Katalog Toko C',
+      offerSeed: 963,
+    })
+
+    const asOfQuery = 'asOf=2026-12-03&limit=50'
+
+    // Two stores in the CSV return the union.
+    const unionRes = await app.request(
+      `http://rumaq.test/api/v1/offers?storeSourceIds=${srcA.storeSourceId},${srcB.storeSourceId}&${asOfQuery}`
+    )
+    expect(unionRes.status).toBe(200)
+    const unionBody = (await unionRes.json()) as {
+      items: Array<{ offerId: string; storeSourceId: string }>
+    }
+    expect(new Set(unionBody.items.map((o) => o.offerId))).toEqual(
+      new Set([offerA.offerId, offerB.offerId])
+    )
+    expect(
+      unionBody.items.every((o) =>
+        [srcA.storeSourceId, srcB.storeSourceId].includes(o.storeSourceId)
+      )
+    ).toBe(true)
+
+    // The single id combines with the CSV list into one deduped filter.
+    const combinedRes = await app.request(
+      `http://rumaq.test/api/v1/offers?storeSourceId=${srcA.storeSourceId}&storeSourceIds=${srcA.storeSourceId},${srcC.storeSourceId}&${asOfQuery}`
+    )
+    expect(combinedRes.status).toBe(200)
+    const combinedBody = (await combinedRes.json()) as { items: Array<{ offerId: string }> }
+    expect(new Set(combinedBody.items.map((o) => o.offerId))).toEqual(
+      new Set([offerA.offerId, offerC.offerId])
+    )
+
+    // Uppercase UUIDs are accepted like the single param (`v.uuid()`, /iu) and
+    // the client `asOptionalUuidCsv` — the `= any(uuid[])` cast is
+    // case-insensitive in PostgreSQL.
+    const upperRes = await app.request(
+      `http://rumaq.test/api/v1/offers?storeSourceIds=${srcB.storeSourceId.toUpperCase()}&${asOfQuery}`
+    )
+    expect(upperRes.status).toBe(200)
+    const upperBody = (await upperRes.json()) as { items: Array<{ offerId: string }> }
+    expect(upperBody.items.map((o) => o.offerId)).toEqual([offerB.offerId])
+
+    // Anything that is not a comma-separated UUID list stays a schema 400.
+    for (const bad of ['not-a-uuid', `${srcA.storeSourceId},nope`]) {
+      const badRes = await app.request(
+        `http://rumaq.test/api/v1/offers?storeSourceIds=${encodeURIComponent(bad)}&${asOfQuery}`
+      )
+      expect(badRes.status, `storeSourceIds=${bad}`).toBe(400)
+      expect(badRes.headers.get('cache-control'), `storeSourceIds=${bad}`).toBe('no-store')
+      const badBody = (await badRes.json()) as { error: string; issues: unknown[] }
+      expect(badBody.error).toBe('bad_request')
+      expect(badBody.issues.length).toBeGreaterThan(0)
+    }
+  })
+
+  test('home asOf/asOfTo window keeps only offers overlapping the range and 400s reversed/missing bounds like offers (#1354)', async () => {
+    const db = pgDb()
+    const app = makeApp(db)
+    const src = await makeSource(db)
+    const earlyProduct = await makeProduct(db, { name: 'Gula Awal Bulan', brand: 'Gula Test' })
+    const lateProduct = await makeProduct(db, { name: 'Gula Akhir Bulan', brand: 'Gula Test' })
+    const early = await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: earlyProduct.productId,
+      campaignTitle: 'Katalog Awal',
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-13' },
+      validDuring: { lower: '2026-12-01', upper: '2026-12-04' }, // Dec 1..3
+      prices: [{ basis: 'shelf', amount: 15000 }],
+      offerSeed: 971,
+    })
+    const late = await makePublishedOffer(db, storage, {
+      storeSourceId: src.storeSourceId,
+      regionId: src.regionId,
+      productId: lateProduct.productId,
+      campaignTitle: 'Katalog Akhir',
+      campaignValidDuring: { lower: '2026-12-01', upper: '2026-12-13' },
+      validDuring: { lower: '2026-12-08', upper: '2026-12-13' }, // Dec 8..12
+      prices: [{ basis: 'shelf', amount: 17000 }],
+      offerSeed: 972,
+    })
+
+    const regionQuery = `regionId=${src.regionId}`
+    type HomeBody = {
+      scope: { verifiedOfferCount: number }
+      endingSoon: Array<{ offerId: string }>
+    }
+
+    // `asOfTo` requires `asOf`, same cross-field rule as the offers endpoint.
+    const missingAsOf = await app.request('http://rumaq.test/api/v1/home?asOfTo=2026-12-10')
+    expect(missingAsOf.status).toBe(400)
+    expect(missingAsOf.headers.get('cache-control')).toBe('no-store')
+    expect(await missingAsOf.json()).toEqual({
+      error: 'bad_request',
+      issues: [{ path: 'asOfTo', message: 'asOfTo requires asOf' }],
+    })
+
+    // A reversed pair is a 400, never a `daterange(lower > upper)` PG error.
+    const reversed = await app.request(
+      'http://rumaq.test/api/v1/home?asOf=2026-12-10&asOfTo=2026-12-01'
+    )
+    expect(reversed.status).toBe(400)
+    expect(reversed.headers.get('cache-control')).toBe('no-store')
+    expect(await reversed.json()).toEqual({
+      error: 'bad_request',
+      issues: [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }],
+    })
+
+    // The inclusive window keeps both offers (overlap), ordered ending-soon.
+    const rangeRes = await app.request(
+      `http://rumaq.test/api/v1/home?${regionQuery}&asOf=2026-12-01&asOfTo=2026-12-10`
+    )
+    expect(rangeRes.status).toBe(200)
+    const rangeBody = (await rangeRes.json()) as HomeBody
+    expect(rangeBody.scope.verifiedOfferCount).toBe(2)
+    expect(rangeBody.endingSoon.map((o) => o.offerId)).toEqual([early.offerId, late.offerId])
+
+    // The single-date anchor before the late offer keeps only the early one.
+    const singleRes = await app.request(
+      `http://rumaq.test/api/v1/home?${regionQuery}&asOf=2026-12-02`
+    )
+    expect(singleRes.status).toBe(200)
+    const singleBody = (await singleRes.json()) as HomeBody
+    expect(singleBody.scope.verifiedOfferCount).toBe(1)
+    expect(singleBody.endingSoon.map((o) => o.offerId)).toEqual([early.offerId])
+  })
+
   test('GET /api/v1/market-benchmarks and enriched GET /api/v1/products/:id?area= serve ETag-cached benchmarks under rumaq_readonly while keeping /api/v1/offers lean', async () => {
     const db = pgDb()
     const readonlyApp = buildWebApiApp({
