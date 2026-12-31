@@ -87,7 +87,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
               window.dispatchEvent(new CustomEvent('rumaq:guest-store-changed'))
             }, GUEST_STORE_KEY)
             await expect(
-              page.getByRole('link', { name: locale === 'id' ? 'Favorit (1)' : 'Favorites (1)' })
+              page.getByRole('link', { name: locale === 'id' ? 'Favorit (1)' : 'Watchlist (1)' })
             ).toBeVisible()
           }
 
@@ -125,7 +125,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
           await gotoWithLocale(page, url, locale)
           await seedHeroActions(page)
 
-          const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Favorites (1)'
+          const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Watchlist (1)'
           await expect(page.getByRole('link', { name: watchLabel })).toBeVisible()
           // Belanja is the bottom tab's job (owner review 2026-12-27): the two
           // unchecked items seedHeroActions writes add no hero pill.
@@ -176,7 +176,7 @@ test.describe('A1 “Roast & Ember” Home hero, Favorit & OfferTile surfaces (#
       await gotoWithLocale(page, '/?fixture=one&date=2026-12-01', locale)
       await seedHeroActions(page)
 
-      const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Favorites (1)'
+      const watchLabel = locale === 'id' ? 'Favorit (1)' : 'Watchlist (1)'
       await expect(page.getByRole('link', { name: watchLabel })).toBeVisible()
       await expect(
         page.getByRole('link', { name: locale === 'id' ? 'Belanja (2)' : 'Shopping (2)' })

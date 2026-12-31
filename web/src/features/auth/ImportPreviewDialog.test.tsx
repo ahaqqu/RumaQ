@@ -405,7 +405,7 @@ describe('ImportPreviewHost Option B flow', () => {
     expect(separateRadio.checked).toBe(true)
 
     const clearCheckbox = screen.getByRole('checkbox', {
-      name: /Hapus data lokal perangkat ini setelah impor berhasil/i,
+      name: /Hapus data perangkat ini setelah impor berhasil/i,
     }) as HTMLInputElement
     expect(clearCheckbox.checked).toBe(true)
 
@@ -455,7 +455,7 @@ describe('ImportPreviewHost Option B flow', () => {
     await renderAuthTree(<ImportPreviewHost />)
 
     const clearCheckbox = (await screen.findByRole('checkbox', {
-      name: /Hapus data lokal perangkat ini setelah impor berhasil/i,
+      name: /Hapus data perangkat ini setelah impor berhasil/i,
     })) as HTMLInputElement
     fireEvent.click(clearCheckbox)
     expect(clearCheckbox.checked).toBe(false)

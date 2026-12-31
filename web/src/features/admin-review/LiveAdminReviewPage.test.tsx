@@ -954,7 +954,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     // Switch to Publication tab: totalCostUsd: null must render Unknown, NEVER $0.00 / Rp0
     fireEvent.click(screen.getByRole('tab', { name: /Publikasi/i }))
     const costEl = await screen.findByTestId('live-admin-provider-cost')
-    expect(costEl).toHaveTextContent('Unknown')
+    expect(costEl).toHaveTextContent('Tidak diketahui')
     expect(costEl.textContent).not.toMatch(/\$0\.00|Rp\s*0|NaN|Infinity/)
 
     // Load Campaign Report
@@ -962,7 +962,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     const reportEl = await screen.findByTestId('live-admin-revision-report')
     expect(reportEl).toHaveTextContent('13 / 13')
     expect(reportEl).toHaveTextContent('120 / 30 / 10')
-    expect(reportEl).toHaveTextContent('Unknown')
+    expect(reportEl).toHaveTextContent('Tidak diketahui')
   })
 
   it('defers < 0.80 category suggestion to Category tab by default (categoryDecision undefined) and keeps explicit leave_uncategorized separate', async () => {
@@ -1290,7 +1290,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     const cand2 = screen.getByTestId(`image-candidate-${IMG_CAND_2}`)
 
     // Default mode: App card view (4:3) -> object-cover object-top + illustrative overlay on cand2 only
-    const appCardBtn = screen.getByRole('button', { name: /Tampilan kartu app \(4:3\)/i })
+    const appCardBtn = screen.getByRole('button', { name: /Tampilan kartu aplikasi \(4:3\)/i })
     const fullPhotoBtn = screen.getByRole('button', { name: /Foto penuh \(utuh\)/i })
     expect(appCardBtn).toHaveAttribute('aria-pressed', 'true')
     expect(within(cand1).getByRole('img')).toHaveClass('object-cover', 'object-top')

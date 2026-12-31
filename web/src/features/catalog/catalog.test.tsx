@@ -519,7 +519,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('hides the Brochures title, subtitle and scope visually on mobile only while keeping one accessible h1 (#1163)', async () => {
     const idRender = await renderCatalogRoute('/campaigns?fixture=partial-total')
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Brosur' })
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     const header = heading.closest('header') as HTMLElement
     // Owner review 2026-12-26: the whole header collapses below sm (same
@@ -551,7 +551,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     const enHeading = await screen.findByRole('heading', {
       level: 1,
-      name: 'Campaigns & Brochures',
+      name: 'Brochures',
     })
     const enHeader = enHeading.closest('header') as HTMLElement
     expect(enHeader).toHaveClass('sr-only', 'sm:not-sr-only')
@@ -660,7 +660,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('renders /campaigns/:id upcoming/expired/stale/missing-image/withdrawn states and 404 screen', async () => {
     const upcomingRender = await renderCatalogRoute('/campaigns/c-up?fixture=upcoming')
-    expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+    expect(await screen.findByText(/Brosur ini akan berlaku mulai/)).toBeInTheDocument()
     upcomingRender.unmount()
 
     const expiredRender = await renderCatalogRoute('/campaigns/c-exp?fixture=expired')
@@ -703,7 +703,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const notFoundRender = await renderCatalogRoute(
       '/campaigns/01930000-0000-7000-8000-000000009999'
     )
-    expect(await screen.findByText('Kampanye tidak ditemukan')).toBeInTheDocument()
+    expect(await screen.findByText('Brosur tidak ditemukan')).toBeInTheDocument()
     notFoundRender.unmount()
   })
 
@@ -1028,6 +1028,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
     const priceSection = await screen.findByTestId('product-price-section')
     expect(within(priceSection).getByText('Maks 2 barang')).toBeInTheDocument()
+    // #1317: the printed-basis note is retired from every public surface.
     expect(within(priceSection).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Pilih toko' })).not.toBeInTheDocument()
     expect(screen.queryByText('Pilih toko')).not.toBeInTheDocument()
@@ -3699,12 +3700,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(
-      await screen.findByText('Belum ada promo aktif yang ditampilkan untuk kampanye ini.')
+      await screen.findByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Produk halaman 1/2 (0)' })).toBeInTheDocument()
     expect(
       screen.queryByText(
-        'Kampanye ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
+        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
       )
     ).not.toBeInTheDocument()
     currentView.unmount()
@@ -3725,11 +3726,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(
       await screen.findByText(
-        'Kampanye ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
+        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
       )
     ).toBeInTheDocument()
     expect(
-      screen.queryByText('Belum ada promo aktif yang ditampilkan untuk kampanye ini.')
+      screen.queryByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).not.toBeInTheDocument()
     archivedView.unmount()
   })
@@ -3780,6 +3781,7 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
     window.history.replaceState(null, '', '/')
     document.documentElement.lang = 'id'
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('queries Home with search.date as asOf, normalises /?to=, and carries the date into the section Lihat semua link', async () => {
@@ -3950,8 +3952,15 @@ describe('one date model, URL search, chips, promo window (#998/#1005)', () => {
 
   it('picker disables days outside the promo window, marks today, and has no range presets', () => {
     const i18n = createI18nInstance('id')
-    // Mirror todayJakarta() so the window always contains today and the
-    // grid renders the today cell.
+    // The modal reads the wall clock (todayJakarta()); pin it to a fixed
+    // mid-month instant so today, the today±2 window and the rendered grid
+    // month stay on one calendar page on every run (#1328 — from the real
+    // clock, the +1d probe crossed into the next month on a month's last
+    // day, and the grid renders the cursor month only, so the cell was
+    // missing and the lookup threw).
+    vi.useFakeTimers({ now: new Date('2027-01-15T10:00:00+07:00'), toFake: ['Date'] })
+    // Under the pinned clock todayJakarta() is 2027-01-15; the probes below
+    // derive from it exactly like the component does.
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta',
       year: 'numeric',
@@ -4993,7 +5002,7 @@ describe('compact Home hero (#996)', () => {
       shoppingList: { updatedAt: '2026-12-01T00:00:00.000Z', items: [] },
     })
     await renderCatalogRoute('/?fixture=one&lang=en', { locale: 'en' })
-    expect(await screen.findByRole('link', { name: 'Favorites (1)' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Watchlist (1)' })).toHaveAttribute(
       'href',
       '/watchlist?fixture=one&lang=en'
     )
@@ -5303,7 +5312,7 @@ describe('search relevance UI (#999)', () => {
 
     await renderCatalogRoute('/promos?q=sikat%20gigi')
     const heading = await screen.findByRole('heading', {
-      name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
+      name: 'Tidak ada “sikat gigi”. Perawatan Mulut lain yang sedang promo:',
     })
     expect(heading).toBeInTheDocument()
     // A1 wave 2 (#1162): the fallback section heading is cream with a 20px
@@ -5346,7 +5355,7 @@ describe('search relevance UI (#999)', () => {
 
     await renderCatalogRoute('/promos?q=sikat%20gigi&lang=en', { locale: 'en' })
     const heading = await screen.findByRole('heading', {
-      name: 'No "sikat gigi". Other Oral Care promos:',
+      name: 'No “sikat gigi”. Other Oral Care promos:',
     })
     expect(heading).toBeInTheDocument()
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()
@@ -5593,7 +5602,7 @@ describe('numeric and non-string search params (#1080)', () => {
   it('drops a numeric bbox on campaign detail instead of crashing', async () => {
     expect(validateCampaignDetailSearch({ bbox: 123 }).bbox).toBeUndefined()
     await renderCatalogRoute('/campaigns/c-up?fixture=upcoming&bbox=123')
-    expect(await screen.findByText(/Kampanye ini akan berlaku mulai/)).toBeInTheDocument()
+    expect(await screen.findByText(/Brosur ini akan berlaku mulai/)).toBeInTheDocument()
   })
 
   it('normalizes Home and campaign detail search through TanStack parseSearch to match SSR (#1116)', () => {
@@ -5830,7 +5839,7 @@ describe('multi-store neutrality and region labels (P9-1)', () => {
       },
     })
 
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Kampanye & Brosur' })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Brosur' })
     const header = heading.closest('header') as HTMLElement
     expect(within(header).getByText('Semua wilayah')).toBeInTheDocument()
     expect(within(header).queryByText(/Superindo/)).not.toBeInTheDocument()

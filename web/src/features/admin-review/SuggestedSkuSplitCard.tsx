@@ -173,7 +173,7 @@ export function buildSplitLinesPayload(
     if (line.shelfAmount.trim() !== '') {
       const shelf = Number(line.shelfAmount)
       if (!Number.isInteger(shelf) || shelf < 0) {
-        return { ok: false, error: 'Split shelf price must be a non-negative integer.' }
+        return { ok: false, error: 'Split regular price must be a non-negative integer.' }
       }
       prices.push({ basis: 'shelf', amountIdr: shelf })
     }

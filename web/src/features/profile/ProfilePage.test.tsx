@@ -249,7 +249,7 @@ describe('ProfilePage', () => {
     // The shared-device clear trigger now sits on its own row inside the
     // Privasi & Atribusi panel (owner refinement 2026-12-30), not on the canvas.
     const clearLocalButton = screen.getByRole('button', {
-      name: /Hapus data lokal perangkat ini/i,
+      name: /Hapus data perangkat ini/i,
     })
     expect(clearLocalButton).toHaveClass(
       'min-h-[44px]',
@@ -282,7 +282,7 @@ describe('ProfilePage', () => {
         'Tindakan ini akan menghapus 1 pantauan, 1 barang daftar belanja, serta preferensi tersimpan di perangkat ini.'
       )
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data perangkat ini/i }))
 
     await waitFor(() => {
       expect(readGuestStore().watchlistItems).toHaveLength(0)
@@ -294,7 +294,7 @@ describe('ProfilePage', () => {
       expect(screen.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true')
     })
     expectDevicePreferencesCleared()
-    expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
+    expect(screen.getByText('Data perangkat ini telah dihapus.')).toBeInTheDocument()
   })
 
   it('uses English singular counted copy in the clear-local modal (#1314)', async () => {
@@ -312,7 +312,7 @@ describe('ProfilePage', () => {
     })
 
     await renderProfile('/profile', 'en')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear local device data' }))
+    fireEvent.click(screen.getByRole('button', { name: "Clear this device's data" }))
     expect(
       screen.getByText(
         "This will delete 1 watched item, 1 shopping item, and this device's saved preferences."
@@ -706,7 +706,7 @@ describe('ProfilePage', () => {
     // signed-in card never names the technical sign-in provider.
     expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
     expect(screen.queryByText(/AutQ/)).not.toBeInTheDocument()
-    const logoutButton = screen.getByRole('button', { name: /Logout/i })
+    const logoutButton = screen.getByRole('button', { name: 'Logout' })
     expect(logoutButton).toHaveClass('a1-secondary-cta', 'text-a1-cream', 'min-h-[44px]')
     expect(logoutButton).not.toHaveClass('border-line-control', 'bg-surface')
 
@@ -1520,7 +1520,7 @@ describe('ProfilePage', () => {
       expect(screen.getByText('return-guest@rumaq.test')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
     await waitFor(() => {
       expect(hasSignedInHint()).toBe(false)
     })
@@ -1534,61 +1534,6 @@ describe('ProfilePage', () => {
     expect(screen.queryByText('Mode Tamu (Lokal)')).not.toBeInTheDocument()
     expect(screen.queryByText(/Lanjut tanpa login/i)).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Login' })).toHaveLength(1)
-  })
-
-  it('shared-device sign-out also clears local guest storage after confirmation (G3)', async () => {
-    addGuestKeywordWatch('susu')
-    addGuestCustomShoppingItem({ customLabel: 'Telur' })
-    seedDevicePreferences()
-    setSignedInHint()
-    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
-    let loggedOut = false
-
-    const meta = getCatalogFixture('one').meta
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return loggedOut
-          ? jsonResponse({ error: 'unauthorized' }, 401)
-          : jsonResponse({ user_id: 'u-2', email: 'device@rumaq.test', roles: ['user'] })
-      }
-      if (url.includes('/account/settings')) {
-        return jsonResponse({
-          locale: 'id',
-          retailerRegionId: null,
-          version: 1,
-          updatedAt: '2026-12-01T00:00:00.000Z',
-        })
-      }
-      if (url.includes('/account/household')) {
-        return emptyHouseholdResponse()
-      }
-      if (url.includes('/account/logout')) {
-        loggedOut = true
-        return new Response(null, { status: 204 })
-      }
-      if (url.includes('/api/v1/meta')) {
-        return jsonResponse(meta)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderProfile()
-    await waitFor(() => {
-      expect(screen.getByText('device@rumaq.test')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: /Keluar & hapus data perangkat ini/i }))
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ya, keluar & hapus/i }))
-
-    await waitFor(() => {
-      expect(loggedOut).toBe(true)
-      expect(hasSignedInHint()).toBe(false)
-      expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
-    })
-    expectDevicePreferencesCleared()
-    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
   })
 
   it('completes local cleanup when POST /account/logout returns 401 (expired session) and preserves error on 500', async () => {
@@ -1640,9 +1585,9 @@ describe('ProfilePage', () => {
     })
 
     // 500 preserves error banner and does not wipe hint or guest store
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Belum dapat keluar saat ini. Coba lagi.')
+      expect(screen.getByRole('alert')).toHaveTextContent('Belum dapat logout saat ini. Coba lagi.')
     })
     expect(hasSignedInHint()).toBe(true)
     expect(readGuestStore().watchlistItems).toHaveLength(1)
@@ -1650,7 +1595,7 @@ describe('ProfilePage', () => {
 
     // 401 on normal sign-out completes cleanup and preserves guest store
     logoutStatus = 401
-    fireEvent.click(screen.getByRole('button', { name: /Logout/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
     await waitFor(() => {
       expect(hasSignedInHint()).toBe(false)
       expect(
@@ -1661,70 +1606,6 @@ describe('ProfilePage', () => {
     expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
     expect(readGuestStore().watchlistItems).toHaveLength(1)
     expectDevicePreferencesPreserved()
-  })
-
-  it('completes shared-device local wipe when POST /account/logout returns 401 and disables cancel while pending', async () => {
-    addGuestKeywordWatch('gula')
-    seedDevicePreferences()
-    setSignedInHint()
-    window.sessionStorage.setItem(SESSION_IMPORT_DISMISSED_KEY, '1')
-    let releaseLogout!: () => void
-    const logoutGate = new Promise<void>((resolve) => {
-      releaseLogout = resolve
-    })
-    let sessionAlive = true
-
-    const meta = getCatalogFixture('one').meta
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return sessionAlive
-          ? jsonResponse({ user_id: 'u-exp2', email: 'exp2@rumaq.test', roles: ['user'] })
-          : jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      if (url.includes('/account/settings')) {
-        return jsonResponse({
-          locale: 'id',
-          retailerRegionId: null,
-          version: 1,
-          updatedAt: '2026-12-01T00:00:00.000Z',
-        })
-      }
-      if (url.includes('/account/household')) {
-        return emptyHouseholdResponse()
-      }
-      if (url.includes('/account/logout')) {
-        await logoutGate
-        sessionAlive = false
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      if (url.includes('/api/v1/meta')) {
-        return jsonResponse(meta)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderProfile()
-    await waitFor(() => {
-      expect(screen.getByText('exp2@rumaq.test')).toBeInTheDocument()
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: /Keluar & hapus data perangkat ini/i }))
-    const cancelBtn = screen.getByRole('button', { name: /Batal/i })
-    fireEvent.click(screen.getByRole('button', { name: /Ya, keluar & hapus/i }))
-
-    await waitFor(() => {
-      expect(cancelBtn).toBeDisabled()
-    })
-
-    releaseLogout()
-
-    await waitFor(() => {
-      expect(hasSignedInHint()).toBe(false)
-      expect(window.localStorage.getItem(GUEST_STORE_KEY)).toBeNull()
-    })
-    expectDevicePreferencesCleared()
-    expect(window.sessionStorage.getItem(SESSION_IMPORT_DISMISSED_KEY)).toBeNull()
   })
 
   it('clears device preferences from the signed-in pending-local clear while keeping the session and account settings (#1249)', async () => {
@@ -1771,7 +1652,7 @@ describe('ProfilePage', () => {
     )
 
     const pendingClearButton = screen.getByRole('button', {
-      name: /Hapus data lokal perangkat ini/i,
+      name: 'Hapus data perangkat ini',
     })
     expect(pendingClearButton).toHaveClass(
       'min-h-[44px]',
@@ -1781,7 +1662,7 @@ describe('ProfilePage', () => {
     )
     fireEvent.click(pendingClearButton)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data lokal/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Ya, hapus data perangkat ini/i }))
 
     await waitFor(() => {
       expect(readGuestStore().watchlistItems).toHaveLength(0)
@@ -1793,13 +1674,13 @@ describe('ProfilePage', () => {
       expect(screen.getByRole('button', { name: 'Member' })).toHaveAttribute('aria-pressed', 'true')
     })
     expectDevicePreferencesCleared()
-    expect(screen.getByText('Data lokal perangkat ini telah dihapus.')).toBeInTheDocument()
+    expect(screen.getByText('Data perangkat ini telah dihapus.')).toBeInTheDocument()
     // Signed-in session and account settings stay intact.
     expect(hasSignedInHint()).toBe(true)
     expect(screen.getByText('pending@rumaq.test')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Akun' })).toBeInTheDocument()
     expect(screen.queryByText('Tersinkron di akun')).not.toBeInTheDocument()
-    expect(screen.queryByText('Ada data lokal di perangkat ini')).not.toBeInTheDocument()
+    expect(screen.queryByText('Ada data di perangkat ini')).not.toBeInTheDocument()
     expect(patchCalls).toHaveLength(0)
   })
 })

@@ -124,6 +124,7 @@ describe('shared UI primitives', () => {
     )
     expect(screen.getByText('Harga umum')).toBeInTheDocument()
     expect(screen.getByText('Harga member')).toBeInTheDocument()
+    // #1317: the printed-basis note is retired from every public surface.
     expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
 
     rerender(

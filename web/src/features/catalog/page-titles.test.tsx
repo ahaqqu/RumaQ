@@ -25,8 +25,8 @@ describe('human page titles (#1134)', () => {
     ['/?fixture=one', 'en', 'RumaQ — Verified Promos'],
     ['/promos?fixture=one', 'id', 'Cari & Filter Promo — RumaQ'],
     ['/promos?fixture=one', 'en', 'Search & Filter Promos — RumaQ'],
-    ['/campaigns?fixture=one', 'id', 'Katalog & Kampanye — RumaQ'],
-    ['/campaigns?fixture=one', 'en', 'Catalog & Campaigns — RumaQ'],
+    ['/campaigns?fixture=one', 'id', 'Katalog & Brosur — RumaQ'],
+    ['/campaigns?fixture=one', 'en', 'Catalog & Brochures — RumaQ'],
     ['/pasar?fixture=one', 'id', 'Harga Pasar Jabodetabek — RumaQ'],
     ['/pasar?fixture=one', 'en', 'Jabodetabek Market Prices — RumaQ'],
     ['/pasar/info', 'id', 'Tentang Data Harga Pasar — RumaQ'],
@@ -41,8 +41,10 @@ describe('human page titles (#1134)', () => {
     ['/privacy', 'en', 'Privacy & Data Transparency — RumaQ'],
     ['/credits', 'id', 'Kredit & Atribusi — RumaQ'],
     ['/credits', 'en', 'Credits & Attribution — RumaQ'],
-    ['/household?fixture=one', 'id', 'Modul Rumah Tangga — RumaQ'],
-    ['/household/pantry?fixture=one', 'id', 'Stok Dapur — RumaQ'],
+    // Hidden, not gated (#1319): guests loaded on optional household routes
+    // redirect to Profile/Shopping and land on the target page's title.
+    ['/household?fixture=one', 'id', 'Profil — RumaQ'],
+    ['/household/pantry?fixture=one', 'id', 'Daftar Belanja — RumaQ'],
     ['/zzzz', 'id', 'Halaman Tidak Ditemukan — RumaQ'],
     ['/zzzz', 'en', 'Page Not Found — RumaQ'],
   ] as const)(
@@ -61,7 +63,7 @@ describe('human page titles (#1134)', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
     fireEvent.click(within(nav).getByRole('link', { name: 'Katalog' }))
-    await waitFor(() => expect(document.title).toBe('Katalog & Kampanye — RumaQ'))
+    await waitFor(() => expect(document.title).toBe('Katalog & Brosur — RumaQ'))
 
     fireEvent.click(within(nav).getByRole('link', { name: 'Profil' }))
     await waitFor(() => expect(document.title).toBe('Profil — RumaQ'))

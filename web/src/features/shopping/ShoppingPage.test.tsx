@@ -27,28 +27,26 @@ describe('ShoppingPage & WhatsAppExport', () => {
     window.history.replaceState(null, '', '/')
   })
 
-  it('opens with the Belanja segment selected and keeps the segment a link group, not a tablist (#997)', async () => {
+  it('opens with the Belanja segment selected and keeps the guest segment a link group, not a tablist (#997, #1319)', async () => {
     await renderShopping('/shopping')
 
     const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
     expect(segment).toBeInTheDocument()
     const belanja = screen.getByRole('link', { name: 'Belanja' })
     const favorit = screen.getByRole('link', { name: 'Favorit' })
-    const stok = screen.getByRole('link', { name: 'Stok' })
     expect(belanja).toHaveAttribute('aria-current', 'page')
     expect(favorit).not.toHaveAttribute('aria-current')
-    expect(stok).not.toHaveAttribute('aria-current')
     expect(belanja.getAttribute('href')).toBe('/shopping')
     expect(favorit.getAttribute('href')).toBe('/watchlist')
-    // Stok is the third segment (owner refinement 2026-12-27).
-    expect(stok.getAttribute('href')).toBe('/household/pantry')
-    expect(within(segment).getAllByRole('link')).toHaveLength(3)
-    expect(segment).toHaveClass('grid', 'grid-cols-3')
+    // Stok is hidden for guests (hidden, not gated — #1319).
+    expect(screen.queryByRole('link', { name: 'Stok' })).not.toBeInTheDocument()
+    expect(within(segment).getAllByRole('link')).toHaveLength(2)
+    expect(segment).toHaveClass('grid', 'grid-cols-2')
+    expect(segment).not.toHaveClass('grid-cols-3')
     // Decorative icons lead each label without changing accessible names (#1250).
     for (const [link, iconClass, label] of [
       [belanja, 'lucide-shopping-bag', 'Belanja'],
       [favorit, 'lucide-heart', 'Favorit'],
-      [stok, 'lucide-package', 'Stok'],
     ] as const) {
       const icon = link.querySelector(`svg.${iconClass}`)
       expect(icon, `${label} icon`).not.toBeNull()
@@ -208,7 +206,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('button', {
-        name: 'Anda beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga promo untuk 2 barang. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       }).length
     ).toBeGreaterThanOrEqual(1)
     unmount()
@@ -386,7 +384,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     )
     fireEvent.change(gulaInput, { target: { value: 'Gula Pasir' } })
     const customFallback = within(addDialog).getByRole('button', {
-      name: 'Tambah "Gula Pasir" sebagai barang sendiri',
+      name: 'Tambah “Gula Pasir” sebagai barang sendiri',
     })
     expect(customFallback.querySelector('svg')).toHaveClass('text-berry-deep')
     fireEvent.click(customFallback)
@@ -400,7 +398,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
     expect(
       within(addDialog).queryByRole('button', {
-        name: 'Tambah "Gula Pasir" sebagai barang sendiri',
+        name: 'Tambah “Gula Pasir” sebagai barang sendiri',
       })
     ).not.toBeInTheDocument()
     const closeAddDialog = within(addDialog).getByTestId('shopping-add-item-close')
@@ -532,7 +530,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByRole('link', { name: /Stok Dapur/i })).not.toBeInTheDocument()
   })
 
-  it('keeps only the create-list action on Shopping and never renders a Pantry shortcut (the Stok segment owns it)', async () => {
+  it('keeps only the create-list action on Shopping and hides the Stok segment when Pantry is off', async () => {
     setSignedInHint()
     const requested: string[] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -540,6 +538,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
       requested.push(url)
       if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-pantry', email: 'pantry@example.com', roles: [] })
+      }
+      if (url === '/account/household') {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [],
+        })
       }
       if (url.includes('/account/lists')) {
         return jsonResponse({
@@ -566,7 +570,9 @@ describe('ShoppingPage & WhatsAppExport', () => {
     const createButton = screen.getByRole('button', { name: 'Buat baru' })
     expect(createButton).toBeVisible()
     expect(screen.queryByRole('link', { name: /Stok Dapur|Pantry/i })).not.toBeInTheDocument()
-    expect(requested.some((url) => url.includes('/account/household'))).toBe(false)
+    expect(screen.queryByRole('link', { name: 'Stok' })).not.toBeInTheDocument()
+    expect(requested.some((url) => url === '/account/household')).toBe(true)
+    expect(requested.some((url) => url.includes('/account/household/pantry'))).toBe(false)
   })
 
   it('with 1 item shows the summary card and no empty card', async () => {
@@ -670,7 +676,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       name: /Sania Minyak Goreng Pouch/,
     })
     expect(
-      within(dialog).getByRole('button', { name: 'Tambah "Sania" sebagai barang sendiri' })
+      within(dialog).getByRole('button', { name: 'Tambah “Sania” sebagai barang sendiri' })
     ).toBeInTheDocument()
     fireEvent.mouseDown(option)
 
@@ -690,7 +696,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(existingOption).toHaveAttribute('aria-disabled', 'true')
     expect(within(existingOption).getByText('Sudah ada')).toBeInTheDocument()
     expect(
-      within(dialog).getByRole('button', { name: 'Tambah "Sania" sebagai barang sendiri' })
+      within(dialog).getByRole('button', { name: 'Tambah “Sania” sebagai barang sendiri' })
     ).toBeInTheDocument()
     expect(screen.getAllByText(/Sania Minyak Goreng Pouch/).length).toBeGreaterThan(0)
 
@@ -827,6 +833,12 @@ describe('ShoppingPage & WhatsAppExport', () => {
       const method = (init?.method ?? 'GET').toUpperCase()
       if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-catalog-list', email: 'u@example.com', roles: [] })
+      }
+      if (url === '/account/household') {
+        return jsonResponse({
+          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+          modules: [],
+        })
       }
       if (url.startsWith('/account/lists') && method === 'GET') {
         return jsonResponse({ lists })

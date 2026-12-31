@@ -146,6 +146,16 @@ async function mockAccount(
       }),
     })
   })
+  await page.route('**/account/household', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+        modules: [],
+      }),
+    })
+  })
   await page.route('**/account/lists**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())

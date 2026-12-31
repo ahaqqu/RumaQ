@@ -57,7 +57,7 @@ Frontend (`docs/FRONTEND_CONVENTIONS.md`):
 
 Cross-cutting:
 
-- User-facing strings live in `web/src/i18n/locales/id.json` and `en.json` (`react-i18next`) in parity — no hardcoded copy.
+- User-facing strings live in `web/src/i18n/locales/id.json` and `en.json` (`react-i18next`) in parity — no hardcoded copy — terminology per `docs/GLOSSARY.md` (enforced by glossary.test.ts); also sweep hardcoded component literals.
 - `.env` files are never read or displayed; no secrets, IPs, host paths, or server account names committed.
 - Deploys go through `scripts/deploy.sh` and tests through `scripts/test.sh`; new shell scripts are added to `.gitattributes` with `mode=755` and executable bit.
 - Dependencies are public, trusted libraries; `server/src/contract/` changes consumed by `RumaQ-pipeline` ship here first, then sync via `./scripts/sync-contract.sh <sha>` (`contract-v2/`).

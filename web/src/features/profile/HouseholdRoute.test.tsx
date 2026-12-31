@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { AppShellProvider } from '../../components/AppShellContext'
@@ -17,6 +17,22 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function makeHouseholdOverview(pantryEnabled: boolean) {
+  return {
+    household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+    modules: [
+      {
+        moduleKey: 'pantry',
+        enabled: pantryEnabled,
+        enabledAt: pantryEnabled ? '2026-12-25T05:00:00.000Z' : null,
+        disabledAt: null,
+        retainedItemCount: pantryEnabled ? 2 : 0,
+        version: pantryEnabled ? 2 : 1,
+      },
+    ],
+  }
+}
+
 async function renderHouseholdRoute(urlPath = '/household') {
   const queryClient = createWebQueryClient()
   const history = createMemoryHistory({ initialEntries: [urlPath] })
@@ -24,7 +40,7 @@ async function renderHouseholdRoute(urlPath = '/household') {
   await router.load()
   const i18n = createI18nInstance('id')
 
-  return render(
+  const rendered = render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
         <AppShellProvider initialLocale="id">
@@ -35,9 +51,29 @@ async function renderHouseholdRoute(urlPath = '/household') {
       </I18nextProvider>
     </QueryClientProvider>
   )
+  return { ...rendered, router, queryClient }
 }
 
-describe('/household route guard shell', () => {
+function mockSignedInDisabledPantry() {
+  let pantryCalls = 0
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input)
+    if (url === '/account/me') {
+      return jsonResponse({ user_id: 'u-1', email: 'u@rumaq.test', roles: ['user'] })
+    }
+    if (url === '/account/household') {
+      return jsonResponse(makeHouseholdOverview(false))
+    }
+    if (url.includes('/account/household/pantry')) {
+      pantryCalls += 1
+      return jsonResponse({ error: 'module_disabled' }, 403)
+    }
+    throw new Error(`Unexpected fetch: ${url}`)
+  })
+  return { pantryCalls: () => pantryCalls }
+}
+
+describe('/household redirects (hidden, not gated — #1319)', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
@@ -45,181 +81,91 @@ describe('/household route guard shell', () => {
     clearSignedInHint()
   })
 
-  it('shows sign-in-required panel for guests with zero /account/household fetches', async () => {
-    let householdCalls = 0
-    let accountMeCalls = 0
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/household')) {
-        householdCalls += 1
-        return jsonResponse({}, 401)
-      }
-      if (url.includes('/account/me')) {
-        accountMeCalls += 1
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
+  it('redirects guests from /household to /profile with zero /account/* fetches and no guard screen', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
     })
 
-    await renderHouseholdRoute('/household')
+    const { router } = await renderHouseholdRoute('/household')
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Tidak ada data rumah tangga yang dimuat pada Mode Tamu/i)
-      ).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute(
-        'href',
-        '/account/signin?return_to=%2Fhousehold'
-      )
+      expect(router.state.location.pathname).toBe('/profile')
     })
-    expect(householdCalls).toBe(0)
-    expect(accountMeCalls).toBe(0)
-  })
-
-  it('preserves the current pathname+query in the guest sign-in return_to (#1248)', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/household')) {
-        return jsonResponse({}, 401)
-      }
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderHouseholdRoute('/household/pantry?lang=en')
-
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: /^log ?in$/i })).toHaveAttribute(
-        'href',
-        `/account/signin?return_to=${encodeURIComponent('/household/pantry?lang=en')}`
-      )
-    })
-  })
-
-  it('gives the Stok segment a pantry-specific guest guard under the Belanja | Favorit | Stok segment', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/household')) {
-        return jsonResponse({}, 401)
-      }
-      if (url.includes('/account/me')) {
-        return jsonResponse({ error: 'unauthorized' }, 401)
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderHouseholdRoute('/household/pantry')
-
-    await waitFor(() => {
-      expect(screen.getByText(/Mode Tamu tidak menyimpan data rumah tangga/i)).toBeInTheDocument()
-    })
-    // The guard names the segment the user tapped, not the Profil module index.
-    expect(screen.getByRole('heading', { level: 1, name: 'Stok Dapur' })).toBeInTheDocument()
-    expect(screen.queryByText(/membuka modul rumah tangga/i)).not.toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/account/signin?return_to=')
-    )
-
-    // The segment stays above the guard so the user can return to Belanja/Favorit.
-    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
-    expect(segment).toHaveClass('grid', 'grid-cols-3')
-    const [belanja, favorit, stok] = within(segment).getAllByRole('link')
-    expect(belanja).toHaveTextContent('Belanja')
-    expect(belanja).toHaveAttribute('href', '/shopping')
-    expect(belanja).not.toHaveAttribute('aria-current')
-    expect(favorit).toHaveTextContent('Favorit')
-    expect(favorit).toHaveAttribute('href', '/watchlist')
-    expect(favorit).not.toHaveAttribute('aria-current')
-    expect(stok).toHaveTextContent('Stok')
-    expect(stok).toHaveAttribute('href', '/household/pantry')
-    expect(stok).toHaveAttribute('aria-current', 'page')
-    expect(stok).toHaveClass('a1-berry-cta', 'text-white')
-    expect(belanja).not.toHaveClass('a1-berry-cta')
-  })
-
-  it('shows disabled-module guard with link to /profile#household-modules when no module is enabled', async () => {
-    setSignedInHint()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ user_id: 'u-1', email: 'u@rumaq.test', roles: ['user'] })
-      }
-      if (url.includes('/account/household')) {
-        return jsonResponse({
-          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
-          modules: [
-            {
-              moduleKey: 'pantry',
-              enabled: false,
-              enabledAt: null,
-              disabledAt: null,
-              retainedItemCount: 0,
-              version: 1,
-            },
-          ],
-        })
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
-    })
-
-    await renderHouseholdRoute('/household')
-
-    await waitFor(() => {
-      expect(screen.getByText('Belum ada modul rumah tangga aktif')).toBeInTheDocument()
-    })
-    expect(screen.getByRole('link', { name: /Buka Pengaturan Modul/i })).toHaveAttribute(
-      'href',
-      '/profile#household-modules'
-    )
-    // The Profil module index never shows the Belanja segment.
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(
+      screen.queryByText(/Tidak ada data rumah tangga yang dimuat pada Mode Tamu/i)
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Bagian Belanja' })).not.toBeInTheDocument()
   })
 
-  it('names Stok Dapur in the disabled guard when the Stok segment is opened with the module off', async () => {
-    setSignedInHint()
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.includes('/account/me')) {
-        return jsonResponse({ user_id: 'u-1', email: 'u@rumaq.test', roles: ['user'] })
-      }
-      if (url.includes('/account/household')) {
-        return jsonResponse({
-          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
-          modules: [
-            {
-              moduleKey: 'pantry',
-              enabled: false,
-              enabledAt: null,
-              disabledAt: null,
-              retainedItemCount: 0,
-              version: 1,
-            },
-          ],
-        })
-      }
-      throw new Error(`Unexpected fetch: ${url}`)
+  it('redirects guests from /household/pantry to /shopping with zero /account/* fetches and no guard screen', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      throw new Error(`Unexpected fetch: ${String(input)}`)
     })
 
-    await renderHouseholdRoute('/household/pantry')
+    const { router } = await renderHouseholdRoute('/household/pantry?lang=en')
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { level: 1, name: 'Stok Dapur sedang nonaktif' })
-      ).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/shopping')
     })
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('link', { name: /Buka Pengaturan Modul/i })).toHaveAttribute(
-      'href',
-      '/profile#household-modules'
-    )
-    const segment = screen.getByRole('group', { name: 'Bagian Belanja' })
-    expect(within(segment).getByRole('link', { name: 'Stok' })).toHaveAttribute(
-      'aria-current',
-      'page'
+    expect(router.state.location.search).toEqual({ lang: 'en' })
+    expect(router.state.location.href).toBe('/shopping?lang=en')
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(
+      screen.queryByText(/Mode Tamu tidak menyimpan data rumah tangga/i)
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Stok Dapur' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Bagian Belanja' })).not.toBeInTheDocument()
+  })
+
+  it('redirects members with Pantry disabled from /household/pantry to /shopping with zero pantry fetches', async () => {
+    setSignedInHint()
+    const requests = mockSignedInDisabledPantry()
+
+    const { router } = await renderHouseholdRoute('/household/pantry')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/shopping')
+    })
+    expect(requests.pantryCalls()).toBe(0)
+    expect(
+      screen.queryByRole('heading', { level: 1, name: 'Stok Dapur sedang nonaktif' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka Pengaturan Modul/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Bagian Belanja' })).not.toBeInTheDocument()
+  })
+
+  it('redirects signed-in members with no enabled modules from /household to /profile#household-modules', async () => {
+    setSignedInHint()
+    mockSignedInDisabledPantry()
+
+    const { router } = await renderHouseholdRoute('/household')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/profile')
+    })
+    expect(router.state.location.href).toContain('#household-modules')
+    expect(screen.queryByText('Belum ada modul rumah tangga aktif')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Buka Pengaturan Modul/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Bagian Belanja' })).not.toBeInTheDocument()
+  })
+
+  it('preserves ambient query params when redirecting /household to /profile#household-modules', async () => {
+    setSignedInHint()
+    mockSignedInDisabledPantry()
+    const regionId = '01930000-0000-7000-8000-000000000101'
+
+    const { router } = await renderHouseholdRoute(`/household?lang=en&regionId=${regionId}`)
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/profile')
+    })
+    expect(router.state.location.search).toEqual({ lang: 'en', regionId })
+    expect(router.state.location.hash).toBe('household-modules')
+    expect(router.state.location.href).toBe(
+      `/profile?lang=en&regionId=${regionId}#household-modules`
     )
   })
 
@@ -227,28 +173,16 @@ describe('/household route guard shell', () => {
     setSignedInHint()
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
-      if (url.includes('/account/me')) {
+      if (url === '/account/me') {
         return jsonResponse({ user_id: 'u-1', email: 'u@rumaq.test', roles: ['user'] })
       }
-      if (url.includes('/account/household')) {
-        return jsonResponse({
-          household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
-          modules: [
-            {
-              moduleKey: 'pantry',
-              enabled: true,
-              enabledAt: '2026-12-25T05:00:00.000Z',
-              disabledAt: null,
-              retainedItemCount: 2,
-              version: 2,
-            },
-          ],
-        })
+      if (url === '/account/household') {
+        return jsonResponse(makeHouseholdOverview(true))
       }
       throw new Error(`Unexpected fetch: ${url}`)
     })
 
-    await renderHouseholdRoute('/household')
+    const { router } = await renderHouseholdRoute('/household')
 
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /Stok Dapur/i })).toHaveAttribute(
@@ -256,6 +190,7 @@ describe('/household route guard shell', () => {
         '/household/pantry'
       )
     })
+    expect(router.state.location.pathname).toBe('/household')
     expect(screen.getByRole('link', { name: /Buka Pengaturan Modul/i })).toHaveAttribute(
       'href',
       '/profile#household-modules'
