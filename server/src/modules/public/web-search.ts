@@ -60,11 +60,11 @@ export const UNKNOWN_ROUTE_HEAD: LocalizedPublicSsrHead = {
 export const CAMPAIGN_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
   id: {
     title: PUBLIC_TITLES.campaignNotFound.id,
-    description: 'Kampanye tidak ditemukan.',
+    description: 'Brosur tidak ditemukan.',
   },
   en: {
     title: PUBLIC_TITLES.campaignNotFound.en,
-    description: 'Campaign not found.',
+    description: 'Brochure not found.',
   },
 }
 
@@ -86,11 +86,11 @@ export const PRODUCT_NOT_FOUND_HEAD: LocalizedPublicSsrHead = {
 export const CAMPAIGN_DETAIL_HEAD: LocalizedPublicSsrHead = {
   id: {
     title: PUBLIC_TITLES.campaignFallback.id,
-    description: 'Detail kampanye promo terverifikasi.',
+    description: 'Detail brosur promo terverifikasi.',
   },
   en: {
     title: PUBLIC_TITLES.campaignFallback.en,
-    description: 'Verified promo campaign details.',
+    description: 'Verified promo brochure details.',
   },
 }
 

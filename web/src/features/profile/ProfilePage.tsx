@@ -49,7 +49,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
 
   const { store: guestStore, hasData: hasLocalGuestData } = useGuestStore()
   const [clearLocalOpen, setClearLocalOpen] = useState(false)
-  const [signOutClearOpen, setSignOutClearOpen] = useState(false)
   const [helpDialog, setHelpDialog] = useState<'member' | 'cardMode' | null>(null)
   const [statusMessage, setStatusMessage] = useState<{
     kind: 'info' | 'error'
@@ -99,35 +98,25 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   })
 
   const logoutMutation = useMutation({
-    mutationFn: async (opts: { clearGuestData: boolean }) => {
+    mutationFn: async () => {
       await performClientSignOut({
         queryClient,
         shell: { resetSessionState },
-        clearGuestData: opts.clearGuestData,
       })
-      return opts
     },
-    onSuccess: ({ clearGuestData }) => {
-      setSignOutClearOpen(false)
+    onSuccess: () => {
       setStatusMessage({
         kind: 'info',
-        text: clearGuestData
-          ? locale === 'en'
-            ? "Signed out and cleared this device's local data."
-            : 'Berhasil keluar dan menghapus data lokal perangkat ini.'
-          : locale === 'en'
-            ? 'Signed out. Switched back to local Guest Mode.'
-            : 'Berhasil keluar. Kembali ke Mode Tamu lokal.',
+        text: locale === 'en' ? 'Logged out.' : 'Berhasil logout.',
       })
     },
     onError: () => {
-      setSignOutClearOpen(false)
       setStatusMessage({
         kind: 'error',
         text:
           locale === 'en'
-            ? 'Could not sign out right now. Please try again.'
-            : 'Belum dapat keluar saat ini. Coba lagi.',
+            ? 'Could not log out right now. Please try again.'
+            : 'Belum dapat logout saat ini. Coba lagi.',
       })
     },
   })
@@ -248,8 +237,8 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
       kind: 'info',
       text:
         locale === 'en'
-          ? 'Local device data has been cleared.'
-          : 'Data lokal perangkat ini telah dihapus.',
+          ? "This device's data has been cleared."
+          : 'Data perangkat ini telah dihapus.',
     })
   }
 
@@ -333,21 +322,12 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                   type="button"
                   disabled={logoutMutation.isPending}
                   onClick={() => {
-                    logoutMutation.mutate({ clearGuestData: false })
+                    logoutMutation.mutate()
                   }}
                   className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-cream"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.signOut')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={logoutMutation.isPending}
-                  onClick={() => setSignOutClearOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80 disabled:opacity-60"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('profile.signOutClearLocal')}</span>
                 </button>
               </div>
             </div>
@@ -373,14 +353,6 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
                 >
                   <Upload className="h-4 w-4" aria-hidden="true" />
                   <span>{t('profile.importLocalCta')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setClearLocalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('profile.clearLocalCta')}</span>
                 </button>
               </div>
             </section>
@@ -621,18 +593,19 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
               <span>{t('profile.exportAccountCta')}</span>
             </button>
           ) : null}
-          {/* Guest local-data hygiene sits under the export row. Clears only
-              this device's localStorage — server data is never touched. */}
-          {!isSignedIn ? (
-            <button
-              type="button"
-              onClick={() => setClearLocalOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>{t('profile.clearLocalCta')}</span>
-            </button>
-          ) : null}
+          {/* Destructive data removal is the last row of the Privacy section
+              (owner refinement 2026-12-30): parked away from the daily
+              controls so it is never tapped by accident, and it is the only
+              delete — sign-out keeps device data so it can still be imported
+              into the account on a later login. */}
+          <button
+            type="button"
+            onClick={() => setClearLocalOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-berry/20 bg-berry-soft px-4 text-sm font-bold text-berry-deep hover:bg-berry-soft/80"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <span>{t('profile.clearLocalCta')}</span>
+          </button>
         </div>
       </section>
 
@@ -668,41 +641,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         </div>
       </ModalDialog>
 
-      {/* Shared-device sign out & clear local data confirmation modal */}
-      <ModalDialog
-        tone="a1"
-        open={signOutClearOpen}
-        onClose={() => setSignOutClearOpen(false)}
-        closeDisabled={logoutMutation.isPending}
-        title={t('profile.signOutClearLocalTitle')}
-        description={t('profile.clearLocalBody', {
-          watches: localWatchesText,
-          items: localItemsText,
-        })}
-      >
-        <div className="flex flex-wrap justify-end gap-2.5">
-          <button
-            type="button"
-            disabled={logoutMutation.isPending}
-            onClick={() => setSignOutClearOpen(false)}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2 disabled:opacity-60"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            disabled={logoutMutation.isPending}
-            onClick={() => {
-              logoutMutation.mutate({ clearGuestData: true })
-            }}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-danger px-4 text-sm font-bold text-white hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {t('profile.signOutClearLocalConfirm')}
-          </button>
-        </div>
-      </ModalDialog>
-
-      {/* Clear local data confirmation modal */}
+      {/* Clear device data confirmation modal */}
       <ModalDialog
         tone="a1"
         open={clearLocalOpen}

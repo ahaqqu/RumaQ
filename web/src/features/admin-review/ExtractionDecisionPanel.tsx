@@ -125,7 +125,7 @@ export function ExtractionDecisionPanel({
     if (draft.shelfAmount.trim() !== '') {
       const amount = Number(draft.shelfAmount)
       if (!Number.isInteger(amount) || amount < 0) {
-        setValidationError('Shelf price must be a non-negative integer.')
+        setValidationError('Regular price must be a non-negative integer.')
         return
       }
       prices.push({

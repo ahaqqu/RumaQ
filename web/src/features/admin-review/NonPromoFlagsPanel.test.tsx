@@ -152,7 +152,7 @@ describe('NonPromoFlagsPanel', () => {
     fireEvent.click(screen.getByTestId(`non-promo-filter-updated-${FLAG_AUTO_ID}`))
     await waitFor(() => {
       expect(screen.getByTestId('non-promo-notice')).toHaveTextContent(
-        'Flag ditandai filter sudah diperbarui.'
+        'Penanda ditandai filter sudah diperbarui.'
       )
     })
     expect(calls).toContainEqual({

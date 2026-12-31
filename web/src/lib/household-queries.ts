@@ -1,5 +1,6 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiRequest, type JsonRequestBody, type JsonSuccessResponse } from './api-client'
+import { useSignedInAccount } from './use-signed-in-account'
 
 export type HouseholdOverviewDto = JsonSuccessResponse<'/account/household', 'get'>
 export type HouseholdDto = HouseholdOverviewDto['household']
@@ -52,6 +53,76 @@ export function householdQueryOptions() {
     queryFn: async ({ signal }) =>
       apiRequest({ method: 'get', path: '/account/household', signal }),
   })
+}
+
+/** Optional household routes that stay hidden instead of rendering a gate (#1319). */
+export type HouseholdRouteGuard = 'index' | 'pantry'
+
+export interface HouseholdRedirectTarget {
+  to: '/shopping' | '/profile'
+  /** Hash fragment without the leading `#`. */
+  hash?: string
+}
+
+/**
+ * Shared household-module gate (#1319). Only queries `/account/household`
+ * once the shopper is actually signed in (`enabled: isSignedIn`, `retry:
+ * false`), so guests and signed-out sessions keep zero `/account/*` traffic.
+ * `isSettled` is true once auth and (when signed in) the household overview
+ * have resolved without pending/error; `isModuleEnabled` and
+ * `resolveRouteRedirect` stay false/null until then, letting entry points hide
+ * instead of flashing a gated state.
+ */
+export function useHouseholdOverview() {
+  const account = useSignedInAccount()
+  const householdQuery = useQuery({
+    ...householdQueryOptions(),
+    enabled: account.isSignedIn,
+    retry: false,
+  })
+  const isAuthPending = account.isPending
+  const isAuthError = account.isError
+  const isHouseholdPending = account.isSignedIn && householdQuery.isPending
+  const isHouseholdError = account.isSignedIn && householdQuery.isError
+  const isPending = isAuthPending || isHouseholdPending
+  const isSettled = !isPending && !isAuthError && !isHouseholdError
+  const modules = householdQuery.data?.modules ?? []
+  const enabledModules = modules.filter((mod) => mod.enabled)
+  const isModuleEnabled = (moduleKey: HouseholdModuleKey): boolean =>
+    isSettled &&
+    account.isSignedIn &&
+    modules.some((mod) => mod.moduleKey === moduleKey && mod.enabled)
+  const hasEnabledModules = isSettled && account.isSignedIn && enabledModules.length > 0
+
+  /**
+   * Hidden-not-gated redirect decision for one of the optional household
+   * routes (#1319). Null while auth/household is pending or errored, and for
+   * visitors allowed to see the route.
+   */
+  const resolveRouteRedirect = (route: HouseholdRouteGuard): HouseholdRedirectTarget | null => {
+    if (!isSettled) {
+      return null
+    }
+    if (route === 'pantry') {
+      return isModuleEnabled('pantry') ? null : { to: '/shopping' }
+    }
+    if (!account.isSignedIn) {
+      return { to: '/profile' }
+    }
+    return hasEnabledModules ? null : { to: '/profile', hash: 'household-modules' }
+  }
+
+  return {
+    account,
+    householdQuery,
+    isPending,
+    isSettled,
+    modules,
+    enabledModules,
+    hasEnabledModules,
+    isModuleEnabled,
+    resolveRouteRedirect,
+  }
 }
 
 export function useToggleHouseholdModule() {
