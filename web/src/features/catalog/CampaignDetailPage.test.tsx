@@ -365,6 +365,7 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     expect(dialog).toHaveFocus()
     const historyLength = view.history.length
+    const navigateSpy = vi.spyOn(view.router, 'navigate')
 
     fireEvent.keyDown(dialog, { key: 'ArrowRight' })
     await waitFor(() =>
@@ -377,6 +378,9 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
         fullscreen: 1,
       })
     )
+    // The dialog is the single Arrow owner: the viewer section handler must
+    // not start a second navigation attempt for the same press (A2).
+    expect(navigateSpy).toHaveBeenCalledTimes(1)
     expect(view.history.length).toBe(historyLength + 1)
     expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
     view.unmount()

@@ -493,8 +493,8 @@ export function BrochureViewer({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // The fullscreen dialog owns ArrowLeft/ArrowRight while it is open (A2):
-    // the inline section must not also page, or one press advances two pages
-    // and writes two history entries.
+    // stand down so a press does not start a second navigation attempt from
+    // this handler while the dialog is handling the keys.
     if (fullscreenOpen) {
       return
     }
