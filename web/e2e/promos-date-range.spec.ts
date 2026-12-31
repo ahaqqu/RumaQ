@@ -338,7 +338,25 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expect(homeDialog.getByRole('radiogroup')).toHaveCount(0)
         await expect(homeDialog.getByRole('button', { name: ui.applyRange })).toHaveCount(0)
         await expect(homeDialog.getByRole('button', { name: ui.applySingle })).toBeVisible()
-        await expect(homeDialog.getByRole('button', { name: ui.next7 })).toBeVisible()
+        // Presets exist only while today sits inside the fixture's promo
+        // window; the unified picker itself is date-independent (owner pass
+        // 2027-01-01 — mirrors the unit suite's window-aware expectations).
+        const fixtureOneRange = getCatalogFixture('one').meta.promoRange
+        const todayIso = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Jakarta',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date())
+        const todayInWindow =
+          fixtureOneRange !== null &&
+          todayIso >= fixtureOneRange.from &&
+          todayIso <= fixtureOneRange.to
+        if (todayInWindow) {
+          await expect(homeDialog.getByRole('button', { name: ui.next7 })).toBeVisible()
+        } else {
+          await expect(homeDialog.getByRole('button', { name: ui.next7 })).toHaveCount(0)
+        }
         const homeFooterPosition = await homeDialog
           .getByRole('button', { name: ui.applySingle })
           .locator('..')

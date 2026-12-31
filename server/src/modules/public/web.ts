@@ -233,6 +233,7 @@ export interface WebSsrLoaders {
   getHome?: (opts: {
     regionId?: string
     asOf?: string
+    asOfTo?: string
     now?: Date
   }) => Promise<PublicReadEnvelope<PublicHomeResponse>>
   queryCampaigns?: (opts: {
@@ -295,10 +296,11 @@ export function webRoutes({
     ((opts: { now?: Date }) => getPublicMeta(sql, { now: opts.now, publicEvidenceBaseUrl }))
   const loadHome =
     loaders?.getHome ??
-    ((opts: { regionId?: string; asOf?: string; now?: Date }) =>
+    ((opts: { regionId?: string; asOf?: string; asOfTo?: string; now?: Date }) =>
       getPublicHome(sql, {
         regionId: opts.regionId,
         asOf: opts.asOf,
+        asOfTo: opts.asOfTo,
         now: opts.now,
         publicEvidenceBaseUrl,
       }))
@@ -708,11 +710,32 @@ export function webRoutes({
         },
       },
       routeSearch: (ctx) => {
-        const { date } = parseHomeSearch(ctx)
-        return date === undefined ? {} : { asOf: date, renderParams: { date } }
+        const { date, dateTo } = parseHomeSearch(ctx)
+        if (date === undefined) {
+          return {}
+        }
+        const renderParams: Record<string, string> = { date }
+        if (dateTo !== undefined) {
+          renderParams.dateTo = dateTo
+        }
+        return { asOf: date, renderParams }
       },
-      queryKey: (regionId, asOf) => ['public', 'home', { regionId, asOf }],
-      load: (opts) => loadHome(opts),
+      // The dehydrated key must mirror the client `publicHomeQueryKey` slot
+      // for slot (`asOfTo` included): a mismatch hydrates the home data under
+      // a different key, the SSR page misses its cache entry, and the hero
+      // count renders as the bare fallback (PR #1354 CI finding).
+      queryKey: (regionId, asOf, renderParams) => [
+        'public',
+        'home',
+        { regionId, asOf, asOfTo: renderParams?.dateTo ?? null },
+      ],
+      load: (opts) =>
+        loadHome({
+          regionId: opts.regionId,
+          asOf: opts.asOf,
+          asOfTo: opts.renderParams?.dateTo,
+          now: opts.now,
+        }),
     })
   )
 

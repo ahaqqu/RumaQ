@@ -1269,7 +1269,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         path: '/',
         expectedHashes: [
           '["public","meta",{"asOf":null}]',
-          '["public","home",{"asOf":null,"regionId":null}]',
+          '["public","home",{"asOf":null,"asOfTo":null,"regionId":null}]',
         ],
       },
       {
@@ -1314,13 +1314,13 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       campaignId,
       productId,
     })
-    const homeCalls: Array<{ regionId?: string; asOf?: string }> = []
+    const homeCalls: Array<{ regionId?: string; asOf?: string; asOfTo?: string }> = []
     const app = createCspWrappedApp({
       dist: tempDist,
       loaders: {
         ...baseLoaders,
         getHome: async (opts) => {
-          homeCalls.push({ regionId: opts.regionId, asOf: opts.asOf })
+          homeCalls.push({ regionId: opts.regionId, asOf: opts.asOf, asOfTo: opts.asOfTo })
           return (baseLoaders.getHome as NonNullable<WebSsrLoaders['getHome']>)(opts)
         },
       },
@@ -1333,13 +1333,34 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(datedHtml).toContain('<link rel="canonical" href="/" />')
     expect(readStubSsrState(datedHtml).queries.map((query) => query.queryKey)).toEqual([
       ['public', 'meta', { asOf: null }],
-      ['public', 'home', { regionId: null, asOf: '2026-12-26' }],
+      ['public', 'home', { regionId: null, asOf: '2026-12-26', asOfTo: null }],
     ])
     expect(readStubSsrState(datedHtml).queries.map((query) => query.queryHash)).toEqual([
       '["public","meta",{"asOf":null}]',
-      '["public","home",{"asOf":"2026-12-26","regionId":null}]',
+      '["public","home",{"asOf":"2026-12-26","asOfTo":null,"regionId":null}]',
     ])
-    expect(homeCalls).toEqual([{ regionId: undefined, asOf: '2026-12-26' }])
+    expect(homeCalls).toEqual([{ regionId: undefined, asOf: '2026-12-26', asOfTo: undefined }])
+
+    // The inclusive range end rides into the render URL, the dehydrated key
+    // and the loader call, exactly like the client `publicHomeQueryKey`
+    // (#1140) — a missing slot hydrates under a different key and the SSR
+    // page renders without its hero count (PR #1354 CI finding).
+    const ranged = await app.request('http://rumaq.test/?date=2026-12-26&dateTo=2026-12-31')
+    expect(ranged.status).toBe(200)
+    const rangedHtml = await ranged.text()
+    expect(rangedHtml).toContain('data-url="/?date=2026-12-26&dateTo=2026-12-31"')
+    expect(readStubSsrState(rangedHtml).queries.map((query) => query.queryKey)).toEqual([
+      ['public', 'meta', { asOf: null }],
+      ['public', 'home', { regionId: null, asOf: '2026-12-26', asOfTo: '2026-12-31' }],
+    ])
+    expect(homeCalls[1]).toEqual({ regionId: undefined, asOf: '2026-12-26', asOfTo: '2026-12-31' })
+
+    // A degenerate date===dateTo collapses to the single date like the
+    // client `normalizePromoDateFilter`.
+    const degenerate = await app.request('http://rumaq.test/?date=2026-12-26&dateTo=2026-12-26')
+    expect(degenerate.status).toBe(200)
+    expect(await degenerate.text()).toContain('data-url="/?date=2026-12-26"')
+    expect(homeCalls[2]).toEqual({ regionId: undefined, asOf: '2026-12-26', asOfTo: undefined })
 
     const legacy = await app.request('http://rumaq.test/?from=2026-12-25&to=2026-12-26')
     expect(legacy.status).toBe(200)
@@ -1352,9 +1373,9 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(readStubSsrState(invalidDateHtml).queries[1]?.queryKey).toEqual([
       'public',
       'home',
-      { regionId: null, asOf: null },
+      { regionId: null, asOf: null, asOfTo: null },
     ])
-    expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined })
+    expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined, asOfTo: undefined })
 
     // An impossible calendar date is rejected by the same strict ISO validator
     // as the client route, so SSR renders the root URL and skips asOf.
@@ -1365,7 +1386,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
     expect(readStubSsrState(invalidCalendarHtml).queries[1]?.queryKey).toEqual([
       'public',
       'home',
-      { regionId: null, asOf: null },
+      { regionId: null, asOf: null, asOfTo: null },
     ])
     expect(homeCalls.at(-1)).toEqual({ regionId: undefined, asOf: undefined })
 
@@ -1423,7 +1444,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       expect(readStubSsrState(html).queries[1]?.queryKey, testCase.query).toEqual([
         'public',
         'home',
-        { regionId: null, asOf: testCase.date },
+        { regionId: null, asOf: testCase.date, asOfTo: null },
       ])
     }
 
@@ -2032,7 +2053,11 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
         path: '/',
         title: 'RumaQ — Promo Terverifikasi',
         description: 'Daftar promo supermarket terverifikasi dari publikasi resmi.',
-        queryKey: (regionId: string | null) => ['public', 'home', { regionId, asOf: null }],
+        queryKey: (regionId: string | null) => [
+          'public',
+          'home',
+          { regionId, asOf: null, asOfTo: null },
+        ],
       },
       {
         loader: 'campaigns',

@@ -190,9 +190,12 @@ export function parseRouteSearch(c: Context): Record<string, unknown> {
 }
 
 // Mirrors web/src/routes/index.tsx `validateHomeSearch` so the server render
-// uses the same `?date=` the client router will validate after hydration
-// (#1116 QA: #418 on `/?date=...` when the SSR URL dropped the date).
-export function parseHomeSearch(c: Context): { date?: string } {
+// uses the same `?date=`/`?dateTo=` the client router will validate after
+// hydration (#1116 QA: #418 on `/?date=...` when the SSR URL dropped the
+// date). The inclusive range end only counts when a start date exists, and a
+// degenerate `date===dateTo` collapses to the single date like the client's
+// `normalizePromoDateFilter` (#1140).
+export function parseHomeSearch(c: Context): { date?: string; dateTo?: string } {
   const search = parseRouteSearch(c)
   const read = (value: unknown): string | undefined => {
     if (typeof value !== 'string') return undefined
@@ -200,7 +203,12 @@ export function parseHomeSearch(c: Context): { date?: string } {
     return text.length > 0 && isStrictIsoDate(text) ? text : undefined
   }
   const date = read(search.date) ?? read(search.to) ?? read(search.from)
-  return date === undefined ? {} : { date }
+  if (date === undefined) {
+    return {}
+  }
+  const rawDateTo = read(search.dateTo)
+  const dateTo = rawDateTo !== undefined && rawDateTo !== date ? rawDateTo : undefined
+  return dateTo === undefined ? { date } : { date, dateTo }
 }
 
 function parseSsrEvidenceBbox(raw: unknown): string | undefined {

@@ -268,7 +268,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     await expect(target).toBeInViewport()
   })
 
-  test('returns from a product brochure link to the product and falls back to /campaigns on a direct campaign load (#1247)', async ({
+  test('links the campaign Kembali control straight to the brochure list from every entry path (owner 2027-01-01)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -293,15 +293,25 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     expect(campaignUrl.searchParams.get('page')).toBe('1')
     expect(campaignUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
 
-    const backButton = page.locator('main').getByRole('button', { name: copy('id', 'common.back') })
-    await expect(backButton).toBeVisible()
-    await backButton.click()
-    await expect(page).toHaveURL(new RegExp(`/products/${PAGED_PRODUCT_ID}`))
-    expect(new URL(page.url()).searchParams.get('fixture')).toBe('paged')
+    // Kembali is a direct link to the brochure list, never a history step: the
+    // tabs and pager push their own entries, so history.back() would land back
+    // on this same page with a previous tab selected (owner 2027-01-01).
+    const backLink = page
+      .locator('main')
+      .getByRole('link', { name: getCatalogCopy('id').backToCampaigns })
+    await expect(backLink).toBeVisible()
+    const backHref = new URL((await backLink.getAttribute('href')) ?? '', 'http://localhost')
+    expect(backHref.pathname).toBe('/campaigns')
+    expect(backHref.searchParams.get('fixture')).toBe('paged')
+    expect(backHref.searchParams.get('lang')).toBe('id')
+    await backLink.click()
+    await expect(page).toHaveURL(/\/campaigns(\?|$)/)
+    const listUrl = new URL(page.url())
+    expect(listUrl.searchParams.get('fixture')).toBe('paged')
+    expect(listUrl.searchParams.get('lang')).toBe('id')
     await expect(page.locator('main').getByRole('heading', { level: 1 })).toBeVisible()
 
-    // A direct campaign load has no in-app history: it links back to /campaigns
-    // while keeping the fixture preview param.
+    // A direct campaign load shows the same single control.
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, 'id')
     const fallback = page
       .locator('main')
