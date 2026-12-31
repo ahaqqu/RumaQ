@@ -250,8 +250,7 @@ jobs:
         run: echo "version=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
 
       # The key tracks the Playwright version (the browser revision follows it);
-      # on a cache hit the Chromium + headless-shell download is skipped and
-      # `playwright install --with-deps` only installs the apt dependencies.
+      # on a cache hit the Chromium + headless-shell download is skipped.
       - name: Cache Playwright browsers
         if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: actions/cache@v6
@@ -264,8 +263,13 @@ jobs:
           VITE_ENABLE_FIXTURES: "true"
         run: bun run --cwd web build
 
+      # The ubuntu-latest image already provides Chromium's shared libraries.
+      # Only the extra fonts/X packages from --with-deps are omitted here,
+      # which removes an apt-get run (9-39s) from each PR shard; the nightly
+      # lane keeps --with-deps for the full matrix. The tests themselves still
+      # fail if a required runtime library is missing.
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
-        run: bunx playwright install chromium --with-deps
+        run: bunx playwright install chromium
 
       # Per-PR lane (owner decision 2026-12-30): only the flow-logic specs the
       # changed paths select (scripts/github/e2e-spec-map.txt via e2e-scope.sh;
