@@ -925,6 +925,77 @@ describe('CampaignDetailPage route state (#1247)', () => {
   })
 })
 
+describe('CampaignDetailPage brochure page membership (D1)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps an offer with a cross-page evidence row on its printed page (D1)', async () => {
+    const { campaignId, pages, offers, detail, pageOffersPayload, seedDetail } =
+      buildPagedCampaign(2)
+    const page2Bbox: [number, number, number, number] = [0.2, 0.3, 0.6, 0.7]
+    // An offer version can carry public evidence rows for pages other than the
+    // one its source tile is printed on. Only the source-page row has
+    // bbox/pageNo; the extra page-1 row has neither.
+    const page2Offer = {
+      ...offers[1],
+      evidence: [
+        {
+          ...offers[1].evidence[0],
+          sha256Hex: pages[1].sha256Hex,
+          bbox: page2Bbox,
+          pageNo: 2,
+        },
+        {
+          ...offers[0].evidence[0],
+          sha256Hex: pages[0].sha256Hex,
+          bbox: null,
+          pageNo: null,
+        },
+      ],
+    }
+    const mixedDetail = { ...detail, offers: [offers[0], page2Offer] }
+    const seedMixed: NonNullable<RenderCatalogRouteOptions['seedQueryClient']> = (qc) => {
+      seedDetail(qc, mixedDetail)
+      qc.setQueryData(
+        publicCampaignPageOffersQueryKey(campaignId, 1),
+        pageOffersPayload(1, [offers[0]])
+      )
+      qc.setQueryData(
+        publicCampaignPageOffersQueryKey(campaignId, 2),
+        pageOffersPayload(2, [page2Offer])
+      )
+    }
+
+    const page1 = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
+      seedQueryClient: seedMixed,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
+    expect(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toBeInTheDocument()
+    // The page-2 offer must not surface as a hotspot on page 1 via its extra
+    // page-1 evidence row.
+    expect(screen.queryByTestId('brochure-hotspot-0.200,0.300,0.600,0.700')).not.toBeInTheDocument()
+    // Products still counts the full public-page union from pageOfferCount.
+    expect(screen.getByRole('tab', { name: 'Produk (2)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Produk (2)' }))
+    await waitFor(() => expect(screen.getAllByTestId('offer-tile')).toHaveLength(2))
+    expect(screen.getByText('Sania Produk Halaman 2')).toBeInTheDocument()
+    page1.unmount()
+
+    const page2 = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=2`, {
+      seedQueryClient: seedMixed,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/2')
+    expect(screen.getByTestId('brochure-hotspot-0.200,0.300,0.600,0.700')).toBeInTheDocument()
+    expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
+    page2.unmount()
+  })
+})
+
 describe('CampaignDetailPage tabs accessibility (#1129)', () => {
   afterEach(() => {
     cleanup()

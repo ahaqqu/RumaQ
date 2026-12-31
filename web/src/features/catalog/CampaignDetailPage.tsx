@@ -30,7 +30,7 @@ import {
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
 import { clampPageIndex } from './BrochurePager'
-import { resolveEvidencePageNos } from './brochure-evidence'
+import { offerBelongsToPage, resolveEvidencePageNos } from './brochure-evidence'
 import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
@@ -457,14 +457,14 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const productDetailLinkEnabled = status === 'current' || status === 'ended'
   const displayPageNo = effectivePageNo
   const pageOffersLoading = pageOffersQuery.isPending && pageOffersQuery.fetchStatus !== 'idle'
-  // Bridge with the matching slice of detail.offers approximated by evidence
-  // hash (bbox may be null when a tile has no crop box). With a complete detail
-  // payload this is the active page's offer set too; otherwise it bridges the
-  // pending per-page request.
+  // Bridge with the matching slice of detail.offers. Page membership uses the
+  // server's evidence page number (authoritative for the offer's source tile
+  // page); the sha lookup is only for legacy payloads without page metadata,
+  // so an offer with extra cross-page evidence rows stays on its printed page
+  // (D1). With a complete detail payload this is the active page's offer set
+  // too; otherwise it bridges the pending per-page request.
   const fallbackPageOffers = clampedActivePage
-    ? offers.filter((offer) =>
-        offer.evidence.some((e) => e.sha256Hex === clampedActivePage.sha256Hex)
-      )
+    ? offers.filter((offer) => offerBelongsToPage(offer, clampedActivePage))
     : []
   // The per-page endpoint is authoritative only when detail is paginated; a
   // complete detail payload supplies the active page directly.
