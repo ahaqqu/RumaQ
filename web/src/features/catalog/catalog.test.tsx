@@ -3085,7 +3085,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await waitFor(() => expect(promos.router.state.location.pathname).toBe('/promos'))
   })
 
-  it('keeps Katalog selected on a product opened from a campaign and returns to the campaign state (#1243)', async () => {
+  it('keeps Brosur selected on a product opened from a campaign and returns to the campaign state (#1243)', async () => {
     const base = getCatalogFixture('partial-total')
     const campaignId = base.campaignDetail.campaign.campaignId
     const campaign = await renderCatalogRoute(

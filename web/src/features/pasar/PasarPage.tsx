@@ -32,7 +32,7 @@ const HERO_ACTION_PILL_CLASS =
   'a1-gold-cta inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 rounded-full border border-a1-gold-line-strong px-3 text-xs font-extrabold text-a1-espresso'
 
 /**
- * Jabodetabek official Pasar Price Benchmarks (/pasar) under the Katalog umbrella tab.
+ * Jabodetabek official Pasar Price Benchmarks (/pasar) under the Brosur umbrella tab.
  */
 export function PasarPage({ search = {} }: PasarPageProps) {
   const { i18n, t } = useTranslation()

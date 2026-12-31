@@ -217,7 +217,7 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     ).toBeVisible()
   })
 
-  test('keeps Katalog selected on a product opened from a campaign and returns to campaign state (#1243)', async ({
+  test('keeps Brosur selected on a product opened from a campaign and returns to campaign state (#1243)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 640 })

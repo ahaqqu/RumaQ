@@ -3,7 +3,7 @@ import { resolveCatalogTabRoute, type CatalogTabRoute } from '../components/nav-
 
 /**
  * Remembers which Katalog segment (`/campaigns`, `/pasar`) the shopper last
- * visited, so returning via the bottom Katalog tab resumes that segment
+ * visited, so returning via the bottom Brosur tab resumes that segment
  * instead of resetting to `/campaigns`.
  */
 export const LAST_CATALOG_TAB_STORAGE_KEY = 'rumaq:last-catalog-tab'

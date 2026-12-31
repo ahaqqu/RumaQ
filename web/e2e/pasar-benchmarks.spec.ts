@@ -6,8 +6,8 @@ import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
-test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/info & Product context (#1276)', () => {
-  test('Katalog bottom tab remembers Brosur vs Pasar segment across navigation on mobile 390x844', async ({
+test.describe('Pasar benchmarks, Brosur umbrella, /pasar/$slug graph, /pasar/info & Product context (#1276)', () => {
+  test('Brosur bottom tab remembers Brosur vs Pasar segment across navigation on mobile 390x844', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -33,7 +33,7 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
       segment.getByRole('link', { name: copy('id', 'catalog.segmentPasar') })
     ).toHaveAttribute('aria-current', 'page')
 
-    // Navigate away to Promo and tap Katalog tab again -> restores /pasar
+    // Navigate away to Promo and tap Brosur tab again -> restores /pasar
     await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
     await expect(page).toHaveURL(/\/promos/)
     await expect(nav.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(

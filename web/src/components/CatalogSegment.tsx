@@ -19,7 +19,7 @@ const CATALOG_SEGMENTS: readonly CatalogSegmentDefinition[] = [
 ]
 
 /**
- * `Brosur | Pasar` segmented control at the top of the Katalog tab (#1276),
+ * `Brosur | Pasar` segmented control at the top of the Brosur tab (#1276),
  * mirroring `PersonalSegment.tsx` 1:1 with 2 columns.
  */
 export function CatalogSegment() {
