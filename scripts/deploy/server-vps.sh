@@ -10,7 +10,8 @@ set -euo pipefail
 #
 # Installs the production dependency tree, builds the four
 # entrypoint bundles and the v2 web client + SSR bundle, packs one
-# artifact (dist/ + node_modules/ + migrations/ + web-dist/), uploads
+# artifact (dist/ + node_modules/ + migrations/ + web-dist/, hardlinks
+# dereferenced — ahaqqu/RumaQ#1344), uploads
 # it as rumaq-app-deploy and runs the deploy contract owned by ahaqqu/vps:
 #     sudo -n /usr/local/sbin/vps-deploy rumaq-app
 # which swaps the tree to /srv/rumaq-app, runs rumaq-migrate.service
@@ -163,15 +164,47 @@ build_web() {
   ok "web/dist (client + SSR, zero web/node_modules)"
 }
 
+# The artifact members the vps contract (ahaqqu/vps vps-deploy) would refuse,
+# one `tar -tvzf` line each. The contract allows only regular files and
+# directories: the verbose listing starts with the member type, so anything
+# not starting with `-` (file) or `d` (directory) — a hardlink (`h`), symlink
+# (`l`), device or fifo — dies on the VPS after the upload already happened.
+# Printed so the pack step can fail first, with the offenders named (#1344).
+artifact_nonregular_entries() {
+  tar -tvzf "$1" | awk 'substr($0, 1, 1) !~ /^[-d]/ { print }'
+}
+
 pack_artifact() {
   log "Packing the artifact (dist + node_modules + migrations + web-dist)..."
   mkdir -p "$WORK/stage"
   cp -R "$WEB_DIR/dist" "$WORK/stage/web-dist"
-  tar -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations -C "$WORK/stage" web-dist
+  # --hard-dereference: bun links warm global-cache entries into
+  # server/node_modules as hardlinks (ahaqqu/RumaQ#1344) and plain tar
+  # records every second occurrence as a non-regular `h` member, which the
+  # vps contract refuses — the warm-cache deploys all failed on it. Storing
+  # each link's content as a regular member fixes that at the pack boundary.
+  # Symlinks stay symlinks on purpose: dereferencing one would resolve it
+  # outside the tree (an absolute link would copy a runner file into the
+  # artifact); the guard below refuses them instead.
+  tar --hard-dereference -czf "$ARTIFACT_FILE" -C "$SERVER_DIR" dist node_modules migrations -C "$WORK/stage" web-dist
   local size
   size=$(stat -c '%s' "$ARTIFACT_FILE")
   if (( size > MAX_ARTIFACT_BYTES )); then
     die "the artifact is ${size} bytes, over the ${MAX_ARTIFACT_BYTES}-byte cap"
+  fi
+  # Fast-fail before the upload: die here with the offenders listed instead
+  # of on the remote check with the artifact already shipped (#1344).
+  local nonregular
+  nonregular="$(artifact_nonregular_entries "$ARTIFACT_FILE")" || die "the artifact listing is unreadable"
+  if [[ -n $nonregular ]]; then
+    log "Non-regular artifact entries (only files and directories are allowed):"
+    head -n 10 <<< "$nonregular"
+    local total
+    total="$(wc -l <<< "$nonregular")"
+    if (( total > 10 )); then
+      echo "  ... and $(( total - 10 )) more"
+    fi
+    die "the artifact has ${total} non-regular entries — see the list above"
   fi
   ok "rumaq-app.tar.gz (${size} bytes; migrations head: $(migrations_head))"
 }
