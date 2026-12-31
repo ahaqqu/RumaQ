@@ -129,7 +129,6 @@ describe('glossary guard', () => {
     expect(id.watchlist.productsCount_other).toContain('produk')
     expect(en.watchlist.productsCount_one).toContain('product')
     expect(en.watchlist.productsCount_other).toContain('products')
-    expect(id.truth.onlyVerifiedShown).toContain('produk')
     expect(en.nav.searchPlaceholder).toContain('product')
   })
 

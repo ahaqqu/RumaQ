@@ -225,7 +225,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     view.unmount()
   })
 
-  it('derives the header discount basis note from the Semua tab offer set (#1199)', async () => {
+  it('derives the header dated-prior discount note from the Semua tab offer set (#1199)', async () => {
     const paged = buildPagedCampaign(2)
     const offersWithPriorBasis = paged.offers.map((offer, index) =>
       index === 1 ? { ...offer, referenceBasis: 'dated_prior_approved' as const } : offer
@@ -247,15 +247,18 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     await waitFor(() =>
       expect(within(allPanel).getByText('Sania Produk Halaman 2')).toBeInTheDocument()
     )
-    expect(screen.getByText('Harga tertera di brosur')).toBeInTheDocument()
+    expect(screen.getByText('2 promo terverifikasi')).toBeInTheDocument()
+    expect(screen.queryByText(/Hanya produk yang lolos pemeriksaan/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.getByText('Harga terverifikasi sebelumnya')).toBeInTheDocument()
 
-    // Switching to the page-1 Produk tab narrows the note to that page's offers only.
+    // Switching to the page-1 Produk tab narrows the note to that page's offers only:
+    // only the printed-basis offer remains, so no dated-prior (or printed) note renders.
     fireEvent.click(screen.getByRole('tab', { name: 'Produk' }))
     expect(
       await screen.findByRole('heading', { name: 'Produk halaman 1/2 (1)' })
     ).toBeInTheDocument()
-    expect(screen.getByText('Harga tertera di brosur')).toBeInTheDocument()
+    expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
     view.unmount()
   })
@@ -1044,5 +1047,78 @@ describe('CampaignDetailPage panel heading regression (#1135)', () => {
     expect(screen.queryByRole('heading', { level: 2, name: /^Brochure$/ })).not.toBeInTheDocument()
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
     view.unmount()
+  })
+})
+
+describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('stacks the 44px back link tightly onto the hero for both back variants', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(2)
+    const direct = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: seedCampaign,
+    })
+
+    const fallback = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
+    expect(fallback).toHaveClass('min-h-[44px]', 'items-center')
+    const header = screen
+      .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+      .closest('header') as HTMLElement
+    const stack = fallback.parentElement?.parentElement as HTMLElement
+    expect(stack).toContainElement(header)
+    expect(stack).not.toHaveClass('space-y-6')
+    expect(stack.parentElement).toHaveClass('space-y-6')
+    expect(fallback.parentElement).toHaveClass('relative', 'z-10', '-mb-1')
+    direct.unmount()
+
+    const history = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: seedCampaign,
+      historyEntries: ['/?fixture=one', `/campaigns/${campaignId}`],
+    })
+    const historyBack = await screen.findByRole('button', { name: 'Kembali' })
+    expect(historyBack).toHaveClass('min-h-[44px]', 'items-center')
+    const historyHeader = screen
+      .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+      .closest('header') as HTMLElement
+    expect(historyBack.parentElement?.parentElement).toContainElement(historyHeader)
+    expect(historyBack.parentElement).toHaveClass('relative', 'z-10', '-mb-1')
+    history.unmount()
+  })
+
+  it('shows the verified promo count without the verified-products claim or printed note (id/en)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(2)
+
+    const idView = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      seedQueryClient: seedCampaign,
+    })
+    const idHeader = (
+      await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+    ).closest('header') as HTMLElement
+    expect(within(idHeader).getByText('2 promo terverifikasi')).toBeInTheDocument()
+    expect(
+      within(idHeader).queryByText(/Hanya produk yang lolos pemeriksaan/)
+    ).not.toBeInTheDocument()
+    expect(within(idHeader).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
+    expect(within(idHeader).getByText(/Terakhir diperiksa/)).toBeInTheDocument()
+    idView.unmount()
+
+    const enView = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+      locale: 'en',
+      seedQueryClient: seedCampaign,
+    })
+    const enHeader = (
+      await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
+    ).closest('header') as HTMLElement
+    expect(within(enHeader).getByText('2 verified promos')).toBeInTheDocument()
+    expect(within(enHeader).queryByText(/Only verified products are shown/)).not.toBeInTheDocument()
+    expect(within(enHeader).queryByText('Brochure printed price')).not.toBeInTheDocument()
+    expect(within(enHeader).getByText(/Last checked/)).toBeInTheDocument()
+    enView.unmount()
   })
 })

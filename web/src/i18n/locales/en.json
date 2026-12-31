@@ -141,12 +141,10 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "onlyVerifiedShown": "Only verified products are shown",
-    "campaignCoverage": "{{count}} verified promos · Only verified products are shown",
+    "campaignCoverage": "{{count}} verified promos",
     "neverChecked": "No completed check yet",
     "lastChecked": "Last checked {{checkedAt}}",
     "validRange": "Valid {{dateRange}}",
-    "discountBasisPrinted": "Brochure printed price",
     "discountBasisPrior": "Verified price on {{refDate}}",
     "discountBasisPriorUndated": "Prior verified price",
     "cheapestMultiStore": "Lowest among {{storeCount}} covered stores",
