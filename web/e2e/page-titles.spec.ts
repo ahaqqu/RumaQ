@@ -47,7 +47,7 @@ test.describe('human page titles (#1134)', () => {
 
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
 
-    await nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.campaigns') }).click()
     await expect(page).toHaveTitle(copy('id', 'pageTitles.campaigns'))
 
     const campaignLink = page.locator('main a[href^="/campaigns/"]').first()

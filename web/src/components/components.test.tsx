@@ -890,8 +890,9 @@ describe('shared UI primitives', () => {
     renderWithRouter('/')
     expect(await screen.findByText('Lewati ke konten utama')).toBeInTheDocument()
     // Labelled tabs (#997): the visible label is the accessible name when no
-    // unchecked badge is shown (#1129).
-    for (const label of ['Beranda', 'Promo', 'Katalog', 'Belanja', 'Profil']) {
+    // unchecked badge is shown (#1129). The /campaigns tab is Brochure-first
+    // ("Brosur", #1340).
+    for (const label of ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil']) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThanOrEqual(1)
     }
     // The bar's chrome is capped at the 520px app column and centred (#1044),

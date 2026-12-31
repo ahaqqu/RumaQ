@@ -18,7 +18,7 @@ export function resolvePersonalTabRoute(pathname: string): PersonalTabRoute | nu
   return null
 }
 
-/** Maps a catalog-tab pathname to its Katalog segment (`Brosur` | `Pasar`), or null outside Katalog. */
+/** Maps a catalog-tab pathname to its catalog segment (`Brosur` | `Pasar`), or null outside it. */
 export function resolveCatalogTabRoute(pathname: string): CatalogTabRoute | null {
   if (pathname === '/campaigns' || pathname.startsWith('/campaigns/')) {
     return '/campaigns'
@@ -35,7 +35,7 @@ export interface NavTab {
   labelKey:
     | 'nav.tabs.home'
     | 'nav.tabs.promos'
-    | 'nav.tabs.catalog'
+    | 'nav.campaigns'
     | 'nav.tabs.shop'
     | 'nav.tabs.profile'
   Icon: LucideIcon
@@ -43,12 +43,15 @@ export interface NavTab {
 
 /**
  * The five labelled destinations (#997, updated #1276), in bar order.
- * Favorit/Stok live inside Belanja; Brosur/Pasar live inside Katalog.
+ * Favorit/Stok live inside Belanja; the Brosur tab hosts the Brosur/Pasar
+ * segments. The `/campaigns` tab reads the Brochure-first `nav.campaigns`
+ * ("Brosur"/"Brochures"), the same key every /campaigns nav surface uses
+ * (#1340) — one label per locale, no catalog/flyer synonyms.
  */
 export const NAV_TABS: readonly NavTab[] = [
   { to: '/', labelKey: 'nav.tabs.home', Icon: Home },
   { to: '/promos', labelKey: 'nav.tabs.promos', Icon: Tag },
-  { to: '/campaigns', labelKey: 'nav.tabs.catalog', Icon: BookOpen },
+  { to: '/campaigns', labelKey: 'nav.campaigns', Icon: BookOpen },
   { to: '/shopping', labelKey: 'nav.tabs.shop', Icon: ShoppingBag },
   { to: '/profile', labelKey: 'nav.tabs.profile', Icon: User },
 ]

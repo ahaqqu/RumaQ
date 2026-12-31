@@ -479,7 +479,7 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
 const NAV_TAB_KEYS = [
   'nav.tabs.home',
   'nav.tabs.promos',
-  'nav.tabs.catalog',
+  'nav.campaigns',
   'nav.tabs.shop',
   'nav.tabs.profile',
 ] as const

@@ -30,9 +30,9 @@ describe('PasarDetailPage (/pasar/$slug) (#1276)', () => {
     expect(screen.getByText(/Beli eceran: ¼ kg Rp 14\.600 · ½ kg Rp 29\.200/)).toBeInTheDocument()
     expect(screen.getByText('Patokan normal: Rp 37.000–55.000/kg')).toBeInTheDocument()
 
-    // Katalog bottom tab remains active
+    // Brosur bottom tab remains active (#1340 tab label)
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(within(nav).getByRole('link', { name: 'Katalog' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
       'aria-current',
       'page'
     )

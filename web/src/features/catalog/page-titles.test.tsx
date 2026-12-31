@@ -62,7 +62,7 @@ describe('human page titles (#1134)', () => {
     await waitFor(() => expect(document.title).toBe('Cari & Filter Promo — RumaQ'))
 
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    fireEvent.click(within(nav).getByRole('link', { name: 'Katalog' }))
+    fireEvent.click(within(nav).getByRole('link', { name: 'Brosur' }))
     await waitFor(() => expect(document.title).toBe('Katalog & Brosur — RumaQ'))
 
     fireEvent.click(within(nav).getByRole('link', { name: 'Profil' }))

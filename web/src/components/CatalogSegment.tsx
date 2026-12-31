@@ -7,12 +7,14 @@ import { resolveCatalogTabRoute, type CatalogTabRoute } from './nav-tabs'
 
 interface CatalogSegmentDefinition {
   to: CatalogTabRoute
-  labelKey: 'catalog.segmentBrochures' | 'catalog.segmentPasar'
+  // The /campaigns cell shares the bottom tab's Brochure-first key (#1340);
+  // only Pasar keeps a catalog-scoped key.
+  labelKey: 'nav.campaigns' | 'catalog.segmentPasar'
   Icon: LucideIcon
 }
 
 const CATALOG_SEGMENTS: readonly CatalogSegmentDefinition[] = [
-  { to: '/campaigns', labelKey: 'catalog.segmentBrochures', Icon: BookOpen },
+  { to: '/campaigns', labelKey: 'nav.campaigns', Icon: BookOpen },
   { to: '/pasar', labelKey: 'catalog.segmentPasar', Icon: Store },
 ]
 

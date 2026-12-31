@@ -3096,7 +3096,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await waitFor(() => expect(campaign.router.state.location.pathname).toMatch(/^\/products\//))
 
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(within(nav).getByRole('link', { name: 'Katalog' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
       'aria-current',
       'page'
     )
@@ -3104,7 +3104,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(promoLink).not.toHaveAttribute('aria-current', 'page')
     expect(promoLink).toHaveAttribute('href', '/promos?fixture=partial-total')
 
-    const back = await screen.findByRole('button', { name: 'Katalog' })
+    const back = await screen.findByRole('button', { name: 'Brosur' })
     fireEvent.click(back)
     await waitFor(() =>
       expect(campaign.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
@@ -3115,11 +3115,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'true'
     )
     const restoredNav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(within(restoredNav).getByRole('link', { name: 'Katalog' })).toHaveAttribute(
+    expect(within(restoredNav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
       'aria-current',
       'page'
     )
-    expect(within(restoredNav).getByRole('link', { name: 'Katalog' })).toHaveAttribute(
+    expect(within(restoredNav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
       'href',
       '/campaigns?fixture=partial-total'
     )

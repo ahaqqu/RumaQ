@@ -14,15 +14,16 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     await gotoWithLocale(page, '/campaigns?fixture=partial-total', 'id')
 
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
-    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })).toHaveAttribute(
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(
       'aria-current',
       'page'
     )
 
     const segment = page.getByRole('group', { name: copy('id', 'catalog.segmentGroupLabel') })
-    await expect(
-      segment.getByRole('link', { name: copy('id', 'catalog.segmentBrochures') })
-    ).toHaveAttribute('aria-current', 'page')
+    await expect(segment.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
 
     // Switch to Pasar segment
     await segment.getByRole('link', { name: copy('id', 'catalog.segmentPasar') }).click()
@@ -35,11 +36,11 @@ test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/in
     // Navigate away to Promo and tap Katalog tab again -> restores /pasar
     await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
     await expect(page).toHaveURL(/\/promos/)
-    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })).toHaveAttribute(
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(
       'href',
       /\/pasar\?fixture=partial-total/
     )
-    await nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.campaigns') }).click()
     await expect(page).toHaveURL(/\/pasar/)
   })
 
