@@ -16,51 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The required `ci` check is the aggregator at the end of this file. Its
-  # lanes run in parallel, so the wall clock is the slowest lane instead of
-  # the sum: the old single job paid the PostgreSQL service startup (13-19s)
-  # even on web-only changes and ran the server and web suites back to back
-  # (138-156s full stack). No gate or test is removed — each lane runs the
-  # same script it ran before, and each uploads its own failure logs.
-  scope:
-    runs-on: ubuntu-latest
-    outputs:
-      server: ${{ steps.server.outputs.run }}
-      web: ${{ steps.web.outputs.run }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - id: server
-        name: Check if server tests are needed
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          verdict="$(bash ./scripts/github/unit-test-scope.sh server)" || {
-            echo "server-scope gate errored"
-            exit 1
-          }
-          echo "server-scope: $verdict"
-          case "${verdict%%[[:space:]]*}" in
-            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
-            skip) echo "run=false" >> "$GITHUB_OUTPUT" ;;
-            *) echo "unknown server-scope verdict: $verdict"; exit 1 ;;
-          esac
-
-      - id: web
-        name: Check if web tests are needed
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          verdict="$(bash ./scripts/github/unit-test-scope.sh web)" || {
-            echo "web-scope gate errored"
-            exit 1
-          }
-          echo "web-scope: $verdict"
-          case "${verdict%%[[:space:]]*}" in
-            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
-            skip) echo "run=false" >> "$GITHUB_OUTPUT" ;;
-            *) echo "unknown web-scope verdict: $verdict"; exit 1 ;;
-          esac
+  # Each lane resolves its own scope and starts in parallel, so no job waits
+  # for a shared scope job. The required `ci` check is the aggregator at the
+  # end of this file. The old single job ran the server and web suites back to
+  # back (138-156s full stack) and paid the PostgreSQL startup (13-19s) even
+  # on web-only changes. No gate or test is removed — each lane runs the same
+  # script it ran before, and each uploads its own failure logs.
 
   ci-code:
     runs-on: ubuntu-latest
@@ -91,40 +52,45 @@ jobs:
           if-no-files-found: ignore
 
   ci-server:
-    needs: scope
-    if: needs.scope.outputs.server == 'true'
     runs-on: ubuntu-latest
-    # The v2 test database for `./scripts/test.sh unit server` (Phase 2, #763):
-    # a real PostgreSQL 17 with pgvector 0.8.0 and pg_trgm on the same Debian
-    # line as production. `unit server` fails rather than skips without it, so
-    # the service is on the lane that actually runs it.
-    services:
-      postgres:
-        image: pgvector/pgvector:0.8.0-pg17-trixie
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    # `unit server` starts its throwaway PostgreSQL 17 (pgvector 0.8.0 +
+    # pg_trgm, same image as production, server/compose.yaml) through Docker
+    # when RUMAQ_TEST_PG_ADMIN_URL is unset. That keeps the database startup
+    # off the web/docs lanes and on the lane that actually runs the suite.
     steps:
       - uses: actions/checkout@v7
 
-      - uses: oven-sh/setup-bun@v2
+      - id: server-scope
+        name: Check if server tests are needed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          verdict="$(bash ./scripts/github/unit-test-scope.sh server)" || {
+            echo "server-scope gate errored"
+            exit 1
+          }
+          echo "server-scope: $verdict"
+          case "${verdict%%[[:space:]]*}" in
+            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            skip)
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "server tests: skipped for this change set"
+              ;;
+            *) echo "unknown server-scope verdict: $verdict"; exit 1 ;;
+          esac
+
+      - if: steps.server-scope.outputs.run == 'true'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
-      - run: bun install --frozen-lockfile
+      - if: steps.server-scope.outputs.run == 'true'
+        run: bun install --frozen-lockfile
 
       # Builds web for the real-dist server test, then runs the PG-backed
-      # suite. The scope job already answered "is this needed?".
-      - run: bash ./scripts/github/ci.sh server
-        env:
-          # The v2 test database published by the `postgres` service above.
-          RUMAQ_TEST_PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      # suite (starting PostgreSQL through server/compose.yaml).
+      - if: steps.server-scope.outputs.run == 'true'
+        run: bash ./scripts/github/ci.sh server
 
       - name: Upload test logs
         if: failure()
@@ -135,21 +101,40 @@ jobs:
           if-no-files-found: ignore
 
   ci-web:
-    needs: scope
-    if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: oven-sh/setup-bun@v2
+      - id: web-scope
+        name: Check if web tests are needed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          verdict="$(bash ./scripts/github/unit-test-scope.sh web)" || {
+            echo "web-scope gate errored"
+            exit 1
+          }
+          echo "web-scope: $verdict"
+          case "${verdict%%[[:space:]]*}" in
+            run) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            skip)
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              echo "web tests: skipped for this change set"
+              ;;
+            *) echo "unknown web-scope verdict: $verdict"; exit 1 ;;
+          esac
+
+      - if: steps.web-scope.outputs.run == 'true'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
-      - run: bun install --frozen-lockfile
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bun install --frozen-lockfile
 
-      # Runs the web unit suite and the production build. The scope job already
-      # answered "is this needed?".
-      - run: bash ./scripts/github/ci.sh web
+      # Runs the web unit suite and the production build.
+      - if: steps.web-scope.outputs.run == 'true'
+        run: bash ./scripts/github/ci.sh web
 
       - name: Upload test logs
         if: failure()
@@ -161,29 +146,25 @@ jobs:
 
   ci:
     # The ruleset requires the status check named `ci`, so the aggregator keeps
-    # that exact name. A skipped lane (docs/web-only change sets skip server;
-    # server/docs change sets skip web) is fine; a failed or cancelled lane
-    # fails this job.
-    needs: [scope, ci-code, ci-server, ci-web]
+    # that exact name. Each lane succeeds whether its suite ran or was skipped;
+    # a failed or cancelled lane fails this job.
+    needs: [ci-code, ci-server, ci-web]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check required lanes
         env:
-          SCOPE: ${{ needs.scope.result }}
           CODE: ${{ needs['ci-code'].result }}
           SERVER: ${{ needs['ci-server'].result }}
           WEB: ${{ needs['ci-web'].result }}
         run: |
-          echo "scope: $SCOPE"
           echo "ci-code: $CODE"
           echo "ci-server: $SERVER"
           echo "ci-web: $WEB"
           failed=0
-          case "$SCOPE" in success) ;; *) failed=1 ;; esac
           case "$CODE" in success) ;; *) failed=1 ;; esac
-          case "$SERVER" in success | skipped) ;; *) failed=1 ;; esac
-          case "$WEB" in success | skipped) ;; *) failed=1 ;; esac
+          case "$SERVER" in success) ;; *) failed=1 ;; esac
+          case "$WEB" in success) ;; *) failed=1 ;; esac
           [ "$failed" -eq 0 ]
 
   web-qa:
