@@ -11,7 +11,6 @@ import { StatePanel, StatusBanner, classifyApiError } from '../../components/Sta
 import type { AppLocale } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { useCardMode } from '../../lib/card-mode'
-import { useNavBack } from '../../lib/nav-origin'
 import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-titles'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { withPreservedQueryParams } from '../../lib/query-params'
@@ -96,7 +95,6 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const hydrated = useHydrated()
   const { regionId, activeFixture } = useAppShell()
   const isCompactCards = useCardMode() === 'compact'
-  const navBack = useNavBack({ fallbackTo: '/campaigns', fallbackLabel: copy.backToCampaigns })
 
   const productsTabId = useId()
   const brochureTabId = useId()
@@ -527,24 +525,18 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           overlapping its top edge (#1317). */}
       <div>
         <div className="relative z-10 -mt-2 mb-1 flex items-start justify-between gap-2">
-          {navBack.kind === 'history' ? (
-            <button
-              type="button"
-              onClick={navBack.go}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
-            >
-              <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
-              <span>{t(navBack.labelKey)}</span>
-            </button>
-          ) : (
-            <Link
-              to={navBack.to}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
-            >
-              <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
-              <span>{navBack.label ?? t(navBack.labelKey)}</span>
-            </Link>
-          )}
+          {/* Kembali is a direct link to the brochure list (owner refinement
+              2027-01-01), never a history step: the tabs and pager push their
+              own entries, so history.back() would land on this same page with
+              a previous tab selected. Browser Back remains the entry-by-entry
+              trail. */}
+          <Link
+            to="/campaigns"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
+          >
+            <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
+            <span>{copy.backToCampaigns}</span>
+          </Link>
           <ShareButton
             label={t('share.buttonCampaign')}
             testId="campaign-share-button"

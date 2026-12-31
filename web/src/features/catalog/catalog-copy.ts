@@ -14,17 +14,15 @@ export const CATALOG_COPY = {
     promosAllStores: 'Semua toko',
     promosConditionLabel: 'Kondisi harga',
     promosClearDate: 'Semua promo aktif',
-    promosApplyDate: 'Terapkan tanggal',
+    promosApplyDate: 'Terapkan',
     promosDateApplyRange: 'Terapkan rentang',
     promosDateModalTitle: 'Pilih tanggal berlaku',
-    promosDateModalDesc: 'Tampilkan promo yang aktif pada tanggal WIB tertentu.',
-    promosDateModalDescRange: 'Tampilkan promo yang berlaku di rentang tanggal WIB.',
-    promosDateModeLabel: 'Mode tanggal',
-    promosDateModeSingle: 'Satu tanggal',
-    promosDateModeRange: 'Rentang tanggal',
+    promosDateWindowLabel: (rangeText: string) => `Promo terbit: ${rangeText}`,
     promosDateRangeSummaryEmpty: 'Pilih tanggal mulai.',
-    promosDateRangeSummaryStart: (dateText: string) => `Mulai ${dateText}. Pilih tanggal selesai.`,
+    promosDateRangeSingleHint:
+      'Pilih tanggal selesai untuk rentang, atau terapkan langsung untuk satu tanggal.',
     promosDateRangeSummaryComplete: (rangeText: string) => `Rentang dipilih: ${rangeText}`,
+    promosStoresSelected: (count: number) => `${count} toko dipilih`,
     promosDatePresetNext7: '7 hari ke depan',
     promosToday: 'Hari ini',
     promosPrevMonth: 'Bulan sebelumnya',
@@ -53,6 +51,15 @@ export const CATALOG_COPY = {
     privacyControlBody:
       'Kamu dapat menghapus data lokal perangkat kapan saja, mengekspor data akun dalam format JSON, atau mengelola preferensi di halaman Profil.',
     privacyOpenProfile: 'Kelola data di Profil',
+    privacyLawHeading: 'Dasar hukum & pengendali data',
+    privacyLawBody:
+      'RumaQ memproses data pribadi mengikuti Undang-Undang No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP). Pengendali data adalah pengelola RumaQ di rumaq.id. Pemrosesan bertumpu pada persetujuanmu saat login (akun, sinkronisasi Favorit/Daftar Belanja) dan pada kepentingan yang sah untuk menampilkan promo serta harga pasar terverifikasi. RumaQ tidak menjual data pribadi dan tidak membangun profil iklan; bila suatu saat pemrosesan memerlukan transfer data ke luar negeri, transfer hanya dilakukan ke yurisdiksi dengan tingkat pelindungan yang setara sebagaimana diatur UU PDP.',
+    privacyRightsHeading: 'Hak kamu sebagai subjek data',
+    privacyRightsBody:
+      'Sesuai UU PDP kamu berhak menarik persetujuan, mengakses dan memperoleh salinan data, meminta koreksi data yang tidak akurat, meminta penghapusan, serta mengajukan keberatan atau keluhan. Ekspor data akun di halaman Profil memenuhi hak akses dan salinan; penghapusan data perangkat tersedia langsung di sana; koreksi preferensi dan penghapusan akun diajukan melalui kanal dukungan RumaQ dan ditindaklanjuti tanpa penundaan yang tidak perlu. Keluhan juga dapat disampaikan kepada otoritas pengawas pelindungan data pribadi.',
+    privacyRetentionHeading: 'Penyimpanan, keamanan, & retensi',
+    privacyRetentionBody:
+      'Data tamu tersimpan hanya di perangkatmu sampai kamu menghapusnya. Data akun disimpan selama akunmu aktif dan dihapus atau dianonimkan setelah permintaan penghapusan disetujui. Koneksi terenkripsi (HTTPS) serta kontrol akses sisi server menjaga data saat transit dan saat tersimpan, dan tidak ada pelacak pihak ketiga yang dapat membacanya.',
     creditsMethodologyHeading: 'Metodologi Verifikasi Publik',
     creditsMethodologyBody:
       'Setiap promo yang tayang telah melalui pemeriksaan terhadap bukti halaman brosur resmi beserta syarat pembeliannya. Barang yang belum lolos pemeriksaan tidak ditampilkan.',
@@ -73,17 +80,15 @@ export const CATALOG_COPY = {
     promosAllStores: 'All stores',
     promosConditionLabel: 'Price condition',
     promosClearDate: 'All active promos',
-    promosApplyDate: 'Apply date',
+    promosApplyDate: 'Apply',
     promosDateApplyRange: 'Apply range',
     promosDateModalTitle: 'Pick valid date',
-    promosDateModalDesc: 'Show promos active on a specific WIB calendar date.',
-    promosDateModalDescRange: 'Show promos running across a range of WIB dates.',
-    promosDateModeLabel: 'Date mode',
-    promosDateModeSingle: 'Single date',
-    promosDateModeRange: 'Date range',
+    promosDateWindowLabel: (rangeText: string) => `Published promos: ${rangeText}`,
     promosDateRangeSummaryEmpty: 'Pick a start date.',
-    promosDateRangeSummaryStart: (dateText: string) => `Start ${dateText}. Pick an end date.`,
+    promosDateRangeSingleHint: 'Pick an end date for a range, or apply as a single date.',
     promosDateRangeSummaryComplete: (rangeText: string) => `Selected range: ${rangeText}`,
+    promosStoresSelected: (count: number) =>
+      count === 1 ? '1 store selected' : `${count} stores selected`,
     promosDatePresetNext7: 'Next 7 days',
     promosToday: 'Today',
     promosPrevMonth: 'Previous month',
@@ -112,6 +117,15 @@ export const CATALOG_COPY = {
     privacyControlBody:
       'You can clear local device storage anytime, export your account data as JSON, or manage preferences on your Profile page.',
     privacyOpenProfile: 'Manage data in Profile',
+    privacyLawHeading: 'Legal basis & data controller',
+    privacyLawBody:
+      'RumaQ processes personal data under Law No. 27 of 2022 on Personal Data Protection (UU PDP). The data controller is the operator of RumaQ at rumaq.id. Processing rests on your consent when you log in (account, Watchlist/Shopping List sync) and on the legitimate interest of showing verified promos and market prices. RumaQ never sells personal data and builds no advertising profiles; should processing ever require a cross-border transfer, it happens only to jurisdictions offering equivalent protection as the UU PDP requires.',
+    privacyRightsHeading: 'Your rights as a data subject',
+    privacyRightsBody:
+      'Under the UU PDP you may withdraw consent, access and obtain a copy of your data, request correction of inaccurate data, request deletion, and raise objections or complaints. The account export on the Profile page fulfils access and copy rights; device-data deletion is available right there; preference corrections and account deletion can be requested through the RumaQ support channel and are handled without undue delay. Complaints can also be filed with the personal-data-protection supervisory authority.',
+    privacyRetentionHeading: 'Storage, security, & retention',
+    privacyRetentionBody:
+      'Guest data lives only on your device until you clear it. Account data is kept while your account is active and is deleted or anonymised once a deletion request is approved. Encrypted connections (HTTPS) and server-side access controls protect data in transit and at rest, and no third-party tracker can read it.',
     creditsMethodologyHeading: 'Public Verification Methodology',
     creditsMethodologyBody:
       'Every published promo is verified against official brochure page evidence and explicit purchase conditions. Unverified items are withheld.',

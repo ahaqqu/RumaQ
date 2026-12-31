@@ -158,7 +158,10 @@ export function PasarPage({ search = {} }: PasarPageProps) {
       <div
         role="group"
         aria-label={t('pasar.categoriesGroupLabel')}
-        className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5"
+        // The scroller stays swipeable but shows no scrollbar (owner report
+        // 2027-01-01): the visible track read as a broken horizontal page
+        // scroll under the chip row.
+        className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {PASAR_CATEGORY_ORDER.map((category) => {
           const active = selectedCategory === category
@@ -231,7 +234,7 @@ export function PasarPage({ search = {} }: PasarPageProps) {
           onResetFilters={() => setSelectedCategory('all')}
         />
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {filteredCommodities.map((commodity) => (
             <PasarCommodityCard
               key={`${activeArea}-${commodity.id}`}

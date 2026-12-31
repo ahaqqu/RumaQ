@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { ModalDialog } from '../../components/ModalDialog'
@@ -7,26 +7,19 @@ import { cn } from '../../lib/cn'
 import { formatWibDate, formatWibDateRange } from '../../lib/truth-formatters'
 import { getCatalogCopy } from './catalog-copy'
 
-type DatePickerMode = 'single' | 'range'
-
 export interface DatePickerModalProps {
   open: boolean
-  /** The selected single date. */
+  /** The selected single date (rendered as the sole filled day). */
   selectedDate?: string
-  /** The selected inclusive range (Promos range mode). */
+  /** The selected inclusive range (rendered as two endpoints plus a wash). */
   selectedRange?: { from: string; to: string }
-  /**
-   * Opt-in range mode (#1140): renders the explicit Satu tanggal / Rentang
-   * tanggal switch, range tap/apply flow and presets. Home omits it so its
-   * modal stays single-date only and unchanged.
-   */
-  rangeMode?: boolean
   referenceDate?: string
-  /** Inclusive promo window (meta.promoRange); days outside render disabled. */
+  /** Inclusive promo window (meta.promoRange); days outside render disabled and labelled. */
   minDate?: string
   maxDate?: string
+  /** Apply a start-only selection as a single date. */
   onSelectDate?: (isoDate: string | undefined) => void
-  /** Range apply/clear (presets and clearing apply immediately); `undefined` clears the range. */
+  /** Apply a start+end selection as an inclusive range (overlap matching, #1140). */
   onSelectRange?: (range: { from: string; to: string } | undefined) => void
   onClose: () => void
 }
@@ -77,16 +70,20 @@ const WEEKDAYS_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const
 const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
 /**
- * Accessible calendar modal with >=44px day cells. Days outside the inclusive
- * promo window (minDate..maxDate) render disabled, and the grid opens on the
- * window's first month when today sits outside it. In opt-in `rangeMode` the
- * user can switch to an inclusive range (overlap matching, #1140).
+ * Accessible calendar modal with >=44px day cells and one unified tap flow
+ * (owner review 2027-01-01): the first tap picks a start day, a second tap on
+ * a later day completes the range, tapping an earlier day restarts the range,
+ * and tapping the pending start clears it. Applying a start-only draft keeps
+ * the single-date filter; a start+end draft applies the inclusive range, so
+ * range selection needs no hidden mode switch. Days outside the inclusive
+ * promo window (minDate..maxDate) render disabled, the grid opens on the
+ * window's first month when today sits outside it, and the window itself is
+ * labelled ("Promo terbit: …") so its purpose is explicit.
  */
 export function DatePickerModal({
   open,
   selectedDate,
   selectedRange,
-  rangeMode = false,
   referenceDate,
   minDate,
   maxDate,
@@ -98,18 +95,12 @@ export function DatePickerModal({
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const rangeSummaryId = useId()
-  const modeSingleRef = useRef<HTMLButtonElement>(null)
-  const modeRangeRef = useRef<HTMLButtonElement>(null)
 
   const today = todayJakarta()
   const todayInWindow =
     (minDate === undefined || today >= minDate) && (maxDate === undefined || today <= maxDate)
   const selectedRangeFrom = selectedRange?.from
   const selectedRangeTo = selectedRange?.to
-  const initialMode: DatePickerMode =
-    rangeMode && selectedRangeFrom !== undefined && selectedRangeTo !== undefined
-      ? 'range'
-      : 'single'
   // Open on the selected day/range start, else on today's month while today is
   // inside the window, else on the window's first month — never a month of
   // empty days when the window sits elsewhere.
@@ -118,21 +109,17 @@ export function DatePickerModal({
   const [cursor, setCursor] = useState<{ year: number; month: number }>(() =>
     parseYearMonth(anchor)
   )
-  const [draftDate, setDraftDate] = useState<string | undefined>(selectedDate)
-  const [draftRangeStart, setDraftRangeStart] = useState<string | undefined>(
+  const [draftStart, setDraftStart] = useState<string | undefined>(
     selectedRangeFrom ?? selectedDate
   )
-  const [draftRangeEnd, setDraftRangeEnd] = useState<string | undefined>(selectedRangeTo)
-  const [mode, setMode] = useState<DatePickerMode>(initialMode)
+  const [draftEnd, setDraftEnd] = useState<string | undefined>(selectedRangeTo)
 
-  const mirrorKey = `${selectedDate ?? ''}|${selectedRangeFrom ?? ''}|${selectedRangeTo ?? ''}|${rangeMode ? 'range' : 'single'}`
+  const mirrorKey = `${selectedDate ?? ''}|${selectedRangeFrom ?? ''}|${selectedRangeTo ?? ''}`
   const [mirroredKey, setMirroredKey] = useState(mirrorKey)
   if (mirroredKey !== mirrorKey) {
     setMirroredKey(mirrorKey)
-    setDraftDate(selectedDate)
-    setDraftRangeStart(selectedRangeFrom ?? selectedDate)
-    setDraftRangeEnd(selectedRangeTo)
-    setMode(initialMode)
+    setDraftStart(selectedRangeFrom ?? selectedDate)
+    setDraftEnd(selectedRangeTo)
     if (anchor) {
       setCursor(parseYearMonth(anchor))
     }
@@ -141,23 +128,17 @@ export function DatePickerModal({
   // The modal is mounted with the page while meta is still pending, so the
   // cursor was constructed from today's month. Re-anchor on every open: the
   // window that arrives after mount (every cold load outside the window)
-  // must win, and a month browsed before reopening must not linger.
+  // must win, and a month browsed before reopening must not linger. A draft
+  // from the previous close is discarded on reopen.
   const [mirroredOpen, setMirroredOpen] = useState(false)
   if (open !== mirroredOpen) {
     setMirroredOpen(open)
     if (open) {
-      if (rangeMode) {
-        // Discard any un-applied draft from the previous close.
-        setDraftDate(selectedDate)
-        setDraftRangeStart(selectedRangeFrom ?? selectedDate)
-        setDraftRangeEnd(selectedRangeTo)
-        setMode(initialMode)
-      }
+      setDraftStart(selectedRangeFrom ?? selectedDate)
+      setDraftEnd(selectedRangeTo)
       setCursor(parseYearMonth(anchor))
     }
   }
-
-  const activeMode: DatePickerMode = rangeMode ? mode : 'single'
 
   const firstWeekday = new Date(Date.UTC(cursor.year, cursor.month, 1)).getUTCDay()
   const daysInMonth = new Date(Date.UTC(cursor.year, cursor.month + 1, 0)).getUTCDate()
@@ -179,142 +160,55 @@ export function DatePickerModal({
   const isInWindow = (iso: string) =>
     (minDate === undefined || iso >= minDate) && (maxDate === undefined || iso <= maxDate)
   const next7End = addCalendarDays(today, 6)
-  const showTodayPreset = rangeMode && isInWindow(today)
-  const showNext7Preset = rangeMode && isInWindow(today) && isInWindow(next7End)
+  const showTodayPreset = isInWindow(today)
+  const showNext7Preset = isInWindow(today) && isInWindow(next7End)
 
-  const switchMode = (next: DatePickerMode) => {
-    if (!rangeMode || next === activeMode) return
-    if (next === 'range') {
-      // Single -> range: the selected date becomes the start.
-      setDraftRangeStart(draftDate)
-      setDraftRangeEnd(undefined)
-    } else {
-      // Range -> single: the start becomes the selected date.
-      setDraftDate(draftRangeStart)
-    }
-    setMode(next)
-  }
-
-  const handleModeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!rangeMode) return
-    if (
-      event.key !== 'ArrowLeft' &&
-      event.key !== 'ArrowRight' &&
-      event.key !== 'ArrowUp' &&
-      event.key !== 'ArrowDown'
-    ) {
-      return
-    }
-    event.preventDefault()
-    const next: DatePickerMode = activeMode === 'single' ? 'range' : 'single'
-    switchMode(next)
-    ;(next === 'single' ? modeSingleRef : modeRangeRef).current?.focus()
-  }
-
-  const handleRangeTap = (iso: string) => {
-    if (draftRangeStart === undefined || draftRangeEnd !== undefined) {
-      // No start yet, or a complete range: start a fresh selection.
-      setDraftRangeStart(iso)
-      setDraftRangeEnd(undefined)
-    } else if (iso === draftRangeStart) {
-      // Tapping the pending start clears the selection.
-      setDraftRangeStart(undefined)
-      setDraftRangeEnd(undefined)
-    } else if (iso < draftRangeStart) {
+  const handleDayTap = (iso: string) => {
+    if (draftStart === undefined || draftEnd !== undefined || iso === draftStart) {
+      // No start yet, a complete range, or the pending start itself: start a
+      // fresh selection (tapping the start clears it).
+      setDraftStart(iso === draftStart && draftEnd === undefined ? undefined : iso)
+      setDraftEnd(undefined)
+    } else if (iso < draftStart) {
       // Tapping earlier than the start swaps the endpoints.
-      setDraftRangeStart(iso)
-      setDraftRangeEnd(draftRangeStart)
+      setDraftStart(iso)
+      setDraftEnd(draftStart)
     } else {
-      setDraftRangeEnd(iso)
+      setDraftEnd(iso)
     }
   }
 
-  const rangeComplete = draftRangeStart !== undefined && draftRangeEnd !== undefined
-  const singleSummaryText = draftDate ? formatWibDate(draftDate, locale) : undefined
-  const rangeSummaryText =
-    draftRangeStart === undefined
-      ? copy.promosDateRangeSummaryEmpty
-      : draftRangeEnd === undefined
-        ? copy.promosDateRangeSummaryStart(formatWibDate(draftRangeStart, locale))
-        : copy.promosDateRangeSummaryComplete(
-            formatWibDateRange(draftRangeStart, draftRangeEnd, locale)
-          )
+  const rangeComplete = draftStart !== undefined && draftEnd !== undefined
+  const hasDraft = draftStart !== undefined
+  const summaryText = !hasDraft
+    ? copy.promosDateRangeSummaryEmpty
+    : !rangeComplete
+      ? copy.promosDateRangeSingleHint
+      : copy.promosDateRangeSummaryComplete(formatWibDateRange(draftStart, draftEnd, locale))
 
   const handleClear = () => {
-    if (activeMode === 'range') {
-      onSelectRange?.(undefined)
-    } else {
-      onSelectDate?.(undefined)
-    }
+    onSelectDate?.(undefined)
+    onSelectRange?.(undefined)
     onClose()
   }
 
   const handleApply = () => {
-    if (activeMode === 'range') {
-      if (!rangeComplete || draftRangeStart === undefined || draftRangeEnd === undefined) return
-      onSelectRange?.({ from: draftRangeStart, to: draftRangeEnd })
+    if (draftStart === undefined) return
+    if (rangeComplete && draftEnd !== undefined) {
+      onSelectRange?.({ from: draftStart, to: draftEnd })
     } else {
-      onSelectDate?.(draftDate)
+      onSelectDate?.(draftStart)
     }
     onClose()
   }
 
   return (
-    <ModalDialog
-      open={open}
-      onClose={onClose}
-      title={copy.promosDateModalTitle}
-      description={
-        activeMode === 'range' ? copy.promosDateModalDescRange : copy.promosDateModalDesc
-      }
-    >
+    <ModalDialog open={open} onClose={onClose} title={copy.promosDateModalTitle} tone="a1">
       <div className="space-y-4">
         {minDate !== undefined && maxDate !== undefined ? (
           <p className="text-xs font-semibold text-ink-2">
-            {formatWibDateRange(minDate, maxDate, locale)}
+            {copy.promosDateWindowLabel(formatWibDateRange(minDate, maxDate, locale))}
           </p>
-        ) : null}
-
-        {rangeMode ? (
-          <div
-            role="radiogroup"
-            aria-label={copy.promosDateModeLabel}
-            onKeyDown={handleModeKeyDown}
-            className="grid grid-cols-2 gap-1 rounded-xl border border-line-control bg-surface-2/60 p-1"
-          >
-            <button
-              ref={modeSingleRef}
-              type="button"
-              role="radio"
-              aria-checked={activeMode === 'single'}
-              tabIndex={activeMode === 'single' ? 0 : -1}
-              onClick={() => switchMode('single')}
-              className={cn(
-                'inline-flex min-h-[44px] items-center justify-center rounded-lg px-2 text-xs font-bold transition-colors',
-                activeMode === 'single'
-                  ? 'a1-berry-cta a1-berry-cta-active text-white'
-                  : 'text-ink hover:bg-surface'
-              )}
-            >
-              {copy.promosDateModeSingle}
-            </button>
-            <button
-              ref={modeRangeRef}
-              type="button"
-              role="radio"
-              aria-checked={activeMode === 'range'}
-              tabIndex={activeMode === 'range' ? 0 : -1}
-              onClick={() => switchMode('range')}
-              className={cn(
-                'inline-flex min-h-[44px] items-center justify-center rounded-lg px-2 text-xs font-bold transition-colors',
-                activeMode === 'range'
-                  ? 'a1-berry-cta a1-berry-cta-active text-white'
-                  : 'text-ink hover:bg-surface'
-              )}
-            >
-              {copy.promosDateModeRange}
-            </button>
-          </div>
         ) : null}
 
         <div className="flex items-center justify-between gap-2">
@@ -349,16 +243,14 @@ export function DatePickerModal({
           {Array.from({ length: daysInMonth }, (_, idx) => {
             const day = idx + 1
             const iso = toIsoDate(cursor.year, cursor.month, day)
-            const isSingleSelected = activeMode === 'single' && draftDate === iso
-            const isRangeStart = activeMode === 'range' && draftRangeStart === iso
-            const isRangeEnd = activeMode === 'range' && draftRangeEnd === iso
-            const isEndpoint = isSingleSelected || isRangeStart || isRangeEnd
+            const isStart = draftStart === iso
+            const isEnd = draftEnd === iso
+            const isEndpoint = isStart || isEnd
             const isInRange =
-              activeMode === 'range' &&
-              draftRangeStart !== undefined &&
-              draftRangeEnd !== undefined &&
-              iso > draftRangeStart &&
-              iso < draftRangeEnd
+              draftStart !== undefined &&
+              draftEnd !== undefined &&
+              iso > draftStart &&
+              iso < draftEnd
             const isToday = iso === today
             const outOfWindow =
               (minDate !== undefined && iso < minDate) || (maxDate !== undefined && iso > maxDate)
@@ -375,13 +267,7 @@ export function DatePickerModal({
                 aria-disabled={outOfWindow || undefined}
                 aria-current={isToday ? 'date' : undefined}
                 disabled={outOfWindow}
-                onClick={() => {
-                  if (activeMode === 'range') {
-                    handleRangeTap(iso)
-                  } else {
-                    setDraftDate(iso)
-                  }
-                }}
+                onClick={() => handleDayTap(iso)}
                 className={cn(
                   'relative inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-xs font-bold tabular-nums transition-colors',
                   outOfWindow
@@ -405,27 +291,17 @@ export function DatePickerModal({
           })}
         </div>
 
-        {rangeMode ? (
-          activeMode === 'range' || singleSummaryText ? (
-            <p
-              id={rangeSummaryId}
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="text-xs font-semibold text-ink-2"
-            >
-              {activeMode === 'range'
-                ? rangeSummaryText
-                : copy.promosSelectedDateLabel(singleSummaryText as string)}
-            </p>
-          ) : null
-        ) : singleSummaryText ? (
-          <p className="text-xs font-semibold text-ink-2">
-            {copy.promosSelectedDateLabel(singleSummaryText)}
-          </p>
-        ) : null}
+        <p
+          id={rangeSummaryId}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="text-xs font-semibold text-ink-2"
+        >
+          {summaryText}
+        </p>
 
-        {rangeMode && (showTodayPreset || showNext7Preset) ? (
+        {showTodayPreset || showNext7Preset ? (
           <div className="flex flex-wrap items-center gap-2">
             {showTodayPreset ? (
               <button
@@ -434,7 +310,7 @@ export function DatePickerModal({
                   onSelectDate?.(today)
                   onClose()
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
               >
                 {copy.promosToday}
               </button>
@@ -446,7 +322,7 @@ export function DatePickerModal({
                   onSelectRange?.({ from: today, to: next7End })
                   onClose()
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-2"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
               >
                 {copy.promosDatePresetNext7}
               </button>
@@ -454,40 +330,24 @@ export function DatePickerModal({
           </div>
         ) : null}
 
-        <div
-          className={
-            rangeMode
-              ? 'sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-5 pb-5 pt-3'
-              : 'flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3'
-          }
-        >
+        <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-[var(--a1-card-bottom)] px-5 pb-5 pt-3">
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-xs font-bold text-ink hover:bg-surface-2"
+            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
           >
             {copy.promosClearDate}
           </button>
-          {activeMode === 'range' ? (
-            <button
-              type="button"
-              disabled={!rangeComplete}
-              aria-disabled={!rangeComplete || undefined}
-              aria-describedby={!rangeComplete ? rangeSummaryId : undefined}
-              onClick={handleApply}
-              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-xs font-bold text-a1-espresso disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {copy.promosDateApplyRange}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleApply}
-              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-5 text-xs font-bold text-a1-espresso"
-            >
-              {copy.promosApplyDate}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!hasDraft}
+            aria-disabled={!hasDraft || undefined}
+            aria-describedby={rangeSummaryId}
+            onClick={handleApply}
+            className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {rangeComplete ? copy.promosDateApplyRange : copy.promosApplyDate}
+          </button>
         </div>
       </div>
     </ModalDialog>

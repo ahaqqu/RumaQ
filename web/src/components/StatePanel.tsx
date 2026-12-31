@@ -204,7 +204,7 @@ export function StatePanel({
           {showCampaignsCta ? (
             <Link
               to="/campaigns"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface-2 px-4 text-sm font-bold text-ink hover:bg-line"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
             >
               {t('states.empty.ctaCampaigns')}
             </Link>

@@ -434,15 +434,15 @@ export function WatchlistPage() {
               submitLabel={t('watchlist.addKeyword')}
               maxLength={120}
               submitDisabled={addAccountWatchMutation.isPending}
-              className="mt-4 text-left"
+              className="mt-4"
             />
             {addFeedback ? (
               <p
                 role={addFeedback.kind === 'error' ? 'alert' : 'status'}
                 className={
                   addFeedback.kind === 'error'
-                    ? 'mt-2 w-full text-left text-xs font-bold text-danger'
-                    : 'mt-2 w-full text-left text-xs font-semibold text-ink-2'
+                    ? 'mt-2 w-full text-center text-xs font-bold text-danger'
+                    : 'mt-2 w-full text-center text-xs font-semibold text-ink-2'
                 }
               >
                 {addFeedback.message}

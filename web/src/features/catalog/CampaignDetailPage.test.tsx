@@ -799,7 +799,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     view.unmount()
   })
 
-  it('offers origin-aware Back: product detail returns to the product, list reload and direct load fall back safely', async () => {
+  it('links Kembali straight to the brochure list from every entry path (owner 2027-01-01)', async () => {
     const campaignId = FIXTURE_CAMPAIGN_CURRENT_ID
     const productId = getCatalogFixture('paged').productDetail.product.id
 
@@ -820,10 +820,15 @@ describe('CampaignDetailPage route state (#1247)', () => {
     expect(campaignUrl.searchParams.get('view')).toBe('brochure')
     expect(campaignUrl.searchParams.get('page')).toBe('1')
     expect(campaignUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
-    fireEvent.click(await screen.findByRole('button', { name: 'Kembali' }))
-    await waitFor(() =>
-      expect(product.router.state.location.pathname).toBe(`/products/${productId}`)
-    )
+    // Kembali is never a history step: the tabs and pager push their own
+    // entries, so the control jumps straight to the list while the ambient
+    // fixture/region params ride along.
+    const backLink = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
+    const backUrl = new URL(backLink.getAttribute('href') ?? '', 'http://localhost')
+    expect(backUrl.searchParams.get('fixture')).toBe('paged')
+    expect(backUrl.searchParams.get('regionId')).toBe(FIXTURE_REGION_JKT_ID)
+    fireEvent.click(backLink)
+    await waitFor(() => expect(product.router.state.location.pathname).toBe('/campaigns'))
     product.unmount()
 
     const direct = await renderCatalogRoute(`/campaigns/${campaignId}?fixture=paged`)
@@ -835,9 +840,9 @@ describe('CampaignDetailPage route state (#1247)', () => {
     const reloaded = await renderCatalogRoute(`/campaigns/${campaignId}?fixture=paged`, {
       historyEntries: ['/?fixture=one', `/campaigns/${campaignId}?fixture=paged`],
     })
-    const reloadedBack = await screen.findByRole('button', { name: 'Kembali' })
+    const reloadedBack = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
     fireEvent.click(reloadedBack)
-    await waitFor(() => expect(reloaded.router.state.location.pathname).toBe('/'))
+    await waitFor(() => expect(reloaded.router.state.location.pathname).toBe('/campaigns'))
     reloaded.unmount()
 
     const list = await renderCatalogRoute('/campaigns?fixture=paged')
@@ -852,7 +857,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     await waitFor(() =>
       expect(list.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
     )
-    const listBack = await screen.findByRole('button', { name: 'Katalog' })
+    const listBack = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
     fireEvent.click(listBack)
     await waitFor(() => expect(list.router.state.location.pathname).toBe('/campaigns'))
     list.unmount()
@@ -1242,36 +1247,24 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('stacks the 44px back link tightly onto the hero for both back variants', async () => {
+  it('stacks the 44px Kembali link tightly onto the hero (direct link to the list)', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(2)
     const direct = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
 
-    const fallback = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
-    expect(fallback).toHaveClass('min-h-[44px]', 'items-center')
+    const backLink = await screen.findByRole('link', { name: 'Kembali ke daftar brosur' })
+    expect(backLink).toHaveClass('min-h-[44px]', 'items-center')
     const header = screen
       .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
       .closest('header') as HTMLElement
-    const stack = fallback.parentElement?.parentElement as HTMLElement
+    const stack = backLink.parentElement?.parentElement as HTMLElement
     expect(stack).toContainElement(header)
     expect(stack).not.toHaveClass('space-y-6')
     expect(stack.parentElement).toHaveClass('space-y-6')
-    expect(fallback.parentElement).toHaveClass('relative', 'z-10', '-mt-2', 'mb-1')
+    expect(backLink.parentElement).toHaveClass('relative', 'z-10', '-mt-2', 'mb-1')
+    expect(screen.queryByRole('button', { name: 'Kembali' })).not.toBeInTheDocument()
     direct.unmount()
-
-    const history = await renderCatalogRoute(`/campaigns/${campaignId}`, {
-      seedQueryClient: seedCampaign,
-      historyEntries: ['/?fixture=one', `/campaigns/${campaignId}`],
-    })
-    const historyBack = await screen.findByRole('button', { name: 'Kembali' })
-    expect(historyBack).toHaveClass('min-h-[44px]', 'items-center')
-    const historyHeader = screen
-      .getByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
-      .closest('header') as HTMLElement
-    expect(historyBack.parentElement?.parentElement).toContainElement(historyHeader)
-    expect(historyBack.parentElement).toHaveClass('relative', 'z-10', '-mt-2', 'mb-1')
-    history.unmount()
   })
 
   it('shows the verified promo count without the verified-products claim or printed note (id/en)', async () => {
