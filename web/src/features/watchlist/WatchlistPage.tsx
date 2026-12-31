@@ -175,18 +175,12 @@ export function WatchlistPage() {
         if (error instanceof ApiError && error.status === 409) {
           setAddFeedback({
             kind: 'error',
-            message:
-              locale === 'en'
-                ? 'Watchlist limit (200 items) reached.'
-                : 'Batas maksimal 200 pantauan sudah tercapai.',
+            message: t('watchlist.limitReached'),
           })
         } else {
           setAddFeedback({
             kind: 'error',
-            message:
-              locale === 'en'
-                ? 'Could not save watch right now. Please try again.'
-                : 'Belum dapat menyimpan pantauan saat ini. Coba lagi.',
+            message: t('watchlist.saveError'),
           })
         }
         return false
@@ -201,30 +195,21 @@ export function WatchlistPage() {
     if (res.status === 'duplicate') {
       setAddFeedback({
         kind: 'info',
-        message:
-          locale === 'en'
-            ? `"${trimmed}" is already in your watchlist.`
-            : `"${trimmed}" sudah ada di daftar pantauanmu.`,
+        message: t('watchlist.duplicateWatch', { keyword: trimmed }),
       })
       return false
     }
     if (res.status === 'limit') {
       setAddFeedback({
         kind: 'error',
-        message:
-          locale === 'en'
-            ? 'Watchlist limit (200 items) reached on this device.'
-            : 'Batas maksimal 200 pantauan di perangkat ini sudah tercapai.',
+        message: t('watchlist.limitReachedDevice'),
       })
       return false
     }
     if (res.status === 'storage_error') {
       setAddFeedback({
         kind: 'error',
-        message:
-          locale === 'en'
-            ? 'Browser storage is full or unavailable.'
-            : 'Penyimpanan lokal browser penuh atau tidak tersedia.',
+        message: t('watchlist.storageError'),
       })
     }
     return false
@@ -256,11 +241,7 @@ export function WatchlistPage() {
         },
       })
     } catch {
-      setActionError(
-        locale === 'en'
-          ? 'Failed to remove watch item. Try again.'
-          : 'Gagal menghapus pantauan. Coba lagi.'
-      )
+      setActionError(t('watchlist.removeError'))
     }
   }
 
@@ -346,9 +327,7 @@ export function WatchlistPage() {
             role="status"
             className="a1-focus-light rounded-xl border border-warn-ink/30 bg-warn-soft px-4 py-3 text-sm font-semibold text-warn-ink"
           >
-            {locale === 'en'
-              ? 'Device storage is full or restricted. Some changes could not be saved locally.'
-              : 'Penyimpanan perangkat penuh atau dibatasi. Sebagian perubahan tidak dapat disimpan secara lokal.'}
+            {t('watchlist.storageRestricted')}
           </div>
         ) : null}
 

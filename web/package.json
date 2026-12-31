@@ -14,13 +14,13 @@
     "api:types": "bun run --cwd codegen generate"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "5.3.2",
+    "@fontsource-variable/fraunces": "6.0.1",
     "@fontsource-variable/plus-jakarta-sans": "6.0.1",
-    "@tanstack/react-query": "5.108.10",
-    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-query": "5.109.0",
+    "@tanstack/react-router": "1.172.1",
     "clsx": "2.1.1",
     "i18next": "27.2.17",
-    "lucide-react": "1.94.0",
+    "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.5",
@@ -36,12 +36,12 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-react": "6.4.0",
     "axe-core": "4.14.1",
     "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite-plugin-pwa": "2.0.0",
-    "vite-plus": "1.11.1"
+    "vite-plus": "1.12.0"
   }
 }
