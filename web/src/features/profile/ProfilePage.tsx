@@ -107,16 +107,13 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
     onSuccess: () => {
       setStatusMessage({
         kind: 'info',
-        text: locale === 'en' ? 'Logged out.' : 'Berhasil logout.',
+        text: t('profile.signedOut'),
       })
     },
     onError: () => {
       setStatusMessage({
         kind: 'error',
-        text:
-          locale === 'en'
-            ? 'Could not log out right now. Please try again.'
-            : 'Belum dapat logout saat ini. Coba lagi.',
+        text: t('profile.signOutError'),
       })
     },
   })
@@ -158,10 +155,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         }
         setStatusMessage({
           kind: 'error',
-          text:
-            nextLocale === 'en'
-              ? 'Could not save language preference.'
-              : 'Gagal menyimpan pilihan bahasa.',
+          text: t('profile.languageSaveError'),
         })
       }
       return
@@ -188,10 +182,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
         }
         setStatusMessage({
           kind: 'error',
-          text:
-            locale === 'en'
-              ? 'Could not save region preference.'
-              : 'Gagal menyimpan pilihan wilayah.',
+          text: t('profile.regionSaveError'),
         })
       }
       return
@@ -211,10 +202,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
     } catch {
       setStatusMessage({
         kind: 'error',
-        text:
-          locale === 'en'
-            ? 'Failed to export account data. Try again.'
-            : 'Gagal mengekspor data akun. Coba lagi.',
+        text: t('profile.exportError'),
       })
     } finally {
       setExportPending(false)
@@ -235,10 +223,7 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
     setClearLocalOpen(false)
     setStatusMessage({
       kind: 'info',
-      text:
-        locale === 'en'
-          ? "This device's data has been cleared."
-          : 'Data perangkat ini telah dihapus.',
+      text: t('profile.deviceCleared'),
     })
   }
 
