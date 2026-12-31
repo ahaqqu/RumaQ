@@ -362,7 +362,7 @@
     "removedToast": "Watch removed",
     "limitReached": "Watchlist limit (200 items) reached.",
     "limitReachedDevice": "Watchlist limit (200 items) reached on this device.",
-    "duplicateWatch": "\"{{keyword}}\" is already in your watchlist.",
+    "duplicateWatch": "“{{keyword}}” is already in your watchlist.",
     "saveError": "Could not save watch right now. Please try again.",
     "storageError": "Browser storage is full or unavailable.",
     "removeError": "Failed to remove watch item. Try again.",
@@ -784,7 +784,7 @@
         "description": "No promo date window was found on the tile, page header, or cover."
       },
       "harga_mulai_unresolved_variant": {
-        "label": "\"Starting from\" price incomplete",
+        "label": "“Starting from” price incomplete",
         "description": "Only the minimum price is printed; individual variant prices are unknown."
       },
       "member_basis_unverified": {
@@ -964,7 +964,7 @@
     "mapInspectorRawName": "Raw brochure text",
     "mapUnmappedTilesTitle": "Tiles without bounding box ({{count}})",
     "autoPublishButton": "Auto-Publish Revision",
-    "autoPublishHint": "Valid items publish immediately, safe multi-size SKUs auto-split, and broken/unpriced \"Starting from\" items stay hidden.",
+    "autoPublishHint": "Valid items publish immediately, safe multi-size SKUs auto-split, and broken/unpriced “Starting from” items stay hidden.",
     "autoPublishRunning": "Running auto-publish (chunk {{chunk}})… Published: {{published}} · Auto-split: {{autoSplit}} · Validity backfilled: {{backfilled}} · Held: {{held}} · Remaining: {{remaining}}",
     "autoPublishSummaryTitle": "Auto-Publish Summary",
     "autoPublishStatPublished": "Published",
