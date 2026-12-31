@@ -141,16 +141,17 @@ jobs:
           [ "$failed" -eq 0 ]
 
   web-qa:
-    # Three shards of the same selected PR-lane test list, running in parallel.
+    # Four shards of the same selected PR-lane test list, running in parallel.
     # Playwright's --shard partitions that list, so every selected test still
     # runs exactly once; retries and the spec selection are unchanged. The old
-    # single lane took ~165s for the full PR lane; each shard now carries about
-    # a third of the tests plus the shared setup.
-    name: web-qa (${{ matrix.shard }}/3)
+    # single lane took ~165s for the full PR lane; each shard now carries
+    # roughly a quarter of the tests plus the shared setup. Four shards keep
+    # the slowest shard below the ci-code/ci-server lanes.
+    name: web-qa (${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -244,13 +245,13 @@ jobs:
       # unknown paths run the full PR lane), id locale; the full matrix (both
       # locales, geometry/a11y) runs in the nightly E2E workflow. The build
       # step above already produced the fixture bundle (E2E_SKIP_BUILD). The
-      # shard flag partitions the same selected list across the three jobs.
+      # shard flag partitions the same selected list across the four jobs.
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         env:
           E2E_SUITE: pr
           E2E_LOCALES: id
           E2E_SKIP_BUILD: "1"
-        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }} --shard=${{ matrix.shard }}/3
+        run: bun run --cwd web e2e ${{ steps.e2e-scope.outputs.specs }} --shard=${{ matrix.shard }}/4
 
       - name: Upload C1 screenshots
         if: always() && steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
