@@ -206,7 +206,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(screen.queryByText('Maks 2 barang')).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('button', {
-        name: 'Kamu beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 4 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga promo untuk 2 barang. Harga 2 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       }).length
     ).toBeGreaterThanOrEqual(1)
     unmount()
@@ -384,7 +384,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     )
     fireEvent.change(gulaInput, { target: { value: 'Gula Pasir' } })
     const customFallback = within(addDialog).getByRole('button', {
-      name: 'Tambah "Gula Pasir" sebagai barang sendiri',
+      name: 'Tambah “Gula Pasir” sebagai barang sendiri',
     })
     expect(customFallback.querySelector('svg')).toHaveClass('text-berry-deep')
     fireEvent.click(customFallback)
@@ -398,7 +398,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     })
     expect(
       within(addDialog).queryByRole('button', {
-        name: 'Tambah "Gula Pasir" sebagai barang sendiri',
+        name: 'Tambah “Gula Pasir” sebagai barang sendiri',
       })
     ).not.toBeInTheDocument()
     const closeAddDialog = within(addDialog).getByTestId('shopping-add-item-close')
@@ -676,7 +676,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
       name: /Sania Minyak Goreng Pouch/,
     })
     expect(
-      within(dialog).getByRole('button', { name: 'Tambah "Sania" sebagai barang sendiri' })
+      within(dialog).getByRole('button', { name: 'Tambah “Sania” sebagai barang sendiri' })
     ).toBeInTheDocument()
     fireEvent.mouseDown(option)
 
@@ -696,7 +696,7 @@ describe('ShoppingPage & WhatsAppExport', () => {
     expect(existingOption).toHaveAttribute('aria-disabled', 'true')
     expect(within(existingOption).getByText('Sudah ada')).toBeInTheDocument()
     expect(
-      within(dialog).getByRole('button', { name: 'Tambah "Sania" sebagai barang sendiri' })
+      within(dialog).getByRole('button', { name: 'Tambah “Sania” sebagai barang sendiri' })
     ).toBeInTheDocument()
     expect(screen.getAllByText(/Sania Minyak Goreng Pouch/).length).toBeGreaterThan(0)
 

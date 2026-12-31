@@ -379,7 +379,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah tidak sesuai beli 2')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Kamu beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 3 barang untuk promo beli 2 barang. Perkiraan total hanya memasukkan harga promo untuk 2 barang. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah melebihi maksimal/)).not.toBeInTheDocument()
@@ -399,7 +399,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah melebihi maksimal')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Kamu beli 3 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga 2 barang yang promo. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 3 barang yang melebihi promo maksimal 2 barang. Perkiraan total hanya memasukkan harga promo untuk 2 barang. Harga 1 barang lainnya tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jumlah tidak sesuai beli/)).not.toBeInTheDocument()
@@ -424,7 +424,7 @@ describe('ShoppingItemRow (#1137)', () => {
     expect(screen.getByText('Jumlah tidak sesuai beli 3')).toBeInTheDocument()
     expect(
       screen.getByRole('button', {
-        name: 'Kamu beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga 3 barang yang promo. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
+        name: 'Kamu beli 5 barang untuk promo beli 3 barang. Perkiraan total hanya memasukkan harga promo untuk 3 barang. Harga 1 barang lainnya di luar paket tidak diketahui dan tidak termasuk dalam total.',
       })
     ).toBeInTheDocument()
     expect(screen.queryByText('Maks 4 barang')).not.toBeInTheDocument()
