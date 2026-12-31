@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
-import { Home, PackagePlus, Plus, Search, Settings, ShoppingBasket, X } from 'lucide-react'
+import { PackagePlus, Plus, Search, ShoppingBasket, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { ModalDialog } from '../../components/ModalDialog'
 import { PersonalSegment } from '../../components/PersonalSegment'
 import { StatePanel, classifyApiError } from '../../components/StatePanel'
 import type { AppLocale } from '../../i18n'
-import { accountListsQueryOptions, accountMeQueryOptions } from '../../lib/account-queries'
+import { accountListsQueryOptions } from '../../lib/account-queries'
 import { ApiError } from '../../lib/api-client'
 import { cn } from '../../lib/cn'
-import { householdQueryKey, householdQueryOptions } from '../../lib/household-queries'
+import { householdQueryKey, useHouseholdOverview } from '../../lib/household-queries'
 import {
   PANTRY_STORAGE_LOCATIONS,
   isPantryModuleDisabledError,
@@ -24,6 +24,7 @@ import {
   type PantryItemDto,
   type PantryStorageLocation,
 } from '../../lib/pantry-queries'
+import { useRedirectWhen } from '../../lib/use-redirect'
 import { PantryItemModal, type PantryItemFormValues } from './PantryItemModal'
 import { PantryItemRow } from './PantryItemRow'
 import {
@@ -63,21 +64,10 @@ export function PantryPage() {
   const [busyItemId, setBusyItemId] = useState<string | null>(null)
   const [shoppingBusyId, setShoppingBusyId] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState<StatusAnnouncement | null>(null)
+  const [moduleDisabledDuringSession, setModuleDisabledDuringSession] = useState(false)
 
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    retry: false,
-  })
-  const isSignedIn = Boolean(meQuery.data)
-
-  const householdQuery = useQuery({
-    ...householdQueryOptions(),
-    enabled: isSignedIn,
-    retry: false,
-  })
-
-  const pantryModule = householdQuery.data?.modules.find((mod) => mod.moduleKey === 'pantry')
-  const isPantryEnabled = Boolean(isSignedIn && pantryModule?.enabled)
+  const { isModuleEnabled } = useHouseholdOverview()
+  const isPantryEnabled = isModuleEnabled('pantry')
 
   const apiStatus = statusTab === 'consumed' ? 'consumed' : 'active'
   const trimmedSearch = searchText.trim()
@@ -118,14 +108,15 @@ export function PantryPage() {
 
   const handleModuleDisabled = async () => {
     queryClient.removeQueries({ queryKey: pantryRootQueryKey })
-    await queryClient.invalidateQueries({ queryKey: householdQueryKey })
+    setModuleDisabledDuringSession(true)
     setModalOpen(false)
     setDeleteTarget(null)
-    setAnnouncement({ kind: 'error', text: t('pantry.errors.moduleDisabled') })
+    await queryClient.invalidateQueries({ queryKey: householdQueryKey })
   }
 
   // If the pantry list GET returns 403 module_disabled (e.g. turned off in another tab),
-  // evict cached pantry rows and refresh household state so the guard renders cleanly.
+  // evict cached pantry rows and refresh household state; the redirect below sends
+  // the shopper back to Belanja instead of rendering a guard screen (#1319).
   useEffect(() => {
     if (!isPantryModuleDisabledError(pantryQuery.error)) {
       return
@@ -351,49 +342,16 @@ export function PantryPage() {
     }
   }
 
-  if (meQuery.isPending || (isSignedIn && householdQuery.isPending)) {
-    return <StatePanel state="loading" />
-  }
+  const isModuleDisabled =
+    moduleDisabledDuringSession || isPantryModuleDisabledError(pantryQuery.error)
 
-  if (meQuery.isError) {
-    return (
-      <StatePanel state={classifyApiError(meQuery.error)} onRetry={() => void meQuery.refetch()} />
-    )
-  }
+  // Hidden, not gated (#1319): the route layout owns the guest/disabled
+  // redirect and its loading/error states. PantryPage only returns to Belanja
+  // when the module is disabled mid-session (e.g. from another tab or a 403).
+  useRedirectWhen(isModuleDisabled ? { to: '/shopping' } : null)
 
-  if (householdQuery.isError) {
-    return (
-      <StatePanel
-        state={classifyApiError(householdQuery.error)}
-        onRetry={() => void householdQuery.refetch()}
-      />
-    )
-  }
-
-  // Self-contained disabled guard (P1 = A): zero /account/household/pantry/* fetches.
-  if (!isPantryEnabled || isPantryModuleDisabledError(pantryQuery.error)) {
-    return (
-      <div className="space-y-5">
-        <PersonalSegment />
-        <section className="a1-panel space-y-4 rounded-2xl p-6 text-ink">
-          <div className="flex items-center gap-2">
-            <Home className="h-5 w-5 shrink-0 text-berry-deep" aria-hidden="true" />
-            <h1 className="font-display text-2xl font-bold text-ink">
-              {t('pantry.disabledTitle')}
-            </h1>
-          </div>
-          <p className="text-sm text-ink-2">{t('pantry.disabledBody')}</p>
-          <Link
-            to="/profile"
-            hash="household-modules"
-            className="a1-gold-cta inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold text-a1-espresso"
-          >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            <span>{t('pantry.disabledCta')}</span>
-          </Link>
-        </section>
-      </div>
-    )
+  if (isModuleDisabled) {
+    return null
   }
 
   const summary = pantryQuery.data?.summary

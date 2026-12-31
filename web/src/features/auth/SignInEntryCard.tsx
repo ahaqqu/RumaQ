@@ -15,8 +15,9 @@ export interface SignInEntryCardProps {
   returnTo?: string
   /**
    * Whether to show the default "continue without logging in" link to /promos.
-   * Defaults to true for /household and admin light gates; the merged Profile
-   * guest card opts out (owner refinement 2026-12-27).
+   * Defaults to true for admin light gates; the merged Profile guest card opts
+   * out (owner refinement 2026-12-27). Optional household routes no longer
+   * render this card — they redirect guests instead (#1319).
    */
   showContinueGuest?: boolean
   /** Optional override for navigation in unit tests without full browser reload. */

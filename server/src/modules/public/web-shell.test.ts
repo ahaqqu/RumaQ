@@ -47,9 +47,9 @@ describe('applyShellTitle (#1134)', () => {
   it('matches title and head tags case-insensitively without touching the rest', () => {
     const shell =
       '<!doctype html><HTML lang="id"><HEAD><TITLE>RumaQ</TITLE></HEAD><BODY></BODY></HTML>'
-    const html = applyShellTitle(shell, 'Katalog & Kampanye — RumaQ')
+    const html = applyShellTitle(shell, 'Katalog & Brosur — RumaQ')
     // The replacement tag itself is emitted lowercase.
-    expect(html).toContain('<title>Katalog &amp; Kampanye — RumaQ</title>')
+    expect(html).toContain('<title>Katalog &amp; Brosur — RumaQ</title>')
     expect(countOccurrences(html, '<title>')).toBe(1)
     expect(html).not.toContain('RumaQ</TITLE>')
   })

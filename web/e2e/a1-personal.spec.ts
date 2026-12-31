@@ -534,6 +534,16 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
           }),
         })
       })
+      await page.route('**/account/household', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+            modules: [],
+          }),
+        })
+      })
       await page.route('**/account/lists*', async (route) => {
         await route.fulfill({
           status: 200,
@@ -915,6 +925,16 @@ test.describe('A1 personal headers, Watchlist counts & guest device line (#1125,
             user_id: '01930000-0000-7000-8000-000000009912',
             email: 'switcher@rumaq.test',
             roles: ['user'],
+          }),
+        })
+      })
+      await page.route('**/account/household', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            household: { id: 'hh-1', name: 'Rumahku', role: 'owner', version: 1 },
+            modules: [],
           }),
         })
       })

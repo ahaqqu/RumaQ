@@ -346,8 +346,8 @@ describe('renderPublicPage SSR', () => {
       locale: 'en',
       dehydratedState: null,
       head: {
-        title: 'Campaign 01930000-0000-7000-8000-000000000001 — RumaQ',
-        description: 'Verified promo campaign details.',
+        title: 'Brochure 01930000-0000-7000-8000-000000000001 — RumaQ',
+        description: 'Verified promo brochure details.',
         canonicalPath,
       },
       manifest: TEST_MANIFEST,
@@ -364,8 +364,8 @@ describe('renderPublicPage SSR', () => {
     expect(alternateHref(doc, 'en')).toBe(englishHref)
     expect(alternateHref(doc, 'x-default')).toBe(baseHref)
     expect(metaContent(doc, 'meta[property="og:url"]')).toBe(englishHref)
-    expect(doc.title).toBe('Campaign 01930000-0000-7000-8000-000000000001 — RumaQ')
-    expect(metaContent(doc, 'meta[name="description"]')).toBe('Verified promo campaign details.')
+    expect(doc.title).toBe('Brochure 01930000-0000-7000-8000-000000000001 — RumaQ')
+    expect(metaContent(doc, 'meta[name="description"]')).toBe('Verified promo brochure details.')
     expectHeadMetaAndLinks(doc)
     expectLogoPreloadInHeadOnly(doc)
   })
@@ -415,8 +415,8 @@ describe('renderPublicPage SSR', () => {
       {
         url: '/campaigns',
         locale: 'id',
-        title: 'Katalog & Kampanye — RumaQ',
-        description: 'Daftar kampanye dan brosur supermarket yang sedang berlaku.',
+        title: 'Katalog & Brosur — RumaQ',
+        description: 'Daftar brosur supermarket yang sedang berlaku.',
         canonicalPath: '/campaigns',
         status: 200,
         text: null,
@@ -424,8 +424,8 @@ describe('renderPublicPage SSR', () => {
       {
         url: '/campaigns?lang=en',
         locale: 'en',
-        title: 'Catalog & Campaigns — RumaQ',
-        description: 'List of current supermarket campaigns and brochures.',
+        title: 'Catalog & Brochures — RumaQ',
+        description: 'List of current supermarket brochures.',
         canonicalPath: '/campaigns',
         status: 200,
         text: null,
@@ -433,8 +433,8 @@ describe('renderPublicPage SSR', () => {
       {
         url: '/campaigns/01930000-0000-7000-8000-000000000001',
         locale: 'id',
-        title: 'Kampanye 01930000-0000-7000-8000-000000000001 — RumaQ',
-        description: 'Detail kampanye promo terverifikasi.',
+        title: 'Brosur 01930000-0000-7000-8000-000000000001 — RumaQ',
+        description: 'Detail brosur promo terverifikasi.',
         canonicalPath: '/campaigns/01930000-0000-7000-8000-000000000001',
         status: 200,
         text: '01930000-0000-7000-8000-000000000001',
@@ -442,8 +442,8 @@ describe('renderPublicPage SSR', () => {
       {
         url: '/campaigns/01930000-0000-7000-8000-000000000001?lang=en',
         locale: 'en',
-        title: 'Campaign 01930000-0000-7000-8000-000000000001 — RumaQ',
-        description: 'Verified promo campaign details.',
+        title: 'Brochure 01930000-0000-7000-8000-000000000001 — RumaQ',
+        description: 'Verified promo brochure details.',
         canonicalPath: '/campaigns/01930000-0000-7000-8000-000000000001',
         status: 200,
         text: '01930000-0000-7000-8000-000000000001',
@@ -615,10 +615,10 @@ describe('detail-route not-found SSR (#1124)', () => {
         body: 'Produk ini tidak tersedia atau belum memiliki publikasi terverifikasi.',
       },
       campaign: {
-        title: 'Kampanye Tidak Ditemukan — RumaQ',
-        description: 'Kampanye tidak ditemukan.',
-        heading: 'Kampanye tidak ditemukan',
-        body: 'Kampanye ini tidak tersedia atau belum pernah dipublikasikan.',
+        title: 'Brosur Tidak Ditemukan — RumaQ',
+        description: 'Brosur tidak ditemukan.',
+        heading: 'Brosur tidak ditemukan',
+        body: 'Brosur ini tidak tersedia atau belum pernah dipublikasikan.',
       },
     },
     en: {
@@ -629,10 +629,10 @@ describe('detail-route not-found SSR (#1124)', () => {
         body: 'This product is unavailable or has no verified publication.',
       },
       campaign: {
-        title: 'Campaign Not Found — RumaQ',
-        description: 'Campaign not found.',
-        heading: 'Campaign not found',
-        body: 'This campaign is unavailable or has never been published.',
+        title: 'Brochure Not Found — RumaQ',
+        description: 'Brochure not found.',
+        heading: 'Brochure not found',
+        body: 'This brochure is unavailable or has never been published.',
       },
     },
   } as const

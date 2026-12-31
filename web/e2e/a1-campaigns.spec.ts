@@ -468,7 +468,7 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
     test(`A1 wave-3 routes: Brochures header hides on mobile, restores from sm up, dark stage and 44px targets hold (${locale}) (#1163)`, async ({
       page,
     }) => {
-      const campaignsTitle = locale === 'id' ? 'Kampanye & Brosur' : 'Campaigns & Brochures'
+      const campaignsTitle = locale === 'id' ? 'Brosur' : 'Brochures'
       const expandBrochure = locale === 'id' ? /Perbesar brosur/i : /Expand brochure/i
 
       for (const width of [320, 390] as const) {

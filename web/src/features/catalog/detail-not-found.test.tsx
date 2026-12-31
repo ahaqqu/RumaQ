@@ -56,10 +56,10 @@ describe('detail route not-found handling (#1124)', () => {
       const fetchMock = stubDetailApi()
       const rendered = await renderCatalogRoute(`/campaigns/${campaignId}`)
       expect(
-        await screen.findByRole('heading', { level: 1, name: 'Kampanye tidak ditemukan' })
+        await screen.findByRole('heading', { level: 1, name: 'Brosur tidak ditemukan' })
       ).toBeInTheDocument()
       expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
-      await waitFor(() => expect(document.title).toBe('Kampanye Tidak Ditemukan — RumaQ'))
+      await waitFor(() => expect(document.title).toBe('Brosur Tidak Ditemukan — RumaQ'))
       expect(document.title).not.toContain(campaignId)
       const urls = fetchMock.mock.calls.map(([input]) => String(input))
       expect(
@@ -91,10 +91,10 @@ describe('detail route not-found handling (#1124)', () => {
     const missingCampaignId = '01a2ffff-ffff-7fff-bfff-ffffffffffff'
     const campaignRender = await renderCatalogRoute(`/campaigns/${missingCampaignId}`)
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Kampanye tidak ditemukan' })
+      await screen.findByRole('heading', { level: 1, name: 'Brosur tidak ditemukan' })
     ).toBeInTheDocument()
     expect(screen.queryByText('Server sedang mengalami gangguan')).not.toBeInTheDocument()
-    await waitFor(() => expect(document.title).toBe('Kampanye Tidak Ditemukan — RumaQ'))
+    await waitFor(() => expect(document.title).toBe('Brosur Tidak Ditemukan — RumaQ'))
     expect(document.title).not.toContain(missingCampaignId)
     campaignRender.unmount()
   })

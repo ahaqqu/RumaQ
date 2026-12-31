@@ -441,7 +441,7 @@ export function ShoppingPage() {
       setActionError(
         locale === 'en'
           ? 'Shopping list limit (200 items) reached.'
-          : 'Batas maksimal 200 item belanja sudah tercapai.'
+          : 'Batas maksimal 200 barang belanja sudah tercapai.'
       )
     }
     return false
@@ -495,7 +495,7 @@ export function ShoppingPage() {
       setActionError(
         locale === 'en'
           ? 'Shopping list limit (200 items) reached.'
-          : 'Batas maksimal 200 item belanja sudah tercapai.'
+          : 'Batas maksimal 200 barang belanja sudah tercapai.'
       )
       return false
     }

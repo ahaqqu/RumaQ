@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { preload } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useRouterState } from '@tanstack/react-router'
@@ -7,18 +7,22 @@ import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   accountListsQueryOptions,
-  accountMeQueryOptions,
   accountSettingsQueryOptions,
   isSavedAccountSettings,
 } from '../lib/account-queries'
 import { cn } from '../lib/cn'
+import { useHouseholdOverview } from '../lib/household-queries'
 import { rememberCatalogTabRoute, useLastCatalogTabRoute } from '../lib/last-catalog-tab'
-import { rememberPersonalTabRoute, useLastPersonalTabRoute } from '../lib/last-personal-tab'
+import {
+  rememberPersonalTabRoute,
+  resolvePersonalTabDestination,
+  useLastPersonalTabRoute,
+} from '../lib/last-personal-tab'
 import { rememberPromoSearch, useLastPromoSearch } from '../lib/last-promo-search'
 import { useNavOrigin } from '../lib/nav-origin'
 import { hasPromoSearch, type PromosSearchState } from '../lib/promo-search'
 import { asOptionalUuid } from '../lib/search-params'
-import { hasSignedInHint, subscribeSignedInHint } from '../lib/session-hint'
+import { useIsSignedInAccount } from '../lib/use-signed-in-account'
 import { useAppShell } from './AppShellContext'
 import { BrandLogo } from './BrandLogo'
 import { GlobalSearchBar } from './GlobalSearchBar'
@@ -36,20 +40,6 @@ export interface AppShellProps {
  */
 export function isA1DarkRoute(pathname: string): boolean {
   return !(pathname === '/admin' || pathname.startsWith('/admin/'))
-}
-
-/**
- * True only once the session hint is present and `/account/me` resolved a user.
- * Requiring the hint keeps cached `/account/me` data from outliving sign-out
- * when the hint clears before the query cache is evicted.
- */
-function useIsSignedInAccount(): boolean {
-  const signedInHint = useSyncExternalStore(subscribeSignedInHint, hasSignedInHint, () => false)
-  const meQuery = useQuery({
-    ...accountMeQueryOptions(),
-    enabled: signedInHint,
-  })
-  return signedInHint && (meQuery.data ?? null) !== null
 }
 
 /**
@@ -155,7 +145,12 @@ export function AppShell({ children }: AppShellProps) {
   const isHomeTab = pathname === '/'
   const isA1Route = isA1DarkRoute(pathname)
   const activeTab = resolveActiveTab(pathname, originPathname)
-  const lastPersonalTabRoute = useLastPersonalTabRoute()
+  const rememberedPersonalTabRoute = useLastPersonalTabRoute()
+  const { isModuleEnabled } = useHouseholdOverview()
+  const lastPersonalTabRoute = resolvePersonalTabDestination(
+    rememberedPersonalTabRoute,
+    isModuleEnabled('pantry')
+  )
   const lastCatalogTabRoute = useLastCatalogTabRoute()
   const lastPromoSearch = useLastPromoSearch()
   const { uncheckedShoppingCount, shellSlots } = useAppShell()

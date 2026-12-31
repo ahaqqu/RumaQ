@@ -34,7 +34,7 @@ import {
 } from '../../lib/guest-contract'
 import { usePersonalActions } from '../../lib/personal-actions'
 import { withPreservedQueryParams } from '../../lib/query-params'
-import { householdQueryOptions } from '../../lib/household-queries'
+import { useHouseholdOverview } from '../../lib/household-queries'
 import { useCardMode } from '../../lib/card-mode'
 import {
   PROMO_WINDOW_DESCRIPTION_ID,
@@ -269,18 +269,10 @@ export function HomePage({ search = {} }: HomePageProps) {
   })
   const isSignedIn = isClient && (meQuery.data ?? null) !== null
 
-  // Strictly gated on client + personal.isSignedIn (which itself requires hasSignedInHint()),
-  // preserving zero /account/me or /account/household requests for pure guests (#1073).
-  const householdQuery = useQuery({
-    ...householdQueryOptions(),
-    enabled: isClient && personal.isSignedIn,
-    retry: false,
-  })
-  const isPantryEnabled = Boolean(
-    isClient &&
-    personal.isSignedIn &&
-    householdQuery.data?.modules.some((mod) => mod.moduleKey === 'pantry' && mod.enabled)
-  )
+  // Shared household gate (#1319): requires the session hint, so pure guests
+  // keep zero /account/me or /account/household requests (#1073).
+  const { isModuleEnabled } = useHouseholdOverview()
+  const isPantryEnabled = isModuleEnabled('pantry')
 
   // Signed-in watchlists share the WatchlistPage cache when region/date match
   // (#1165 A1); Home's Favorit preview derives from this hydrated payload.
