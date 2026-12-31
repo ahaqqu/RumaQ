@@ -28,9 +28,9 @@ describe('PasarPage (/pasar) (#1276)', () => {
       '/pasar/info?fixture=one'
     )
 
-    // Bottom Brosur tab + Pasar segment both active (#1340 tab label)
+    // Bottom Katalog tab + Pasar segment both active
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(within(nav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Katalog' })).toHaveAttribute(
       'aria-current',
       'page'
     )

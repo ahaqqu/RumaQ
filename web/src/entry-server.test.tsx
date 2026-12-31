@@ -520,7 +520,7 @@ describe('unknown-route SSR 404 (#1122)', () => {
       heading: 'Halaman tidak ditemukan',
       body: 'Tautan yang kamu buka tidak tersedia atau sudah tidak dipublikasikan.',
       backHome: 'Kembali ke Beranda',
-      tabs: ['Beranda', 'Promo', 'Brosur', 'Belanja', 'Profil'],
+      tabs: ['Beranda', 'Promo', 'Katalog', 'Belanja', 'Profil'],
     },
     en: {
       title: 'Page Not Found — RumaQ',
@@ -528,7 +528,7 @@ describe('unknown-route SSR 404 (#1122)', () => {
       heading: 'Page not found',
       body: 'The link you opened is unavailable or has not been published.',
       backHome: 'Back to Home',
-      tabs: ['Home', 'Promos', 'Brochures', 'Shop', 'Profile'],
+      tabs: ['Home', 'Promos', 'Catalog', 'Shop', 'Profile'],
     },
   } as const
 

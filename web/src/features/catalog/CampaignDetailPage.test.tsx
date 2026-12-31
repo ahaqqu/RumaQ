@@ -647,7 +647,7 @@ describe('CampaignDetailPage route state (#1247)', () => {
     await waitFor(() =>
       expect(list.router.state.location.pathname).toBe(`/campaigns/${campaignId}`)
     )
-    const listBack = await screen.findByRole('button', { name: 'Brosur' })
+    const listBack = await screen.findByRole('button', { name: 'Katalog' })
     fireEvent.click(listBack)
     await waitFor(() => expect(list.router.state.location.pathname).toBe('/campaigns'))
     list.unmount()

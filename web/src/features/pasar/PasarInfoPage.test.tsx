@@ -17,9 +17,9 @@ describe('PasarInfoPage (/pasar/info) (#1276)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Cara Baca & Sumber Harga Pasar' })
     ).toBeInTheDocument()
 
-    // Bottom Brosur tab active on /pasar/info too (#1340 tab label)
+    // Bottom Katalog tab active on /pasar/info too
     const nav = screen.getByRole('navigation', { name: 'Navigasi bawah' })
-    expect(within(nav).getByRole('link', { name: 'Brosur' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: 'Katalog' })).toHaveAttribute(
       'aria-current',
       'page'
     )

@@ -4,7 +4,6 @@
     "promos": "Promos",
     "watchlist": "Watchlist",
     "shopping": "Shopping",
-    "campaigns": "Brochures",
     "privacy": "Privacy",
     "credits": "Credits",
     "mainNavLabel": "Main navigation",
@@ -21,6 +20,7 @@
     "tabs": {
       "home": "Home",
       "promos": "Promos",
+      "catalog": "Catalog",
       "shop": "Shop",
       "profile": "Profile"
     },
@@ -1262,6 +1262,7 @@
   },
   "catalog": {
     "segmentGroupLabel": "Catalog sections",
+    "segmentBrochures": "Brochures",
     "segmentPasar": "Market"
   },
   "pasar": {

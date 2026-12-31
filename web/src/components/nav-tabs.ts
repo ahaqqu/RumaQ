@@ -35,7 +35,7 @@ export interface NavTab {
   labelKey:
     | 'nav.tabs.home'
     | 'nav.tabs.promos'
-    | 'nav.campaigns'
+    | 'nav.tabs.catalog'
     | 'nav.tabs.shop'
     | 'nav.tabs.profile'
   Icon: LucideIcon
@@ -43,15 +43,14 @@ export interface NavTab {
 
 /**
  * The five labelled destinations (#997, updated #1276), in bar order.
- * Favorit/Stok live inside Belanja; the Brosur tab hosts the Brosur/Pasar
- * segments. The `/campaigns` tab reads the Brochure-first `nav.campaigns`
- * ("Brosur"/"Brochures"), the same key every /campaigns nav surface uses
- * (#1340) — one label per locale, no catalog/flyer synonyms.
+ * Favorit/Stok live inside Belanja; Brosur/Pasar live inside Katalog — the
+ * bottom tab is the Katalog umbrella (owner direction 2026-12-31, #1340):
+ * Brochure-first wording applies to brochure-object copy, not the tab.
  */
 export const NAV_TABS: readonly NavTab[] = [
   { to: '/', labelKey: 'nav.tabs.home', Icon: Home },
   { to: '/promos', labelKey: 'nav.tabs.promos', Icon: Tag },
-  { to: '/campaigns', labelKey: 'nav.campaigns', Icon: BookOpen },
+  { to: '/campaigns', labelKey: 'nav.tabs.catalog', Icon: BookOpen },
   { to: '/shopping', labelKey: 'nav.tabs.shop', Icon: ShoppingBag },
   { to: '/profile', labelKey: 'nav.tabs.profile', Icon: User },
 ]

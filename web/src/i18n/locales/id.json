@@ -4,7 +4,6 @@
     "promos": "Promo",
     "watchlist": "Favorit",
     "shopping": "Belanja",
-    "campaigns": "Brosur",
     "privacy": "Privasi",
     "credits": "Kredit",
     "mainNavLabel": "Navigasi utama",
@@ -21,6 +20,7 @@
     "tabs": {
       "home": "Beranda",
       "promos": "Promo",
+      "catalog": "Katalog",
       "shop": "Belanja",
       "profile": "Profil"
     },
@@ -1245,6 +1245,7 @@
   },
   "catalog": {
     "segmentGroupLabel": "Bagian Katalog",
+    "segmentBrochures": "Brosur",
     "segmentPasar": "Pasar"
   },
   "pasar": {

@@ -175,8 +175,7 @@ export function AppShell({ children }: AppShellProps) {
   const navDestinations = NAV_TABS.map(({ to, labelKey, Icon }) => ({
     key: to,
     // Returning to Belanja resumes the last segment (Favorit/Stok);
-    // returning to Brosur resumes the last catalog segment (Brosur/Pasar);
-    // Promo resumes its last search.
+    // returning to Katalog resumes Brosur/Pasar; Promo resumes its last search.
     to: to === '/shopping' ? lastPersonalTabRoute : to === '/campaigns' ? lastCatalogTabRoute : to,
     search: to === '/promos' ? restoredPromoSearch : undefined,
     label: t(labelKey),

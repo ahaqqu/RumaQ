@@ -7,19 +7,17 @@ import { resolveCatalogTabRoute, type CatalogTabRoute } from './nav-tabs'
 
 interface CatalogSegmentDefinition {
   to: CatalogTabRoute
-  // The /campaigns cell shares the bottom tab's Brochure-first key (#1340);
-  // only Pasar keeps a catalog-scoped key.
-  labelKey: 'nav.campaigns' | 'catalog.segmentPasar'
+  labelKey: 'catalog.segmentBrochures' | 'catalog.segmentPasar'
   Icon: LucideIcon
 }
 
 const CATALOG_SEGMENTS: readonly CatalogSegmentDefinition[] = [
-  { to: '/campaigns', labelKey: 'nav.campaigns', Icon: BookOpen },
+  { to: '/campaigns', labelKey: 'catalog.segmentBrochures', Icon: BookOpen },
   { to: '/pasar', labelKey: 'catalog.segmentPasar', Icon: Store },
 ]
 
 /**
- * `Brosur | Pasar` segmented control at the top of the Brosur tab (#1276),
+ * `Brosur | Pasar` segmented control at the top of the Katalog tab (#1276),
  * mirroring `PersonalSegment.tsx` 1:1 with 2 columns.
  */
 export function CatalogSegment() {

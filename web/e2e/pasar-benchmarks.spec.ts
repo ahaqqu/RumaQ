@@ -6,24 +6,23 @@ import { copy } from './i18n'
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
-test.describe('Pasar benchmarks, Brosur umbrella, /pasar/$slug graph, /pasar/info & Product context (#1276)', () => {
-  test('Brosur bottom tab remembers Brosur vs Pasar segment across navigation on mobile 390x844', async ({
+test.describe('Pasar benchmarks, Katalog umbrella, /pasar/$slug graph, /pasar/info & Product context (#1276)', () => {
+  test('Katalog bottom tab remembers Brosur vs Pasar segment across navigation on mobile 390x844', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await gotoWithLocale(page, '/campaigns?fixture=partial-total', 'id')
 
     const nav = page.getByRole('navigation', { name: copy('id', 'nav.mobileNavLabel') })
-    await expect(nav.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })).toHaveAttribute(
       'aria-current',
       'page'
     )
 
     const segment = page.getByRole('group', { name: copy('id', 'catalog.segmentGroupLabel') })
-    await expect(segment.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    await expect(
+      segment.getByRole('link', { name: copy('id', 'catalog.segmentBrochures') })
+    ).toHaveAttribute('aria-current', 'page')
 
     // Switch to Pasar segment
     await segment.getByRole('link', { name: copy('id', 'catalog.segmentPasar') }).click()
@@ -33,14 +32,14 @@ test.describe('Pasar benchmarks, Brosur umbrella, /pasar/$slug graph, /pasar/inf
       segment.getByRole('link', { name: copy('id', 'catalog.segmentPasar') })
     ).toHaveAttribute('aria-current', 'page')
 
-    // Navigate away to Promo and tap Brosur tab again -> restores /pasar
+    // Navigate away to Promo and tap Katalog tab again -> restores /pasar
     await nav.getByRole('link', { name: copy('id', 'nav.tabs.promos') }).click()
     await expect(page).toHaveURL(/\/promos/)
-    await expect(nav.getByRole('link', { name: copy('id', 'nav.campaigns') })).toHaveAttribute(
+    await expect(nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') })).toHaveAttribute(
       'href',
       /\/pasar\?fixture=partial-total/
     )
-    await nav.getByRole('link', { name: copy('id', 'nav.campaigns') }).click()
+    await nav.getByRole('link', { name: copy('id', 'nav.tabs.catalog') }).click()
     await expect(page).toHaveURL(/\/pasar/)
   })
 
