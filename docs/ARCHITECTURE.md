@@ -125,7 +125,7 @@ All store discovery, scraping, Gemini OCR/extraction, categorization, and image 
 
 - **Deploy**: Manual dispatch of `.github/workflows/deploy.yml` with `confirm=rumaq-app` (`mode=deploy|rollback`), or locally via `./scripts/deploy.sh server vps [--dry-run|--rollback]`. `rumaq-migrate` runs before service restart, and a failed migration or readiness check triggers rollback.
 - **Host configuration**: Defined solely in [`ahaqqu/vps`](https://github.com/ahaqqu/vps) under `rumaq/` (nginx, systemd units, env templates, sudoers, `ops/doctor.sh`, backup timer). Never edit the server directly.
-- **Production smoke**: `.github/workflows/smoke.yml` runs every 6 hours using `scripts/github/smoke-v2.sh` against `https://rumaq.ahaqqu.com`. Failures auto-open a `smoke-failure` issue.
+- **Production smoke**: `.github/workflows/smoke.yml` runs every 6 hours using `scripts/github/smoke-v2.sh` against `https://rumaq.ahaqqu.com`. Failures open or update one `smoke-failure` issue per failing check, with the check name in the title and the latest run/message in the body.
 - **Backups & DR restore drill**: Nightly encrypted `restic` PostgreSQL 17 dumps upload to R2 via `rumaq-backup.timer` (`ahaqqu/vps`). Every Sunday at `05:15 UTC` (or manually), `.github/workflows/restore-drill-v2.yml` checks snapshot freshness (≤ 48h), restores into a throwaway PG17 scratch DB, runs Stage 1 read-only ledger verification (`ledger-only`), Stage 2 scratch forward-migration (`migrate up`), and Stage 3 strict full verification (`full`) as `rumaq_readonly`.
 
 ## 9. Vulnerability management

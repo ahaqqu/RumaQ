@@ -96,7 +96,7 @@ Run the full offline guard + unit battery with `./scripts/test.sh all`.
 
 ## Live smoke & disaster-recovery drills
 
-- **Production smoke** (`.github/workflows/smoke.yml`, every 6 hours): executes `scripts/github/smoke-v2.sh` against `https://rumaq.ahaqqu.com` (`/healthz`, `/readyz`, SSR headers, public catalog API, AutQ sign-in redirect). Failures auto-create a `smoke-failure` issue.
+- **Production smoke** (`.github/workflows/smoke.yml`, every 6 hours): executes `scripts/github/smoke-v2.sh` against `https://rumaq.ahaqqu.com` (`/healthz`, `/readyz`, SSR headers, public catalog API, AutQ sign-in redirect). Failures create or update one `smoke-failure` issue per failing check.
 - **PostgreSQL restore drill** (`.github/workflows/restore-drill-v2.yml`, Sundays `05:15 UTC` + manual dispatch): checks restic snapshot freshness (≤ 48h), restores into a scratch PG17 DB, runs `ledger-only` raw-dump verification, forward-migrates the scratch DB to `main` HEAD, and runs strict full verification as `rumaq_readonly`.
 
 ## Acceptance criteria
