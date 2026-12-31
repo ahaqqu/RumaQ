@@ -287,6 +287,67 @@ describe('router search serializer (#1136)', () => {
   })
 })
 
+describe('Campaign detail overlay search validation (#1350 A5)', () => {
+  it('accepts fullscreen and popup only with a brochure view, valid bbox, and fullscreen', () => {
+    const numeric = validateCampaignDetailSearch({ view: 'brochure', fullscreen: 1 })
+    expect(numeric).toMatchObject({ view: 'brochure', fullscreen: 1 })
+    expect(numeric.popup).toBeUndefined()
+
+    const stringified = validateCampaignDetailSearch({
+      view: 'brochure',
+      bbox: '0.08,0.25,0.92,0.57',
+      fullscreen: '1',
+      popup: '1',
+    })
+    expect(stringified).toMatchObject({
+      view: 'brochure',
+      bbox: '0.08,0.25,0.92,0.57',
+      fullscreen: 1,
+      popup: 1,
+    })
+  })
+
+  it('rejects fullscreen/popup outside their valid combinations', () => {
+    expect(validateCampaignDetailSearch({ fullscreen: 1 }).fullscreen).toBeUndefined()
+    expect(
+      validateCampaignDetailSearch({ view: 'items', fullscreen: 1 }).fullscreen
+    ).toBeUndefined()
+    expect(
+      validateCampaignDetailSearch({ view: 'brochure', fullscreen: 'yes' }).fullscreen
+    ).toBeUndefined()
+    expect(
+      validateCampaignDetailSearch({
+        view: 'brochure',
+        fullscreen: 1,
+        bbox: '0.08,0.25,0.92,0.57',
+        popup: '0',
+      }).popup
+    ).toBeUndefined()
+    expect(
+      validateCampaignDetailSearch({
+        view: 'brochure',
+        fullscreen: 1,
+        popup: 1,
+      }).popup
+    ).toBeUndefined()
+    expect(
+      validateCampaignDetailSearch({
+        view: 'brochure',
+        fullscreen: 1,
+        bbox: '0.92,0.25,0.08,0.57',
+        popup: 1,
+      }).popup
+    ).toBeUndefined()
+    expect(
+      validateCampaignDetailSearch({
+        view: 'brochure',
+        bbox: '0.08,0.25,0.92,0.57',
+        popup: 1,
+      }).popup
+    ).toBeUndefined()
+  })
+})
+
 describe('last Promo search persistence', () => {
   afterEach(() => {
     cleanup()

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
@@ -15,6 +16,8 @@ interface BrochureSwipeGesture {
   startX: number
   startY: number
   horizontal: boolean
+  /** Element that may hold pointer capture for this gesture. */
+  target: HTMLElement | null
 }
 
 export interface BrochureSwipeOptions {
@@ -62,15 +65,92 @@ export function useBrochureSwipe({
     []
   )
 
-  const releaseCapture = (event: ReactPointerEvent<HTMLElement>) => {
+  const releaseCapture = useCallback((gesture: BrochureSwipeGesture) => {
     try {
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId)
+      if (gesture.target?.hasPointerCapture(gesture.pointerId)) {
+        gesture.target.releasePointerCapture(gesture.pointerId)
       }
     } catch {
       // Pointer capture is best-effort.
     }
-  }
+  }, [])
+
+  /**
+   * Finish a gesture once, wherever its pointerup/pointercancel landed. The
+   * window capture listeners resolve releases that miss the element (pointer
+   * moved off the brochure, capture lost, window lost focus) so a gesture can
+   * never stay wedged (B2). The element's React pointerup then sees no active
+   * gesture and does nothing rather than navigating twice.
+   */
+  const finishGesture = useCallback(
+    (pointerId: number, clientX: number, clientY: number) => {
+      const gesture = gestureRef.current
+      if (!gesture || gesture.pointerId !== pointerId) {
+        return
+      }
+      gestureRef.current = null
+      releaseCapture(gesture)
+
+      const dx = clientX - gesture.startX
+      const dy = clientY - gesture.startY
+      const isHorizontalSwipe =
+        gesture.horizontal ||
+        (Math.abs(dx) >= SWIPE_START_THRESHOLD * 2 && Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO)
+
+      if (!isHorizontalSwipe) {
+        return
+      }
+
+      suppressClickRef.current = true
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current)
+      }
+      suppressClickTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false
+        suppressClickTimerRef.current = null
+      }, CLICK_SUPPRESS_MS)
+
+      if (Math.abs(dx) < SWIPE_NAVIGATE_THRESHOLD) {
+        return
+      }
+      if (dx < 0) {
+        callbacksRef.current.onSwipeLeft()
+      } else {
+        callbacksRef.current.onSwipeRight()
+      }
+    },
+    [releaseCapture]
+  )
+
+  const cancelGesture = useCallback(
+    (pointerId?: number) => {
+      const gesture = gestureRef.current
+      if (!gesture || (pointerId !== undefined && gesture.pointerId !== pointerId)) {
+        return
+      }
+      gestureRef.current = null
+      releaseCapture(gesture)
+    },
+    [releaseCapture]
+  )
+
+  useEffect(() => {
+    const handlePointerUp = (event: PointerEvent) => {
+      finishGesture(event.pointerId, event.clientX, event.clientY)
+    }
+    const handlePointerCancel = (event: PointerEvent) => {
+      cancelGesture(event.pointerId)
+    }
+    const handleBlur = () => cancelGesture()
+    window.addEventListener('pointerup', handlePointerUp, true)
+    window.addEventListener('pointercancel', handlePointerCancel, true)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      window.removeEventListener('pointerup', handlePointerUp, true)
+      window.removeEventListener('pointercancel', handlePointerCancel, true)
+      window.removeEventListener('blur', handleBlur)
+    }
+  }, [cancelGesture, finishGesture])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.isPrimary === false) {
@@ -91,6 +171,7 @@ export function useBrochureSwipe({
       startX: event.clientX,
       startY: event.clientY,
       horizontal: false,
+      target: event.currentTarget,
     }
   }
 
@@ -106,6 +187,7 @@ export function useBrochureSwipe({
         return
       }
       gesture.horizontal = true
+      gesture.target = event.currentTarget
       try {
         event.currentTarget.setPointerCapture(event.pointerId)
       } catch {
@@ -115,49 +197,14 @@ export function useBrochureSwipe({
   }
 
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
-    const gesture = gestureRef.current
-    if (!gesture || gesture.pointerId !== event.pointerId) {
-      return
-    }
-    gestureRef.current = null
-    releaseCapture(event)
-
-    const dx = event.clientX - gesture.startX
-    const dy = event.clientY - gesture.startY
-    const isHorizontalSwipe =
-      gesture.horizontal ||
-      (Math.abs(dx) >= SWIPE_START_THRESHOLD * 2 && Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO)
-
-    if (!isHorizontalSwipe) {
-      return
-    }
-
-    suppressClickRef.current = true
-    if (suppressClickTimerRef.current !== null) {
-      window.clearTimeout(suppressClickTimerRef.current)
-    }
-    suppressClickTimerRef.current = window.setTimeout(() => {
-      suppressClickRef.current = false
-      suppressClickTimerRef.current = null
-    }, CLICK_SUPPRESS_MS)
-
-    if (Math.abs(dx) < SWIPE_NAVIGATE_THRESHOLD) {
-      return
-    }
-    if (dx < 0) {
-      callbacksRef.current.onSwipeLeft()
-    } else {
-      callbacksRef.current.onSwipeRight()
-    }
+    finishGesture(event.pointerId, event.clientX, event.clientY)
   }
 
   return {
     onPointerDown,
     onPointerMove,
     onPointerUp,
-    onPointerCancel: () => {
-      gestureRef.current = null
-    },
+    onPointerCancel: () => cancelGesture(),
     onClickCapture: (event) => {
       if (suppressClickRef.current) {
         event.preventDefault()

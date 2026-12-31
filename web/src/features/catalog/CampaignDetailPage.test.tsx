@@ -278,6 +278,48 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     view.unmount()
   })
 
+  it('issues no page-offer requests on brochure-only loads and labels Products from detail.pageOfferCount (B1)', async () => {
+    const { campaignId, detail, pageOffersPayload, seedDetail } = buildPagedCampaign(3)
+    const pageRequests: number[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const match = String(input).match(/\/campaigns\/[^/]+\/pages\/(\d+)\/offers/)
+        if (match) {
+          const pageNo = Number(match[1])
+          pageRequests.push(pageNo)
+          return new Response(JSON.stringify(pageOffersPayload(pageNo)), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 404 })
+      })
+    )
+
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: (qc) =>
+        seedDetail(qc, {
+          ...detail,
+          // A verified count that differs from the page union must never drive
+          // the Products label.
+          campaign: { ...detail.campaign, verifiedOfferCount: 99 },
+        }),
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    expect(screen.getByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(pageRequests).toEqual([])
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Produk (3)' }))
+    await waitFor(() => expect(screen.getAllByTestId('offer-tile')).toHaveLength(3))
+    expect(pageRequests.sort()).toEqual([1, 2, 3])
+    expect(screen.getByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    view.unmount()
+  })
+
   it('replaces once for an out-of-range page under StrictMode without a navigation loop', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
     const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=999`, {
@@ -293,6 +335,218 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     })
     expect(view.replaceSpy).toHaveBeenCalledTimes(1)
     expect(view.history.location.href).toBe(`/campaigns/${campaignId}?page=3`)
+    view.unmount()
+  })
+})
+
+describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
+  afterEach(() => {
+    cleanup()
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'id'
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('steps exactly one page and writes one history entry per fullscreen ArrowRight (A2)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    const dialog = await screen.findByTestId('brochure-fullscreen')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        fullscreen: 1,
+      })
+    )
+    expect(dialog).toHaveFocus()
+    const historyLength = view.history.length
+
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+        fullscreen: 1,
+      })
+    )
+    expect(view.history.length).toBe(historyLength + 1)
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+    view.unmount()
+  })
+
+  it('reopens and closes fullscreen from same-route Back/Forward across page changes (A4)', async () => {
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+
+    // Entry B: page 2 without the overlay.
+    fireEvent.click(screen.getByTestId('campaign-brochure-pager-next'))
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+      })
+    )
+
+    // Replacing entry B with fullscreen=1 keeps one entry; paging inside the
+    // dialog pushes entry C (page 3, fullscreen=1).
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    const dialog = await screen.findByTestId('brochure-fullscreen')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+        fullscreen: 1,
+      })
+    )
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 3,
+        fullscreen: 1,
+      })
+    )
+
+    // Back to B (page 2, fullscreen=1): the dialog stays open and follows the page.
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 2,
+        fullscreen: 1,
+      })
+    )
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+
+    // Back to entry A (page 1, no fullscreen): the URL closes the dialog.
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
+    expect(view.router.state.location.search).not.toHaveProperty('fullscreen')
+
+    // Forward to B reopens it; forward to C keeps it open on page 3.
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument())
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
+    )
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+
+    // Close in C (replace removes fullscreen), then Back/Forward must reflect
+    // the closed/open URL states instead of the local overlay state.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        page: 3,
+      })
+    )
+    expect(view.router.state.location.search).not.toHaveProperty('fullscreen')
+
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument())
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('3/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
+    view.unmount()
+  })
+
+  it('restores the fullscreen product popup from a same-route Back entry (A4)', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 20,
+      y: 20,
+      left: 20,
+      top: 20,
+      right: 120,
+      bottom: 100,
+      width: 100,
+      height: 80,
+      toJSON: () => ({}),
+    } as DOMRect)
+    const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+      seedQueryClient: seedCampaign,
+    })
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+
+    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    const dialog = await screen.findByTestId('brochure-fullscreen')
+    fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
+    expect(await screen.findByTestId('brochure-zoom-popup')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({
+        view: 'brochure',
+        fullscreen: 1,
+        popup: 1,
+        bbox: '0.1,0.2,0.5,0.6',
+      })
+    )
+
+    // Paging in the fullscreen viewer clears the popup/bbox and pushes page 2.
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-zoom-popup')).not.toBeInTheDocument())
+    expect(view.router.state.location.search).toMatchObject({
+      view: 'brochure',
+      page: 2,
+      fullscreen: 1,
+    })
+    expect(view.router.state.location.search).not.toHaveProperty('popup')
+
+    // Back to the page-1 popup URL reopens the popup after measuring the
+    // restored hotspot, without touching history.
+    act(() => view.history.back())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
+    )
+    await waitFor(() => expect(screen.getByTestId('brochure-zoom-popup')).toBeInTheDocument())
+    expect(view.router.state.location.search).toMatchObject({
+      view: 'brochure',
+      fullscreen: 1,
+      popup: 1,
+      bbox: '0.1,0.2,0.5,0.6',
+    })
+    expect(screen.getByTestId('brochure-fullscreen')).toBeInTheDocument()
+
+    act(() => view.history.forward())
+    await waitFor(() =>
+      expect(screen.getByTestId('campaign-brochure-pager-page')).toHaveTextContent('2/3')
+    )
+    await waitFor(() => expect(screen.queryByTestId('brochure-zoom-popup')).not.toBeInTheDocument())
     view.unmount()
   })
 })

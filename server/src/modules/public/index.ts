@@ -446,7 +446,7 @@ export function publicRoutes({
     '/api/v1/campaigns/:id',
     describeRoute({
       description:
-        'Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. Returns 404 for unknown, incomplete, or hidden sources.',
+        'Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources.',
       responses: {
         200: {
           description: 'Campaign detail.',

@@ -398,6 +398,7 @@ function createStubLoaders(opts: {
         campaign: campaignSummary,
         pages: [],
         offers,
+        pageOfferCount: offers.length,
         pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
         meta: { asOf: '2026-12-01', nextTransitionAt: opts.nextTransitionAt },
       }
@@ -1774,6 +1775,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
             },
             pages: [],
             offers: [],
+            pageOfferCount: 0,
             pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
             meta: { asOf: '2026-12-01', nextTransitionAt: '2026-12-01T17:00:00.000Z' },
           })
@@ -1802,6 +1804,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
             },
             pages: [],
             offers: [],
+            pageOfferCount: 0,
             pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
             meta: { asOf: '2026-12-01', nextTransitionAt: '2026-12-01T17:00:00.000Z' },
           })
@@ -1937,6 +1940,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
               },
               pages: [],
               offers: [],
+              pageOfferCount: 0,
               pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
               meta: { asOf: meta.asOf, nextTransitionAt: meta.nextTransitionAt },
             })

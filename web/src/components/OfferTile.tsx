@@ -36,6 +36,12 @@ export interface OfferTileProps {
   showStoreFooter?: boolean
   /** Override the device card view (defaults to the useCardMode() preference, #1105). */
   cardMode?: CardMode
+  /**
+   * Upcoming/withdrawn campaign offers keep their product facts on the card
+   * but carry no product-detail navigation: the public product reader only
+   * resolves current/ended offers, so a link would 404 (PR #1350 review A1).
+   */
+  productDetailLinkEnabled?: boolean
   className?: string
 }
 
@@ -215,6 +221,7 @@ export function OfferTile({
   onToggleShopping,
   showStoreFooter = true,
   cardMode,
+  productDetailLinkEnabled = true,
   className,
 }: OfferTileProps) {
   const { t, i18n } = useTranslation()
@@ -269,6 +276,17 @@ export function OfferTile({
   if (isCompact) {
     const addActionLabel = inShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')
     const addActionAriaLabel = inShopping ? t('truth.inShopping') : t('truth.addToShopping')
+    const compactContent = (
+      <CompactOfferContent
+        offer={offer}
+        title={productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null}
+        descriptor={descriptor}
+        locale={locale}
+        asOf={asOf}
+        showStore={showStore}
+        cheapestLabel={showStore && isCheapestAcrossStores ? t('home.cheapest') : null}
+      />
+    )
     return (
       <article
         ref={compactSwipe.rowRef}
@@ -289,24 +307,20 @@ export function OfferTile({
           className="flex touch-pan-y items-stretch gap-2.5 px-3 py-1.5"
           {...(onToggleShopping ? compactSwipe.handlers : {})}
         >
-          <Link
-            to="/products/$productId"
-            params={{ productId: offer.product.id }}
-            draggable={false}
-            className="flex min-w-0 flex-1 items-stretch gap-2.5 rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
-          >
-            <CompactOfferContent
-              offer={offer}
-              title={
-                productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null
-              }
-              descriptor={descriptor}
-              locale={locale}
-              asOf={asOf}
-              showStore={showStore}
-              cheapestLabel={showStore && isCheapestAcrossStores ? t('home.cheapest') : null}
-            />
-          </Link>
+          {productDetailLinkEnabled ? (
+            <Link
+              to="/products/$productId"
+              params={{ productId: offer.product.id }}
+              draggable={false}
+              className="flex min-w-0 flex-1 items-stretch gap-2.5 rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+            >
+              {compactContent}
+            </Link>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-stretch gap-2.5 rounded-[12px]">
+              {compactContent}
+            </div>
+          )}
         </div>
 
         {onToggleShopping ? (
@@ -342,6 +356,77 @@ export function OfferTile({
     )
   }
 
+  const cardContent = (
+    <>
+      <div
+        className={cn(
+          'relative flex aspect-[4/3] items-center justify-center overflow-hidden',
+          isEvidenceTile ? 'bg-surface-2' : mediaTone
+        )}
+      >
+        {showImage && imageUrl ? (
+          <img
+            src={imageUrl}
+            alt={formatProductTitle(offer.product)}
+            loading="lazy"
+            decoding="async"
+            onError={markImageFailed}
+            className={
+              isEvidenceTile
+                ? 'h-full w-full object-contain'
+                : 'h-full w-full object-cover object-top'
+            }
+          />
+        ) : (
+          <span className="grid h-full w-full place-items-center text-ink-3">
+            <Package className="h-8 w-8" aria-hidden="true" />
+          </span>
+        )}
+        {showStore ? (
+          <StoreBadge
+            retailerSlug={offer.retailerSlug}
+            retailerName={offer.retailerName}
+            label={offer.retailerName}
+            tone="overlay"
+            className="absolute left-2 top-2 z-[2] max-w-[calc(100%-4rem)] shadow-[var(--a1-shadow-gold-pill)]"
+          />
+        ) : null}
+      </div>
+
+      <div className="flex flex-1 flex-col p-2.5 pb-[11px] text-ink">
+        {productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null}
+        {descriptor ? (
+          <span className="mt-0.5 block break-words text-xs font-semibold leading-[1.3] text-ink-3">
+            {descriptor}
+          </span>
+        ) : null}
+
+        <div className="mt-[7px] flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          {amount ? (
+            <PriceDisplay amount={amount} locale={locale} size="lg" />
+          ) : (
+            <span className="text-sm font-semibold text-ink-2">{priceUnavailable}</span>
+          )}
+          {amount && referenceAmount ? (
+            <PriceDisplay amount={referenceAmount} locale={locale} strikethrough />
+          ) : null}
+        </div>
+
+        {/* Secondary facts sit under the price, never above the product name.
+            The expiry badge and discount pill live here (owner refinement
+            2026-12-27); the media carries only the store badge overlay. */}
+        <ConditionBadges
+          showMemberTag={showMemberTag}
+          discount={discount}
+          showCheapest={showStore && isCheapestAcrossStores}
+          daysLeft={daysLeft}
+          conditionChips={conditionChips}
+          className="mt-[7px]"
+        />
+      </div>
+    </>
+  )
+
   return (
     <article
       data-testid="offer-tile"
@@ -361,78 +446,17 @@ export function OfferTile({
         />
       ) : null}
 
-      <Link
-        to="/products/$productId"
-        params={{ productId: offer.product.id }}
-        className="flex flex-1 flex-col rounded-[20px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
-      >
-        <div
-          className={cn(
-            'relative flex aspect-[4/3] items-center justify-center overflow-hidden',
-            isEvidenceTile ? 'bg-surface-2' : mediaTone
-          )}
+      {productDetailLinkEnabled ? (
+        <Link
+          to="/products/$productId"
+          params={{ productId: offer.product.id }}
+          className="flex flex-1 flex-col rounded-[20px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
         >
-          {showImage && imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={formatProductTitle(offer.product)}
-              loading="lazy"
-              decoding="async"
-              onError={markImageFailed}
-              className={
-                isEvidenceTile
-                  ? 'h-full w-full object-contain'
-                  : 'h-full w-full object-cover object-top'
-              }
-            />
-          ) : (
-            <span className="grid h-full w-full place-items-center text-ink-3">
-              <Package className="h-8 w-8" aria-hidden="true" />
-            </span>
-          )}
-          {showStore ? (
-            <StoreBadge
-              retailerSlug={offer.retailerSlug}
-              retailerName={offer.retailerName}
-              label={offer.retailerName}
-              tone="overlay"
-              className="absolute left-2 top-2 z-[2] max-w-[calc(100%-4rem)] shadow-[var(--a1-shadow-gold-pill)]"
-            />
-          ) : null}
-        </div>
-
-        <div className="flex flex-1 flex-col p-2.5 pb-[11px] text-ink">
-          {productTitle ? <strong className={CARD_TITLE_CLASS}>{productTitle}</strong> : null}
-          {descriptor ? (
-            <span className="mt-0.5 block break-words text-xs font-semibold leading-[1.3] text-ink-3">
-              {descriptor}
-            </span>
-          ) : null}
-
-          <div className="mt-[7px] flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            {amount ? (
-              <PriceDisplay amount={amount} locale={locale} size="lg" />
-            ) : (
-              <span className="text-sm font-semibold text-ink-2">{priceUnavailable}</span>
-            )}
-            {amount && referenceAmount ? (
-              <PriceDisplay amount={referenceAmount} locale={locale} strikethrough />
-            ) : null}
-          </div>
-
-          {/* Secondary facts sit under the price, never above the product name.
-              The expiry badge and discount pill live here (owner refinement
-              2026-12-27); the media carries only the store badge overlay. */}
-          <ConditionBadges
-            showMemberTag={showMemberTag}
-            discount={discount}
-            showCheapest={showStore && isCheapestAcrossStores}
-            daysLeft={daysLeft}
-            conditionChips={conditionChips}
-            className="mt-[7px]"
-          />
-        </div>
-      </Link>
+          {cardContent}
+        </Link>
+      ) : (
+        <div className="flex flex-1 flex-col rounded-[20px]">{cardContent}</div>
+      )}
     </article>
   )
 }

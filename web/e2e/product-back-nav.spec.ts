@@ -313,6 +313,50 @@ test.describe('Product detail back control, scroll restore & brochure tile', () 
     ).toHaveCount(0)
   })
 
+  test('restores the fullscreen brochure popup when Back returns from a product opened in the popup (A1/A4)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoWithLocale(
+      page,
+      `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged&view=brochure&lang=id`,
+      'id'
+    )
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('1/2')
+
+    await page.getByRole('button', { name: copy('id', 'campaigns.expandBrochure') }).click()
+    await expect(page.getByTestId('brochure-fullscreen')).toBeVisible()
+    await page.getByTestId('brochure-zoom-hotspot-0.080,0.250,0.920,0.570').click()
+    const zoomPopup = page.getByTestId('brochure-zoom-popup')
+    await expect(zoomPopup).toBeVisible()
+
+    const detailLink = page
+      .getByTestId('brochure-zoom-selected-product-panel')
+      .getByRole('link', { name: copy('id', 'campaigns.viewProductDetail') })
+    await expect(detailLink).toHaveAttribute('href', new RegExp(`^/products/${PAGED_PRODUCT_ID}`))
+    await detailLink.click()
+    await expect(page).toHaveURL(new RegExp(`/products/${PAGED_PRODUCT_ID}`))
+
+    const main = page.locator('main')
+    const backButton = main.getByRole('button', { name: copy('id', 'nav.tabs.catalog') })
+    await expect(backButton).toBeVisible()
+    await backButton.click()
+
+    await expect(page).toHaveURL(new RegExp(`/campaigns/${CAMPAIGN_CURRENT_ID}`))
+    const restored = new URL(page.url())
+    expect(restored.searchParams.get('fixture')).toBe('paged')
+    expect(restored.searchParams.get('lang')).toBe('id')
+    expect(restored.searchParams.get('view')).toBe('brochure')
+    expect(restored.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
+    expect(restored.searchParams.get('fullscreen')).toBe('1')
+    expect(restored.searchParams.get('popup')).toBe('1')
+    await expect(page.getByTestId('brochure-fullscreen')).toBeVisible()
+    await expect(zoomPopup).toBeVisible()
+    await expect(page.getByTestId('brochure-zoom-selected-product-panel')).toContainText(
+      'Sania Minyak Goreng Pouch'
+    )
+  })
+
   test('keeps Belanja selected on a product opened from Watchlist and returns to Watchlist (#1243)', async ({
     page,
   }) => {

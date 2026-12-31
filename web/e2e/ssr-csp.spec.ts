@@ -474,6 +474,35 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
     expect(after.mainTextLength).toBeGreaterThan(1_000_000)
     expectNoBrowserErrors(errors, path)
   })
+
+  test('campaign fullscreen/popup deep link renders closed overlays in SSR, hydrates cleanly, then adopts the URL state (A3/A4)', async ({
+    page,
+  }) => {
+    const errors = monitorPage(page)
+    const path = `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&bbox=0.08,0.25,0.92,0.57&fullscreen=1&popup=1`
+    const response = await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' })
+    expect(response?.status()).toBe(200)
+    await expectStrictProductionCsp(response!, { expectNonce: true, route: path })
+
+    // SSR (and the hydration render) cannot portal; the URL overlay is adopted
+    // only after useHydrated() flips true.
+    const rawHtml = await response!.text()
+    expect(rawHtml).not.toContain('data-testid="brochure-fullscreen"')
+
+    await waitForHydration(page)
+    await expect(page.getByTestId('brochure-fullscreen')).toBeVisible()
+    await expect(page.getByTestId('brochure-zoom-popup')).toBeVisible()
+    await expect(page.getByTestId('brochure-zoom-selected-product-panel')).toContainText(
+      'Sania Minyak Goreng Pouch'
+    )
+    const hydratedUrl = new URL(page.url())
+    expect(hydratedUrl.searchParams.get('view')).toBe('brochure')
+    expect(hydratedUrl.searchParams.get('bbox')).toBe('0.08,0.25,0.92,0.57')
+    expect(hydratedUrl.searchParams.get('fullscreen')).toBe('1')
+    expect(hydratedUrl.searchParams.get('popup')).toBe('1')
+    await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('1/2')
+    expectNoBrowserErrors(errors, path)
+  })
 })
 
 const NAV_TAB_KEYS = [

@@ -234,6 +234,13 @@ export interface PublicCampaignDetailResponse {
   campaign: PublicCampaignSummary
   pages: CampaignPageEvidence[]
   offers: PublicOffer[]
+  /**
+   * Distinct offers whose source tile belongs to one of this campaign's
+   * publicly visible brochure pages, under the same region/validity filters as
+   * the per-page offer endpoints. Counts the union those endpoints expose, not
+   * the campaign summary's verified-offer count (which is not page-restricted).
+   */
+  pageOfferCount: number
   pageInfo: PageInfo
   meta: {
     asOf: string

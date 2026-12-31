@@ -2387,6 +2387,23 @@ export async function getPublicCampaignById(
         ? encodeCursor({ s: 'ending_soon', k: last.sort_key, id: last.offer_id })
         : null
 
+    // Exact size of the union the per-page offer endpoints expose. The
+    // campaign summary count is not page-restricted (offers whose source tile
+    // does not map to a public page still count there), so Products shows this
+    // page-scoped total instead of fanning out page offer requests (B1).
+    const [pageOfferCountRow] = (await tx`
+      select count(distinct pc.offer_id)::int as cnt
+      ${currentOfferFromSql(tx, false)}
+      join app.offers off on off.id = ov.offer_id
+      join app.source_tiles st on st.id = off.source_tile_id
+      join app.campaign_pages cp on cp.id = st.page_id
+      join app.evidence_assets ea on ea.sha256 = cp.evidence_sha256 and ea.visibility = 'public'
+      where ${predicate}
+        and cp.campaign_revision_id = ${campaign.campaignRevisionId}::uuid`) as unknown as Array<{
+      cnt: number
+    }>
+    const pageOfferCount = Number(pageOfferCountRow?.cnt ?? 0)
+
     if (regionId !== null) {
       const [regCount] = await tx`
         select count(distinct pc.offer_id)::int as cnt
@@ -2400,6 +2417,7 @@ export async function getPublicCampaignById(
       campaign,
       pages,
       offers,
+      pageOfferCount,
       pageInfo: { hasMore, nextCursor, limit },
       meta: {
         asOf: clock.effectiveAsOf,

@@ -16,6 +16,7 @@ import { normalizeDetailTitleName, useDocumentTitle } from '../../lib/page-title
 import { usePersonalActions } from '../../lib/personal-actions'
 import { withPreservedQueryParams } from '../../lib/query-params'
 import { isUuid } from '../../lib/search-params'
+import { useHydrated } from '../../lib/use-hydrated'
 import {
   publicCampaignPageOffersQueryOptions,
   publicCampaignQueryOptions,
@@ -92,6 +93,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const locale: AppLocale = i18n.language === 'en' ? 'en' : 'id'
   const copy = getCatalogCopy(locale)
   const navigate = useNavigate()
+  const hydrated = useHydrated()
   const { regionId, activeFixture } = useAppShell()
   const isCompactCards = useCardMode() === 'compact'
   const navBack = useNavBack({ fallbackTo: '/campaigns', fallbackLabel: copy.backToCampaigns })
@@ -152,6 +154,12 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   // the two tabs are the all-pages product list and the original brochure.
   // Legacy `?view=all|items` links keep rendering the product list.
   const activeTab: CampaignTabKey = search.view === 'brochure' ? 'brochure' : 'products'
+  // When the detail payload is complete (pageInfo.hasMore === false) it already
+  // carries every offer for the campaign, so the brochure can derive the active
+  // page's offers without a per-page request. Only a paginated detail (more than
+  // the detail limit's offers) needs the page endpoint. This keeps brochure-only
+  // views free of the all-pages offer fan-out (B1).
+  const detailPageOffersComplete = campaignQuery.data?.pageInfo.hasMore === false
   // Roving-focus refs for the WAI-ARIA tabs pattern (#1129).
   const tabRefs = useRef<Partial<Record<CampaignTabKey, HTMLButtonElement | null>>>({})
   const clampedActivePage =
@@ -165,15 +173,16 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     ...publicCampaignPageOffersQueryOptions(campaignId, clampedActivePage?.pageNo ?? activePageNo, {
       regionId,
     }),
-    enabled: campaignPages.length > 0 && clampedActivePage !== null,
+    enabled: campaignPages.length > 0 && clampedActivePage !== null && !detailPageOffersComplete,
     staleTime: activeFixture ? 0 : 30_000,
   })
-  // The Product tab loads every brochure page's offers in parallel so the
-  // reader can browse all products without stepping through the pager, and its
-  // tab label can carry the total product count.
+  // The Products tab loads every brochure page's offers in parallel so the
+  // reader can browse all products without stepping through the pager. It is
+  // gated to that tab: the tab label's count comes from the detail payload's
+  // pageOfferCount, so brochure-only loads never fan out (B1).
   const allPageOfferQueries = useQueries({
     queries:
-      campaignPages.length > 0
+      activeTab === 'products' && campaignPages.length > 0
         ? campaignPages.map((page) => ({
             ...publicCampaignPageOffersQueryOptions(campaignId, page.pageNo, { regionId }),
             staleTime: activeFixture ? 0 : 30_000,
@@ -441,25 +450,37 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           : highlightPageNos[0]
     : undefined
   const isNonCurrent = status !== 'current' || isStaleFixture
+  // The public product reader resolves current and ended offers (expired
+  // detail stays readable for reference) but has no upcoming/withdrawn
+  // product state, so those campaign links would 404. Suppress the link while
+  // keeping every product fact on cards and in the brochure panels (A1).
+  const productDetailLinkEnabled = status === 'current' || status === 'ended'
   const displayPageNo = effectivePageNo
   const pageOffersLoading = pageOffersQuery.isPending && pageOffersQuery.fetchStatus !== 'idle'
-  // While the page endpoint is pending, bridge with the matching slice of detail.offers
-  // approximated by evidence hash (bbox may be null when a tile has no crop box).
+  // Bridge with the matching slice of detail.offers approximated by evidence
+  // hash (bbox may be null when a tile has no crop box). With a complete detail
+  // payload this is the active page's offer set too; otherwise it bridges the
+  // pending per-page request.
   const fallbackPageOffers = clampedActivePage
     ? offers.filter((offer) =>
         offer.evidence.some((e) => e.sha256Hex === clampedActivePage.sha256Hex)
       )
     : []
-  // The per-page endpoint is authoritative; the fallback only bridges the pending state.
-  const activePageOffers = pageOffersQuery.isSuccess
-    ? pageOffersQuery.data.offers
-    : pageOffersLoading
-      ? fallbackPageOffers
-      : []
-  const productsTabLabel =
-    allOffersPending || allOffersFailedQuery
-      ? t('campaigns.tabProducts')
-      : t('campaigns.tabProductsCount', { count: allOffers.length })
+  // The per-page endpoint is authoritative only when detail is paginated; a
+  // complete detail payload supplies the active page directly.
+  const activePageOffers = detailPageOffersComplete
+    ? fallbackPageOffers
+    : pageOffersQuery.isSuccess
+      ? pageOffersQuery.data.offers
+      : pageOffersLoading
+        ? fallbackPageOffers
+        : []
+  // pageOfferCount is the exact public-page offer union (campaign.verifiedOfferCount
+  // is not page-restricted), so the label is known as soon as detail loads and
+  // never depends on the per-page fan-out.
+  const productsTabLabel = t('campaigns.tabProductsCount', {
+    count: detail.pageOfferCount,
+  })
   const brochureTabLabel =
     pageCount > 1
       ? t('campaigns.tabBrochureNavCount', { pages: pageCount })
@@ -483,6 +504,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
           offer={offer}
           asOf={offerAsOf}
           muted={isNonCurrent}
+          productDetailLinkEnabled={productDetailLinkEnabled}
           showStoreFooter={false}
           inShopping={personal.isOfferInShopping(offer.offerId)}
           onToggleShopping={
@@ -687,8 +709,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
               pageOffers={activePageOffers}
               personal={personal}
               muted={isNonCurrent}
-              initialFullscreen={search.fullscreen === 1}
-              initialPopupOpen={search.popup === 1}
+              productDetailLinkEnabled={productDetailLinkEnabled}
+              fullscreenRequested={hydrated && search.fullscreen === 1}
+              popupRequested={hydrated && search.popup === 1}
               onViewStateChange={updateBrochureViewState}
             />
           ) : null}

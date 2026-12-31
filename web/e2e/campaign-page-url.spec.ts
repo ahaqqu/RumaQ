@@ -79,6 +79,7 @@ function buildCampaignDetail(pageCount: number) {
       }
     }),
     offers: [],
+    pageOfferCount: 0,
     pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
     meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
   }

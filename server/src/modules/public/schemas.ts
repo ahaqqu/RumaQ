@@ -342,6 +342,9 @@ export const publicCampaignDetailResponseSchema = v.object({
   campaign: publicCampaignSummarySchema,
   pages: v.array(campaignPageEvidenceSchema),
   offers: v.array(publicOfferSchema),
+  // Union of every public brochure page's offer list, exact under the same
+  // region/validity filters as GET /api/v1/campaigns/:id/pages/:pageNo/offers.
+  pageOfferCount: v.number(),
   pageInfo: pageInfoSchema,
   meta: v.object({
     asOf: v.string(),

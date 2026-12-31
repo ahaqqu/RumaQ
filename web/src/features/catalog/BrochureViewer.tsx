@@ -181,9 +181,21 @@ export interface BrochureViewerProps {
   pageOffers?: readonly PublicOfferDto[]
   personal?: PersonalActionsResult
   muted?: boolean
-  /** Restore URL-backed overlay state after returning from product detail. */
-  initialFullscreen?: boolean
-  initialPopupOpen?: boolean
+  /**
+   * Upcoming/withdrawn campaign product facts stay visible, but their public
+   * product-detail reader has no upcoming/withdrawn status and would 404, so
+   * the Detail action is suppressed (PR #1350 review A1).
+   */
+  productDetailLinkEnabled?: boolean
+  /**
+   * URL-backed overlay requests. The validated search is the source of truth
+   * after hydration: a local open/close updates the URL, and Back/Forward or a
+   * deep link changes these props and is mirrored into local overlay state
+   * (A3/A4). During SSR/hydration the parent passes false so the first client
+   * render matches the server HTML.
+   */
+  fullscreenRequested?: boolean
+  popupRequested?: boolean
   onViewStateChange?: (patch: {
     bbox?: string | null
     fullscreen?: boolean
@@ -198,6 +210,7 @@ interface SelectedProductPanelProps {
   personal?: PersonalActionsResult
   testId: string
   compact?: boolean
+  productDetailLinkEnabled?: boolean
 }
 
 /**
@@ -213,6 +226,7 @@ function SelectedProductPanel({
   personal,
   testId,
   compact = false,
+  productDetailLinkEnabled = true,
 }: SelectedProductPanelProps) {
   const { t } = useTranslation()
   const isMember = useIsMember()
@@ -265,14 +279,16 @@ function SelectedProductPanel({
               </p>
 
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <Link
-                  to="/products/$productId"
-                  params={{ productId: offer.product.id }}
-                  className={BROCHURE_ACTION_CLASS}
-                >
-                  <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('campaigns.viewProductDetail')}</span>
-                </Link>
+                {productDetailLinkEnabled ? (
+                  <Link
+                    to="/products/$productId"
+                    params={{ productId: offer.product.id }}
+                    className={BROCHURE_ACTION_CLASS}
+                  >
+                    <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('campaigns.viewProductDetail')}</span>
+                  </Link>
+                ) : null}
 
                 {personal ? (
                   <>
@@ -338,8 +354,9 @@ export function BrochureViewer({
   pageOffers = [],
   personal,
   muted = false,
-  initialFullscreen = false,
-  initialPopupOpen = false,
+  productDetailLinkEnabled = true,
+  fullscreenRequested = false,
+  popupRequested = false,
   onViewStateChange,
 }: BrochureViewerProps) {
   const { i18n, t } = useTranslation()
@@ -347,14 +364,18 @@ export function BrochureViewer({
   const copy = getCatalogCopy(locale)
 
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set())
-  const [fullscreenOpen, setFullscreenOpen] = useState(initialFullscreen)
+  const [fullscreenOpen, setFullscreenOpen] = useState(fullscreenRequested)
   const [showHotspots, setShowHotspots] = useState(true)
   const [popupSelection, setPopupSelection] = useState<{
     groupKey: string
     rect: BrochurePopupAnchor
   } | null>(null)
   const [popupRestorePending, setPopupRestorePending] = useState(
-    initialPopupOpen && initialFullscreen
+    popupRequested && fullscreenRequested
+  )
+  const [mirroredFullscreenRequest, setMirroredFullscreenRequest] = useState(fullscreenRequested)
+  const [mirroredPopupRequest, setMirroredPopupRequest] = useState(
+    popupRequested && fullscreenRequested
   )
 
   const totalPages = pages.length
@@ -407,6 +428,37 @@ export function BrochureViewer({
     }
   }
 
+  // Search is authoritative after hydration. Only react when the URL-backed
+  // request itself changes: local clicks update local state first and then
+  // emit the same value to the URL, so the resulting prop change is a no-op
+  // here. Same-route Back/Forward and deep links flip these props and reopen
+  // or dismiss the dialog/popup (A4).
+  if (mirroredFullscreenRequest !== fullscreenRequested) {
+    setMirroredFullscreenRequest(fullscreenRequested)
+    if (fullscreenRequested) {
+      setFullscreenOpen(true)
+      if (popupRequested && popupSelection === null) {
+        setPopupRestorePending(true)
+      }
+    } else {
+      setFullscreenOpen(false)
+      setPopupRestorePending(false)
+      setPopupSelection(null)
+    }
+  }
+  if (mirroredPopupRequest !== (popupRequested && fullscreenRequested)) {
+    const popupRequest = popupRequested && fullscreenRequested
+    setMirroredPopupRequest(popupRequest)
+    if (popupRequest) {
+      if (popupSelection === null) {
+        setPopupRestorePending(true)
+      }
+    } else {
+      setPopupRestorePending(false)
+      setPopupSelection(null)
+    }
+  }
+
   const selectedGroup = selectedGroupKey
     ? (hotspotGroups.find((g) => g.key === selectedGroupKey) ?? null)
     : null
@@ -440,6 +492,12 @@ export function BrochureViewer({
   })
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // The fullscreen dialog owns ArrowLeft/ArrowRight while it is open (A2):
+    // the inline section must not also page, or one press advances two pages
+    // and writes two history entries.
+    if (fullscreenOpen) {
+      return
+    }
     if (event.key === 'ArrowLeft') {
       event.preventDefault()
       goPrev()
@@ -670,6 +728,7 @@ export function BrochureViewer({
         personal={personal}
         testId={testId}
         compact={compact}
+        productDetailLinkEnabled={productDetailLinkEnabled}
       />
     )
   }

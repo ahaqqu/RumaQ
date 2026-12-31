@@ -627,9 +627,11 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     const campEndedBody = (await campEnded.json()) as {
       status: string
       offers: Array<{ offerId: string }>
+      pageOfferCount: number
     }
     expect(campEndedBody.status).toBe('ended')
     expect(campEndedBody.offers.map((offer) => offer.offerId)).toEqual([offerA.offerId])
+    expect(campEndedBody.pageOfferCount).toBe(1)
 
     // Upcoming campaign -> 200 status: 'upcoming', with its published offers
     // available for the brochure tab before the validity window opens.
@@ -640,9 +642,11 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     const campUpcomingBody = (await campUpcoming.json()) as {
       status: string
       offers: Array<{ offerId: string }>
+      pageOfferCount: number
     }
     expect(campUpcomingBody.status).toBe('upcoming')
     expect(campUpcomingBody.offers.map((offer) => offer.offerId)).toEqual([offerB.offerId])
+    expect(campUpcomingBody.pageOfferCount).toBe(1)
 
     // Campaign cards count every live published offer for non-current
     // campaigns (current cards keep their as-of validity count).
@@ -760,6 +764,23 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     )
     expect(upcoming404.status).toBe(404)
     expect(upcoming404.headers.get('cache-control')).toBe('no-store')
+    // The upcoming campaign still exposes the product facts, but the product
+    // detail reader has no upcoming status: upcoming campaign cards/panels
+    // therefore must not link to /products/:id (PR #1350 A1 contract).
+    const upcomingCampaign = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${upcomingOffer.campaignId}?asOf=2026-12-05`
+    )
+    expect(upcomingCampaign.status).toBe(200)
+    const upcomingCampaignBody = (await upcomingCampaign.json()) as {
+      status: string
+      offers: Array<{ offerId: string }>
+      pageOfferCount: number
+    }
+    expect(upcomingCampaignBody.status).toBe('upcoming')
+    expect(upcomingCampaignBody.offers.map((offer) => offer.offerId)).toContain(
+      upcomingOffer.offerId
+    )
+    expect(upcomingCampaignBody.pageOfferCount).toBe(1)
 
     const otherRegionId = newId()
     const outOfRegion404 = await app.request(
@@ -1810,6 +1831,27 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     }
     expect(p2ProductBody.currentOffers[0]?.evidence[0]?.pageNo).toBe(2)
 
+    // Campaign detail exposes the exact union the per-page endpoints serve
+    // (24 = page 1's 22 + page 2's 2), independent of the detail offer limit.
+    const detailUnion = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}?asOf=2026-12-10&limit=1`
+    )
+    expect(detailUnion.status).toBe(200)
+    const detailUnionBody = (await detailUnion.json()) as {
+      offers: unknown[]
+      pageOfferCount: number
+      pageInfo: { hasMore: boolean }
+    }
+    expect(detailUnionBody.offers).toHaveLength(1)
+    expect(detailUnionBody.pageInfo.hasMore).toBe(true)
+    expect(detailUnionBody.pageOfferCount).toBe(24)
+
+    const detailRegionUnion = await app.request(
+      `http://rumaq.test/api/v1/campaigns/${campaign.campaignId}?asOf=2026-12-10&limit=1&regionId=${secondRegionId}`
+    )
+    expect(detailRegionUnion.status).toBe(200)
+    expect(((await detailRegionUnion.json()) as { pageOfferCount: number }).pageOfferCount).toBe(3)
+
     // Inactive campaigns still expose their brochure's published offers on
     // page endpoints: upcoming before the window and ended after it.
     for (const asOf of ['2026-11-01', '2027-02-01']) {
@@ -1846,9 +1888,11 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     const endedDetailBody = (await endedDetail.json()) as {
       status: string
       offers: Array<{ offerId: string }>
+      pageOfferCount: number
     }
     expect(endedDetailBody.status).toBe('ended')
     expect(endedDetailBody.offers).toHaveLength(23)
+    expect(endedDetailBody.pageOfferCount).toBe(23)
     expect(endedDetailBody.offers.map((offer) => offer.offerId)).not.toContain(manifest[0]!.offerId)
 
     const endedCards = await app.request(

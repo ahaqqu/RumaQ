@@ -26,7 +26,7 @@ export interface BrochurePagerProps {
   activePageNo: number
   totalPages: number
   onPageChange: (nextPageNo: number) => void
-  /** Accessible name for the pager group (the desktop split shows two pagers at once). */
+  /** Accessible name for the one pager group rendered by the active brochure viewer. */
   ariaLabel: string
   /** Root test id; the prev/next buttons get `${testId}-prev` and `${testId}-next`. */
   testId?: string

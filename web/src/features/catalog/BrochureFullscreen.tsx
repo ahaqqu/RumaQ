@@ -304,7 +304,7 @@ export function BrochureFullscreen({
       aria-label={ariaLabel}
       tabIndex={-1}
       data-testid="brochure-fullscreen"
-      className="fixed inset-0 z-[80] flex touch-pan-y items-center justify-center overflow-hidden bg-black text-a1-cream outline-none"
+      className="fixed inset-0 z-[80] flex touch-pan-y items-center justify-center overflow-hidden bg-a1-overlay text-a1-cream outline-none"
       {...swipeHandlers}
       onClick={handleBackdropClick}
     >
@@ -380,7 +380,7 @@ export function BrochureFullscreen({
         data-testid="brochure-fullscreen-close"
         onClick={onClose}
         aria-label={t('common.close')}
-        className="absolute right-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-cream text-a1-espresso shadow-[var(--a1-shadow-panel)] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi"
+        className="absolute right-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-cream text-a1-espresso shadow-[var(--a1-shadow-panel)] transition-colors hover:bg-a1-cream-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi"
       >
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -433,7 +433,7 @@ export function BrochureFullscreen({
               data-testid="brochure-zoom-popup-close"
               aria-label={t('common.close')}
               onClick={onClosePopup}
-              className="absolute right-1.5 top-1.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-espresso text-a1-cream shadow-[var(--a1-shadow-add)] transition-colors hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+              className="absolute right-1.5 top-1.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-espresso text-a1-cream shadow-[var(--a1-shadow-add)] transition-colors hover:bg-a1-espresso-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

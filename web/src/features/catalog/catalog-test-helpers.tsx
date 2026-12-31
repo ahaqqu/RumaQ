@@ -108,6 +108,7 @@ export function buildPagedCampaign(pageCount: number) {
     campaign: { ...base.campaignDetail.campaign, pageCount, verifiedOfferCount: pageCount },
     pages,
     offers,
+    pageOfferCount: pageCount,
   }
   const pageOffersPayload = (
     pageNo: number,

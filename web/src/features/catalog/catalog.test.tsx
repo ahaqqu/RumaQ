@@ -3491,7 +3491,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     ).toBeInTheDocument()
 
-    // Close fullscreen and toggle Interaktif brosur OFF
+    // Close fullscreen and toggle Brosur interaktif OFF
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() =>
       expect(screen.queryByTestId('brochure-zoom-selected-product-panel')).not.toBeInTheDocument()
@@ -3529,7 +3529,12 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure&page=1`, {
       seedQueryClient: (qc) => {
         qc.setQueryData(publicMetaQueryKey(), base.meta)
-        qc.setQueryData(publicCampaignQueryKey(campaignId), base.campaignDetail)
+        qc.setQueryData(publicCampaignQueryKey(campaignId), {
+          ...base.campaignDetail,
+          // Detail offers are paginated, so the brochure resolves this page's
+          // hotspot through the per-page endpoint.
+          pageInfo: { hasMore: true, nextCursor: 'cursor-page-2', limit: 1 },
+        })
       },
     })
 
@@ -3550,6 +3555,93 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       within(selectedPanel).queryByTestId('brochure-selected-illustrative-badge')
     ).not.toBeInTheDocument()
     assertNoSub12pxText(document.body)
+  })
+
+  it('keeps upcoming/withdrawn product facts but suppresses product-detail links on Products and brochure hotspots (A1)', async () => {
+    for (const status of ['upcoming', 'withdrawn'] as const) {
+      const { base, campaignId, detail, pageOffersPayload } = buildPagedCampaign(1)
+      const statusDetail: PublicCampaignDetailDto = {
+        ...detail,
+        status,
+        campaign: { ...detail.campaign, status },
+      }
+      const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(publicCampaignQueryKey(campaignId), statusDetail)
+          qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), pageOffersPayload(1))
+        },
+      })
+
+      expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/1')
+      fireEvent.click(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600'))
+      const inlinePanel = await screen.findByTestId('brochure-selected-product-panel')
+      expect(within(inlinePanel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
+      expect(inlinePanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(0)
+
+      fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-testid', 'brochure-fullscreen')
+      fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
+      const zoomPanel = await screen.findByTestId('brochure-zoom-selected-product-panel')
+      expect(within(zoomPanel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
+      expect(zoomPanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(0)
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() =>
+        expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument()
+      )
+      fireEvent.click(screen.getByRole('tab', { name: 'Produk (1)' }))
+      const productsTab = screen.getByRole('tab', { name: 'Produk (1)' })
+      await waitFor(() => expect(productsTab).toHaveAttribute('aria-selected', 'true'))
+      const productsPanel = document.getElementById(
+        productsTab.getAttribute('aria-controls') ?? ''
+      ) as HTMLElement
+      expect(await within(productsPanel).findByText('Sania Produk Halaman 1')).toBeInTheDocument()
+      expect(productsPanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(0)
+      view.unmount()
+    }
+  })
+
+  it('keeps product-detail links for current and ended campaign offers (A1)', async () => {
+    for (const status of ['current', 'ended'] as const) {
+      const { base, campaignId, detail, pageOffersPayload } = buildPagedCampaign(1)
+      const statusDetail: PublicCampaignDetailDto = {
+        ...detail,
+        status,
+        campaign: { ...detail.campaign, status },
+      }
+      const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=brochure`, {
+        seedQueryClient: (qc) => {
+          qc.setQueryData(publicMetaQueryKey(), base.meta)
+          qc.setQueryData(publicCampaignQueryKey(campaignId), statusDetail)
+          qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), pageOffersPayload(1))
+        },
+      })
+
+      expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/1')
+      fireEvent.click(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600'))
+      const inlinePanel = await screen.findByTestId('brochure-selected-product-panel')
+      expect(inlinePanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(1)
+
+      fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+      fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
+      const zoomPanel = await screen.findByTestId('brochure-zoom-selected-product-panel')
+      expect(zoomPanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(1)
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() =>
+        expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument()
+      )
+      fireEvent.click(screen.getByRole('tab', { name: 'Produk (1)' }))
+      const productsTab = screen.getByRole('tab', { name: 'Produk (1)' })
+      await waitFor(() => expect(productsTab).toHaveAttribute('aria-selected', 'true'))
+      const productsPanel = document.getElementById(
+        productsTab.getAttribute('aria-controls') ?? ''
+      ) as HTMLElement
+      expect(await within(productsPanel).findByText('Sania Produk Halaman 1')).toBeInTheDocument()
+      expect(productsPanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(1)
+      view.unmount()
+    }
   })
 
   it('lists all 15 page offers on Products and pages the Brochure through all 15 pages (#1046)', async () => {
@@ -3581,6 +3673,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       campaign: { ...base.campaignDetail.campaign, pageCount: 15, verifiedOfferCount: 15 },
       pages,
       offers: offers.slice(0, 3),
+      pageOfferCount: 15,
+      pageInfo: { hasMore: true, nextCursor: 'cursor-page-4', limit: 3 },
     }
     const seed = (qc: ReturnType<typeof createWebQueryClient>) => {
       qc.setQueryData(publicMetaQueryKey(), base.meta)
@@ -3705,7 +3799,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('Server sedang mengalami gangguan')
     expect(screen.queryByText('Sania Produk Halaman 2')).not.toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Produk' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Produk (2)' })).toBeInTheDocument()
     expect(page2Requests).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
@@ -3718,7 +3812,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
 
   it('shows the no-offers and archived notices when a page succeeds with zero offers (#1046)', async () => {
     const current = buildPagedCampaign(2)
-    const emptyPageDetail: PublicCampaignDetailDto = { ...current.detail, offers: [] }
+    const emptyPageDetail: PublicCampaignDetailDto = {
+      ...current.detail,
+      offers: [],
+      pageOfferCount: 0,
+    }
     const currentView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
       seedQueryClient: (qc) => {
         current.seedDetail(qc, emptyPageDetail)
@@ -3768,7 +3866,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     archivedView.unmount()
   })
 
-  it('shows a loading skeleton without a (0) count while the page-offers query is pending (#1046)', async () => {
+  it('shows the detail page count while page-offer queries are pending (#1046)', async () => {
     const { campaignId, detail, seedDetail } = buildPagedCampaign(2)
     vi.stubGlobal(
       'fetch',
@@ -3777,7 +3875,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: (qc) => seedDetail(qc, { ...detail, offers: [] }),
     })
-    expect(await screen.findByRole('tab', { name: 'Produk' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Produk (2)' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Produk (0)' })).not.toBeInTheDocument()
     const loadingLabel = await screen.findByText('Memuat data promo…')
     expect(loadingLabel.closest('[aria-busy="true"]')).not.toBeNull()

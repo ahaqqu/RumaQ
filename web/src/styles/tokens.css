@@ -126,6 +126,10 @@
 
   --a1-espresso: #211c19;
   --a1-espresso-2: #332b26;
+  /* Full-viewport brochure lightbox backdrop. Pure black concentrates the
+     brochure page; exposed as a semantic A1 token so call sites never use raw
+     palette utilities (PR #1350 review B3). */
+  --a1-overlay: #000000;
   --a1-panel-dark: #221b18;
   --a1-panel-dark-gradient: linear-gradient(180deg, #2e2622 0%, #221b18 100%);
   /* Semantic inline feedback on the dark A1 canvas (AA on #1A1513/#2B2421). */

@@ -356,6 +356,7 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
             },
           ],
           offers: [],
+          pageOfferCount: 0,
           pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
           meta: { asOf: '2026-12-01', nextTransitionAt: '2026-12-01T17:00:00.000Z' },
         }),

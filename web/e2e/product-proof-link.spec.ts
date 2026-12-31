@@ -48,6 +48,7 @@ const campaignDetail = {
   // Production-shaped: the first detail offer page does not include the
   // page-5 offer; it comes from the per-page offers endpoint (#1119).
   offers: [],
+  pageOfferCount: 253,
   pageInfo: { hasMore: true, nextCursor: 'cursor-page-2', limit: 20 },
   meta: base.campaignDetail.meta,
 }
