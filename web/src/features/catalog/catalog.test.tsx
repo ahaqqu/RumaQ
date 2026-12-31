@@ -5312,7 +5312,7 @@ describe('search relevance UI (#999)', () => {
 
     await renderCatalogRoute('/promos?q=sikat%20gigi')
     const heading = await screen.findByRole('heading', {
-      name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
+      name: 'Tidak ada “sikat gigi”. Perawatan Mulut lain yang sedang promo:',
     })
     expect(heading).toBeInTheDocument()
     // A1 wave 2 (#1162): the fallback section heading is cream with a 20px
@@ -5355,7 +5355,7 @@ describe('search relevance UI (#999)', () => {
 
     await renderCatalogRoute('/promos?q=sikat%20gigi&lang=en', { locale: 'en' })
     const heading = await screen.findByRole('heading', {
-      name: 'No "sikat gigi". Other Oral Care promos:',
+      name: 'No “sikat gigi”. Other Oral Care promos:',
     })
     expect(heading).toBeInTheDocument()
     expect(await screen.findByText('Fixture Brand Pasta Gigi Herbal')).toBeInTheDocument()

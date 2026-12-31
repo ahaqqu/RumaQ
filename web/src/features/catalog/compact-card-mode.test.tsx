@@ -224,7 +224,7 @@ describe('compact product card mode (#1105)', () => {
 
     await renderCatalogRoute('/promos?q=sikat%20gigi')
     const heading = await screen.findByRole('heading', {
-      name: 'Tidak ada "sikat gigi". Perawatan Mulut lain yang sedang promo:',
+      name: 'Tidak ada “sikat gigi”. Perawatan Mulut lain yang sedang promo:',
     })
     const section = heading.closest('section') as HTMLElement
     const grid = section.querySelector('div.grid') as HTMLElement

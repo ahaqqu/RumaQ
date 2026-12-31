@@ -1290,7 +1290,7 @@ describe('LiveAdminReviewPage (P5-5)', () => {
     const cand2 = screen.getByTestId(`image-candidate-${IMG_CAND_2}`)
 
     // Default mode: App card view (4:3) -> object-cover object-top + illustrative overlay on cand2 only
-    const appCardBtn = screen.getByRole('button', { name: /Tampilan kartu app \(4:3\)/i })
+    const appCardBtn = screen.getByRole('button', { name: /Tampilan kartu aplikasi \(4:3\)/i })
     const fullPhotoBtn = screen.getByRole('button', { name: /Foto penuh \(utuh\)/i })
     expect(appCardBtn).toHaveAttribute('aria-pressed', 'true')
     expect(within(cand1).getByRole('img')).toHaveClass('object-cover', 'object-top')
