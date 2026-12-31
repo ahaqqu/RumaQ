@@ -36,8 +36,9 @@ Do **not** dispatch subagents or launch any background agents — the entire rev
    - Evidence (concrete code reference or behavior trace, no speculation).
    - Recommended fix.
 6. **Stale pending-draft preflight.** GitHub allows one pending review per user per pull request (its 422 text: "user_id can only have one pending review per pull request"), so a stale PENDING review draft under the authenticated account forces 422s on review-comment creation. List `gh api repos/{owner}/{repo}/pulls/{n}/reviews` and delete any PENDING draft (`gh api -X DELETE repos/{owner}/{repo}/pulls/{n}/reviews/<review_id>`) before posting.
-7. Post **one GitHub review comment per item** — the summary never substitutes for it; every item must exist as an individual comment.
-   - **Mandatory line-anchoring**: every item with any locatable anchor is an inline review comment on its file and line — resolve the diff position from `gh pr diff --patch`, then post via `gh api repos/{owner}/{repo}/pulls/{n}/comments -f body=… -f commit_id=<head-sha> -f path=<path> -F position=<diff-position>`. Each comment quotes or references the offending line so the thread is self-contained.
+7. Post each item as an **individual GitHub review comment** — the summary never substitutes for it.
+   - **Mandatory line-anchoring**: every item with any locatable anchor is an inline review comment on its file and line. Resolve the line from the file at the PR head SHA and confirm it is part of the PR diff; a `position` computed from `gh pr diff --patch` is wrong on multi-commit PRs because that output is a format-patch series. Post all anchorable items in one `COMMENT` review via `gh api --method POST repos/{owner}/{repo}/pulls/{n}/reviews --input -` with a JSON body containing `commit_id` (the PR head SHA), `event: "COMMENT"`, and a `comments` array of `{path, line, side}` objects (`side` is `RIGHT` for added/context lines and `LEFT` for deleted lines; add `start_line`/`start_side` for a range). If an item's exact line is not in the diff, anchor the nearest changed line and say so, or use the PR-level fallback. Each comment quotes or references the offending line so the thread is self-contained.
+   - Build the JSON with `jq` and feed it with `--input -` (or use `-F body=@file` for form fields). NEVER pass `-f body=@file` — `-f` sends the literal string. Validate the payload's `comments[].body` values before posting.
    - Fall back to a **PR-level comment** via `gh api repos/{owner}/{repo}/issues/{n}/comments` only for genuinely unanchorable findings (cross-cutting, process notes); the comment must open with the justification, e.g. "no single anchorable line: …". Never silently drop a finding because anchoring failed.
    - Verify each comment landed (`gh api repos/{owner}/{repo}/pulls/{n}/comments` or `gh pr view --comments`); the completion criterion for posting is "every item ID is present in the PR discussion".
 8. Post one **summary comment** (via `gh api repos/{owner}/{repo}/issues/{n}/comments`) with:
@@ -82,6 +83,8 @@ Reply to individual comments with **accept** or **reject** plus reasoning. To ap
 ## Critical rules
 
 - NEVER post a finding you have not traced end-to-end (same standard as the underlying thermo skills).
+- NEVER compute inline review positions from `gh pr diff --patch` on multi-commit PRs; post inline comments with the reviews API and `{path, line, side}`.
+- NEVER pass `-f body=@file`; use `-F body=@file` or a jq-built JSON payload fed with `--input -`.
 - NEVER skip posting because anchoring failed — justify the PR-level fallback in the comment itself.
 - NEVER let the summary be the only place a finding exists — each item is an individual, line-anchored review comment; the summary indexes.
 - NEVER renumber or reuse item IDs after publication.

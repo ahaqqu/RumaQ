@@ -23,6 +23,7 @@
 - When implementing a complex or unclear plan from a file, follow the `guided-implementation` skill.
 - When data or behaviour has no live users (unshipped features, internal-only tables), prefer the simplest destructive change — no backward-compatibility migration, dual-write window, or compatibility shim; breaking changes are acceptable.
 - When asked to implement a feature or plan, read the matching `docs/plan/*.md` first and check open GitHub Issues and the Delivery Kanban board for current status.
+- When diagnosing, planning, or writing a handoff for a repo, run `git fetch origin`, read `origin/main` instead of the working tree, and search that repo's open and closed issues and PRs for the symptom.
 - Before merging a PR, ensure the GitHub Action succeeds.
 - When a change includes UI changes, pause before unit/e2e tests, commits, pushes, or CI gates, show the owner a screenshot or local preview, and wait for explicit approval; after approval, continue.
 - When creating new shell scripts, add them to `.gitattributes` with `mode=755` and commit the executable bit (`git update-index --chmod=+x` — the attribute alone does not set it): a missing bit fails a direct `./script.sh` run with `Permission denied`, while `bash script.sh` callers still work.
