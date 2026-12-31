@@ -172,13 +172,19 @@ export function usePromoWindow(meta: PublicMetaDto | undefined): PromoWindowStat
   }
 }
 
-export function publicHomeQueryKey(regionId?: string | null, asOf?: string) {
-  return ['public', 'home', { regionId: regionId ?? null, asOf: asOf ?? null }] as const
+export function publicHomeQueryKey(regionId?: string | null, asOf?: string, asOfTo?: string) {
+  return [
+    'public',
+    'home',
+    { regionId: regionId ?? null, asOf: asOf ?? null, asOfTo: asOfTo ?? null },
+  ] as const
 }
 
-export function publicHomeQueryOptions(params: { regionId?: string | null; asOf?: string } = {}) {
+export function publicHomeQueryOptions(
+  params: { regionId?: string | null; asOf?: string; asOfTo?: string } = {}
+) {
   return queryOptions<PublicHomeDto>({
-    queryKey: publicHomeQueryKey(params.regionId, params.asOf),
+    queryKey: publicHomeQueryKey(params.regionId, params.asOf, params.asOfTo),
     networkMode: 'always',
     queryFn: async ({ signal, queryKey }) =>
       withPublicSnapshotFallback(
@@ -186,6 +192,7 @@ export function publicHomeQueryOptions(params: { regionId?: string | null; asOf?
           slice: 'home',
           regionId: params.regionId ?? null,
           asOf: params.asOf,
+          asOfTo: params.asOfTo,
           queryKey,
         },
         async () => {
@@ -202,6 +209,7 @@ export function publicHomeQueryOptions(params: { regionId?: string | null; asOf?
             query: {
               regionId: params.regionId ?? undefined,
               asOf: params.asOf,
+              asOfTo: params.asOfTo,
             },
             signal,
           })
@@ -213,6 +221,8 @@ export function publicHomeQueryOptions(params: { regionId?: string | null; asOf?
 export interface OffersQueryParams {
   regionId?: string | null
   storeSourceId?: string
+  /** Multi-store filter (comma-separated in the API); combined with storeSourceId. */
+  storeSourceIds?: readonly string[]
   campaignId?: string
   productId?: string
   q?: string
@@ -237,6 +247,7 @@ export function publicOffersQueryKey(params: OffersQueryParams = {}) {
     {
       regionId: params.regionId ?? null,
       storeSourceId: params.storeSourceId ?? null,
+      storeSourceIds: params.storeSourceIds ? [...params.storeSourceIds].sort().join(',') : null,
       campaignId: params.campaignId ?? null,
       productId: params.productId ?? null,
       q: params.q ?? null,
@@ -263,6 +274,10 @@ function filterFixtureOffers(items: PublicOfferDto[], params: OffersQueryParams)
   }
   if (params.storeSourceId) {
     result = result.filter((o) => o.storeSourceId === params.storeSourceId)
+  }
+  if (params.storeSourceIds && params.storeSourceIds.length > 0) {
+    const allowed = new Set(params.storeSourceIds)
+    result = result.filter((o) => allowed.has(o.storeSourceId))
   }
   if (params.campaignId) {
     result = result.filter((o) => o.campaignId === params.campaignId)
@@ -317,6 +332,7 @@ export function isDefaultOffersSnapshotParams(params: OffersQueryParams = {}): b
   const sort = params.sort ?? 'ending_soon'
   return (
     !params.storeSourceId &&
+    (params.storeSourceIds === undefined || params.storeSourceIds.length === 0) &&
     !params.campaignId &&
     !params.productId &&
     (params.q === undefined || params.q.trim().length === 0) &&
@@ -357,6 +373,10 @@ export function publicOffersInfiniteQueryOptions(params: OffersQueryParams = {})
           query: {
             regionId: params.regionId ?? undefined,
             storeSourceId: params.storeSourceId,
+            storeSourceIds:
+              params.storeSourceIds && params.storeSourceIds.length > 0
+                ? params.storeSourceIds.join(',')
+                : undefined,
             campaignId: params.campaignId,
             productId: params.productId,
             q: params.q,
@@ -408,6 +428,10 @@ export function publicOffersQueryOptions(params: OffersQueryParams & { cursor?: 
         query: {
           regionId: params.regionId ?? undefined,
           storeSourceId: params.storeSourceId,
+          storeSourceIds:
+            params.storeSourceIds && params.storeSourceIds.length > 0
+              ? params.storeSourceIds.join(',')
+              : undefined,
           campaignId: params.campaignId,
           productId: params.productId,
           q: params.q,

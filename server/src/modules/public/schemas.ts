@@ -29,6 +29,19 @@ const categoryQuerySchema = v.optional(
   )
 )
 
+const uuidPattern = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+
+const storeIdsQuerySchema = v.optional(
+  v.pipe(
+    v.string(),
+    v.maxLength(600),
+    v.regex(
+      new RegExp(`^${uuidPattern}(,${uuidPattern})*$`),
+      'storeSourceIds must be comma-separated UUIDs'
+    )
+  )
+)
+
 export const idPathParamSchema = v.object({
   id: uuidSchema,
 })
@@ -40,11 +53,13 @@ export const metaQuerySchema = v.object({
 export const homeQuerySchema = v.object({
   regionId: v.optional(uuidSchema),
   asOf: v.optional(strictDateSchema),
+  asOfTo: v.optional(strictDateSchema),
 })
 
 export const offersQuerySchema = v.object({
   regionId: v.optional(uuidSchema),
   storeSourceId: v.optional(uuidSchema),
+  storeSourceIds: storeIdsQuerySchema,
   campaignId: v.optional(uuidSchema),
   productId: v.optional(uuidSchema),
   q: v.optional(v.pipe(v.string(), v.maxLength(100))),

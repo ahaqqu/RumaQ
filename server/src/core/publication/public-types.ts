@@ -282,6 +282,11 @@ export interface PublicReadEnvelope<T> {
 export interface QueryPublicOffersInput {
   regionId?: string
   storeSourceId?: string
+  /**
+   * Additional store sources for multi-store filtering: offers from any listed
+   * store are returned. Combined (and deduped) with `storeSourceId`.
+   */
+  storeSourceIds?: readonly string[]
   campaignId?: string
   productId?: string
   q?: string

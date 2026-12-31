@@ -401,7 +401,7 @@
     "/api/v1/home": {
       "get": {
         "operationId": "getApiV1Home",
-        "description": "Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns.",
+        "description": "Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns. When `asOfTo` is also supplied (inclusive, on or after `asOf`), every section covers offers active on at least one day of the inclusive WIB window `asOf..asOfTo` (overlap).",
         "responses": {
           "200": {
             "description": "Home feed for the requested region and effective Jakarta date.",
@@ -1985,6 +1985,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "asOfTo",
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       }
@@ -1992,7 +1999,7 @@
     "/api/v1/offers": {
       "get": {
         "operationId": "getApiV1Offers",
-        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.",
+        "description": "Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. Optional `storeSourceIds` is a comma-separated list of store source UUIDs; offers from any listed store are returned (a single `storeSourceId` combines with the list). First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.",
         "responses": {
           "200": {
             "description": "Paginated current offers matching the filter criteria.",
@@ -3031,6 +3038,15 @@
           },
           {
             "in": "query",
+            "name": "storeSourceIds",
+            "schema": {
+              "type": "string",
+              "maxLength": 600,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})*$"
+            }
+          },
+          {
+            "in": "query",
             "name": "campaignId",
             "schema": {
               "type": "string",
@@ -3124,7 +3140,7 @@
     "/api/v1/campaigns": {
       "get": {
         "operationId": "getApiV1Campaigns",
-        "description": "Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns.",
+        "description": "Cursor-paginated public campaigns classified as current, upcoming, or ended as of the Jakarta date. Brochures whose product list is permanently empty (no non-withdrawn published offer: never published, or every pointer withdrawn) are excluded, so expired brochures stay readable while empty ones are never listed. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns.",
         "responses": {
           "200": {
             "description": "Paginated public campaign summaries.",
@@ -3506,7 +3522,7 @@
     "/api/v1/campaigns/{id}": {
       "get": {
         "operationId": "getApiV1CampaignsById",
-        "description": "Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources.",
+        "description": "Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a brochure whose product list is permanently empty (no non-withdrawn published offer) returns 404 like an unknown source. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources.",
         "responses": {
           "200": {
             "description": "Campaign detail.",

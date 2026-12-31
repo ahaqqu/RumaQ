@@ -1,12 +1,18 @@
 import type { AppLocale } from '../i18n'
 import { resolveCategoryGroup, type CategoryGroupKey } from '../features/catalog/category-groups'
 import type { OfferSort } from './public-queries'
-import { asOptionalSearchString, asOptionalStrictIsoDate, asOptionalUuid } from './search-params'
+import {
+  asOptionalSearchString,
+  asOptionalStrictIsoDate,
+  asOptionalUuid,
+  asOptionalUuidCsv,
+} from './search-params'
 import { formatWibDate, formatWibDateRange } from './truth-formatters'
 
 export interface PromosSearchState {
   q?: string
   region?: string
+  /** Comma-separated store-source UUIDs (multi-toko filter); absent = all stores. */
   store?: string
   /** Inclusive WIB start date (single date when `dateTo` is absent). */
   date?: string
@@ -109,7 +115,7 @@ export function promoDateFilterLabel(
 export function normalizePromoSearch(raw: Record<string, unknown>): PromosSearchState {
   const q = asOptionalSearchString(raw.q)
   const region = asOptionalUuid(raw.region)
-  const store = asOptionalUuid(raw.store)
+  const store = asOptionalUuidCsv(raw.store)
   const { date, dateTo } = canonicalDateFields({ date: raw.date, dateTo: raw.dateTo })
   const rawSort = asOptionalSearchString(raw.sort)
   const category = resolveCategoryGroup(raw.category)

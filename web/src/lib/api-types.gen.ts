@@ -62,7 +62,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns. */
+        /** @description Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns. When `asOfTo` is also supplied (inclusive, on or after `asOf`), every section covers offers active on at least one day of the inclusive WIB window `asOf..asOfTo` (overlap). */
         get: operations["getApiV1Home"];
         put?: never;
         post?: never;
@@ -79,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter. */
+        /** @description Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. Optional `storeSourceIds` is a comma-separated list of store source UUIDs; offers from any listed store are returned (a single `storeSourceId` combines with the list). First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter. */
         get: operations["getApiV1Offers"];
         put?: never;
         post?: never;
@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns. */
+        /** @description Cursor-paginated public campaigns classified as current, upcoming, or ended as of the Jakarta date. Brochures whose product list is permanently empty (no non-withdrawn published offer: never published, or every pointer withdrawn) are excluded, so expired brochures stay readable while empty ones are never listed. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns. */
         get: operations["getApiV1Campaigns"];
         put?: never;
         post?: never;
@@ -113,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources. */
+        /** @description Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a brochure whose product list is permanently empty (no non-withdrawn published offer) returns 404 like an unknown source. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources. */
         get: operations["getApiV1CampaignsById"];
         put?: never;
         post?: never;
@@ -1424,6 +1424,7 @@ export interface operations {
             query?: {
                 regionId?: string;
                 asOf?: string;
+                asOfTo?: string;
             };
             header?: never;
             path?: never;
@@ -1707,6 +1708,7 @@ export interface operations {
             query?: {
                 regionId?: string;
                 storeSourceId?: string;
+                storeSourceIds?: string;
                 campaignId?: string;
                 productId?: string;
                 q?: string;

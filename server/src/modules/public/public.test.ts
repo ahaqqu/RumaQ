@@ -677,7 +677,9 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
       upcomingCardsBody.items.find((campaign) => campaign.campaignId === offerB.campaignId)
     ).toMatchObject({ status: 'upcoming', verifiedOfferCount: 1 })
 
-    // 4. Withdraw both offers -> product status: 'withdrawn', campaign status: 'withdrawn'
+    // 4. Withdraw both offers -> product status: 'withdrawn'; the campaigns'
+    // product lists become permanently empty, so they leave the public
+    // surface entirely (owner rule 2027-01-01: never list an empty brochure).
     const withdrawBatch = await makeApprovedBatch(db, {
       items: [
         { offerId: offerA.offerId, offerVersionId: null, action: 'withdraw' },
@@ -705,10 +707,18 @@ describePg('the public read HTTP API (/api/v1/*)', () => {
     const campWithdrawn = await app.request(
       `http://rumaq.test/api/v1/campaigns/${offerA.campaignId}?asOf=2026-12-05`
     )
-    expect(campWithdrawn.status).toBe(200)
-    const campWithdrawnBody = (await campWithdrawn.json()) as { status: string; offers: unknown[] }
-    expect(campWithdrawnBody.status).toBe('withdrawn')
-    expect(campWithdrawnBody.offers).toEqual([])
+    expect(campWithdrawn.status).toBe(404)
+    expect(campWithdrawn.headers.get('cache-control')).toBe('no-store')
+    const withdrawnCards = await app.request(
+      `http://rumaq.test/api/v1/campaigns?status=all&asOf=2026-12-05&regionId=${src.regionId}`
+    )
+    expect(withdrawnCards.status).toBe(200)
+    const withdrawnCardsBody = (await withdrawnCards.json()) as {
+      items: Array<{ campaignId: string }>
+    }
+    expect(
+      withdrawnCardsBody.items.some((campaign) => campaign.campaignId === offerA.campaignId)
+    ).toBe(false)
 
     // 5. Internal lookup helpers for P3-4 (resolvePublicOffersByIds, resolvePublicProductsByIds, countCurrentKeywordMatches)
     const activeSrc = await makeSource(db)
