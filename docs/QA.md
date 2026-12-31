@@ -21,8 +21,10 @@ Tracking ticket: <issue URL> — read first; safety rules there are absolute.
 Auth: Use only owner-approved QA test accounts (AutQ OIDC); never touch
 pre-existing family/household data. For guest-first surfaces, test without
 signing in first.
-Tooling: Playwright from web/ (@playwright/test); scratch scripts ONLY under
-/tmp/qa-run-<N>/; never modify tracked files.
+Tooling: Playwright from web/ (@playwright/test). Create a fresh run root with
+`mktemp -d /tmp/qa-run-<N>-XXXXXX` and export it as QA_RUN_DIR; never reuse an
+existing path. Scratch scripts and evidence ONLY under $QA_RUN_DIR/; credentials
+ONLY under $QA_RUN_DIR/credentials/. Never modify tracked files.
 Time-box: ~45–60 min active testing, ~75 min total; report honestly what
 was not covered.
 Deliverable: ONE results comment on the ticket (format in docs/QA.md §6),
@@ -53,17 +55,19 @@ Negative (each probe needs an expected response named up front):
 - QA may create/modify/delete ONLY entities it created itself, prefixed `QA-`.
 - NEVER touch pre-existing user, catalog, or household data — read-only browsing only.
 - No load/perf testing; human-pace interactions only.
+- Create the run root with `mktemp -d /tmp/qa-run-<N>-XXXXXX` and never reuse it; keep cookies, tokens, and password/session files ONLY in `$QA_RUN_DIR/credentials/` (mode 700).
+- Every shell that writes credentials must trap EXIT, INT, and TERM to shred the credential files (`shred -u` where available) and remove `$QA_RUN_DIR/credentials/`; sign out the QA session before finishing. If no trap ran, shred and remove the files explicitly.
 - Never read/display `.env` contents; no secrets, tokens, or cookie values in evidence; evidence (screenshots/traces) stays out of git.
 - If a test would be destructive beyond QA's own sandbox, skip and document.
 - Rejected operations (validation failures, `4xx`) are fair game because they persist nothing — verify nothing persisted after each probe.
 
 ## 5. Evidence policy
 
-- Screenshots, traces, console logs, and Playwright results go to `/tmp/qa-run-<N>/evidence/` — never into the repo.
-- Scratch specs live in `/tmp/qa-run-<N>/`; tracked files are never modified by a QA run.
+- Screenshots, traces, console logs, and Playwright results go to `$QA_RUN_DIR/evidence/` — never into the repo.
+- Scratch specs live under `$QA_RUN_DIR/`; tracked files are never modified by a QA run.
 - Reference evidence by absolute path in the results comment.
 - No secrets, tokens, cookie values, or `.env` contents in evidence or comments (cookie metadata such as length/expiry is fine).
-- End-of-run hygiene: sign out and verify any `QA-`-prefixed state left behind is documented in the cleanup statement.
+- End-of-run hygiene: sign out, ensure `$QA_RUN_DIR/credentials/` is shredded and removed (the EXIT/INT/TERM trap must already cover this), and verify any `QA-`-prefixed state left behind is documented in the cleanup statement. Remove `$QA_RUN_DIR/` after triage when the evidence is no longer needed; keep it only when the owner asks.
 
 ## 6. Results comment format (one comment per run)
 

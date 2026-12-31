@@ -9,6 +9,10 @@ description: |
 
 # pr-creation
 
+## Repo adaptation
+
+The paths `docs/TEST_STRATEGY.md` and `scripts/check.sh` are RumaQ-specific. In any other repo, use the test, style, and check entrypoints named by its `AGENTS.md`; a missing RumaQ path is not a failure. Repo-specific rules always win.
+
 ## Workflow
 
 1. Check current state: `git status`, `git log --oneline -5`, and check if a PR already exists for the branch (`gh pr list --head <branch>`).
