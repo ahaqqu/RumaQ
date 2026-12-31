@@ -47,7 +47,7 @@ fi
 
 # The same offline guard battery the CI PR gate runs; changed-paths is
 # included because the selection itself depends on it.
-for suite in deploy-vps migrations changed-paths unit-test-scope e2e-scope reaches ci-scope affected-scope; do
+for suite in deploy-vps migrations changed-paths unit-test-scope e2e-scope reaches ci-scope affected-scope e2e-local; do
   "$ROOT_DIR/scripts/test.sh" "$suite"
 done
 

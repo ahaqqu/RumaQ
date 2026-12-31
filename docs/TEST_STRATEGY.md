@@ -50,7 +50,7 @@ Run a lane locally with the same env vars; coverage includes:
 - **Responsive layout matrix** (`responsive-matrix.spec.ts`) — zero horizontal overflow from `320px` to `1440px`.
 - **Feature & design-system flows** (`a1-home`, `a1-promos`, `a1-campaigns`, `a1-personal`, `a1-shopping-list-flows`, `admin-review-live`, `pantry-gate-c6`, `card-mode-compact`, `product-back-nav`, `product-proof-link`, `product-sticky-bar`, `campaign-page-url`, `shopping-custom-unit`, `route-state`, `fixtures-17`).
 
-Run the per-PR lane locally with the same change-set selection as `web-qa`:
+Run the per-PR lane locally with the same change-set selection as `web-qa` (both read `e2e-scope.sh` through the shared `scripts/github/e2e-selection.sh` parser):
 
 ```bash
 ./scripts/test.sh e2e
@@ -62,7 +62,12 @@ The full nightly matrix (every spec, both locales) is still:
 bun run --cwd web e2e
 ```
 
-Both commands build the fixture bundle unless `E2E_SKIP_BUILD` is set; a prior `./scripts/build.sh` is reused.
+Both commands build the fixture bundle unless `E2E_SKIP_BUILD` is set. `./scripts/build.sh` builds the production bundle without fixtures and is not reused by these lanes; to skip the Playwright rebuild, build the fixture bundle once and set `E2E_SKIP_BUILD=1`:
+
+```bash
+VITE_ENABLE_FIXTURES=true ./scripts/build.sh
+E2E_SKIP_BUILD=1 ./scripts/test.sh e2e
+```
 
 ## Offline CI guards (`scripts/test.sh`)
 
@@ -76,17 +81,18 @@ Both commands build the fixture bundle unless `E2E_SKIP_BUILD` is set; a prior `
 | `./scripts/test.sh e2e-scope`       | PR-lane e2e spec selection: changed-path → spec map, fail-safe full lane, skip classes, map integrity |
 | `./scripts/test.sh ci-scope`        | Docs/non-code fast path skips code gates while still running `vp check`                               |
 | `./scripts/test.sh affected-scope`  | Local `test.sh affected` selection: docs skip, reachable suites, fail-safe unknown path               |
+| `./scripts/test.sh e2e-local`       | Local `test.sh e2e` wrapper: skip, selected-spec forwarding, env, shared e2e verdict/spec parser      |
 
 Run the full offline guard + unit battery with `./scripts/test.sh all`.
 
 ## Scope & fast paths
 
 - `scripts/github/changed-paths.sh` resolves the PR diff (three-dot against base tip).
-- `scripts/github/ci-scope.sh` lets pure docs, `.agents/**`, Markdown, `LICENSE`, and `.gitignore` PRs skip code gates and run only `./scripts/style.sh --check`.
+- `scripts/github/ci-scope.sh` lets pure docs, `.agents/**`, Markdown, `LICENSE`, and `.gitignore` PRs skip code gates and run only `./scripts/style.sh --check`; the `unit/server` and `unit/web` rows in `skippable-paths.txt` carry the same `LICENSE`/`.gitignore` skips, so the split PR lanes and `web-qa` skip those change sets too.
 - `scripts/github/unit-test-scope.sh` runs `server` tests on `server/`, `scripts/`, root manifests, and unknown paths; `web` (and `web-qa`) also runs when `server/openapi/web-api.json` or the SSR/CSP server runtime closure imported by `web/e2e/ssr-csp-server.ts` changes (`platform/http/`, `platform/crypto/`, `platform/log/`, `platform/db/`, `platform/storage/port.ts`, `contract/`, `domain/`, `core/{audit,campaigns,evidence,ingest,market-benchmarks,non-promo-flags,publication,runs,sources}/`, `modules/public/`).
 - `scripts/github/e2e-scope.sh` maps changed `web/` paths to the PR-lane e2e specs whose cover they match (`scripts/github/e2e-spec-map.txt`, first column = spec, remaining columns = `web/src/...` prefixes). A changed web path reaching no cover selects the full PR lane (fail safe), and so does a path outside `web/` that the `unit/web` rows of `skippable-paths.txt` let reach `web-qa` (the SSR/CSP server paths, `scripts/`, root manifests, unknown paths — no cover can describe what they touch); `web/src/*.test.ts(x)`, locale JSON, nightly-only specs and paths the table says cannot reach `web-qa` select nothing. A broken map or table exits non-zero with no verdict, which fails the job. `web/playwright.config.ts` reads the same map for its `E2E_SUITE=pr` testMatch, so lane and selection cannot drift.
 - `scripts/check.sh` checks drift on `server/openapi/{web-api,internal}.json` and `web/src/lib/api-types.gen.ts` (`--all` forces both).
-- `.github/workflows/ci.yml` splits the PR gate into parallel `ci-code` (guards, style, drift, script tests, audits), `ci-server` (web build for the real-dist test + PG17 suite), and `ci-web` (web unit suite + web build) lanes. Each lane resolves its own change scope: `ci-server` and `ci-web` run their suites only when `unit-test-scope` says yes, and `unit server` starts PostgreSQL only on that lane. The required `ci` check aggregates them, and the selected `web-qa` e2e list runs in four parallel shards. Pushes to main still run `./scripts/github/ci.sh` with no argument (`all`), so deploys keep the full gate.
+- `.github/workflows/ci.yml` splits the PR gate into parallel `ci-code` (guards, style, drift, script tests, audits), `ci-server` (web build for the real-dist test + PG17 suite), and `ci-web` (web unit suite + web build) lanes. Each lane resolves its own change scope: `ci-server` and `ci-web` run their suites only when `unit-test-scope` says yes (the unit tables carry the same `LICENSE`/`.gitignore` skip rows as `ci-scope`), and `unit server` starts PostgreSQL only on that lane. The required `ci` check aggregates them, and the selected `web-qa` e2e list runs in four parallel shards. Pushes to main still run `./scripts/github/ci.sh` with no argument (`all`), so deploys keep the full gate.
 
 ## Live smoke & disaster-recovery drills
 
@@ -97,7 +103,7 @@ Run the full offline guard + unit battery with `./scripts/test.sh all`.
 
 - [ ] Code style, lint, and typecheck pass — `./scripts/style.sh --check`
 - [ ] Generated OpenAPI specs and web API types match — `./scripts/check.sh`
-- [ ] Reachable unit suites & offline guards pass — `./scripts/test.sh affected` (CI `ci-code` / `ci-server` / `ci-web` lanes; `./scripts/test.sh unit all` is the full battery)
+- [ ] Reachable unit suites & offline guards pass — `./scripts/test.sh affected` (CI `ci-code` / `ci-server` / `ci-web` lanes; `./scripts/test.sh all` is the full guard + unit battery)
 - [ ] Append-only migration guard passes — `./scripts/test.sh migrations`
 - [ ] Affected E2E / accessibility / SSR-CSP specs pass — `./scripts/test.sh e2e` (CI `web-qa` shards)
 - [ ] Live production smoke (`smoke.yml`) stays green after deploy

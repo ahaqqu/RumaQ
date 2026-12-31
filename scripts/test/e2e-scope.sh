@@ -114,6 +114,8 @@ expect_selection 'locale JSON selects nothing'       skip - web/src/i18n/locales
 expect_selection 'docs select nothing'               skip - docs/TEST_STRATEGY.md
 expect_selection 'server code selects nothing'       skip - server/src/index.ts
 expect_selection 'root markdown selects nothing'     skip - README.md
+expect_selection 'license selects nothing'           skip - LICENSE
+expect_selection 'gitignore selects nothing'         skip - .gitignore
 expect_selection 'android manifest selects nothing'  skip - android/app/src/main/AndroidManifest.xml
 expect_selection 'mixed docs + locale JSON skip'     skip - docs/QA.md web/src/i18n/locales/en.json
 expect_selection 'docs beside server code skip'      skip - docs/QA.md server/src/index.ts

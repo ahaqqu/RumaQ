@@ -27,7 +27,7 @@ cp "$ROOT_DIR/scripts/github/changed-paths.sh" "$ROOT_DIR/scripts/github/ci-scop
   "$tmp/repo/scripts/github/"
 cp "$ROOT_DIR/scripts/github/lib/scope-verdict.sh" "$tmp/repo/scripts/github/lib/"
 
-for suite in deploy-vps migrations changed-paths unit-test-scope e2e-scope reaches ci-scope affected-scope; do
+for suite in deploy-vps migrations changed-paths unit-test-scope e2e-scope reaches ci-scope affected-scope e2e-local; do
   printf '#!/usr/bin/env bash\necho "guard %s"\n' "$suite" >"$tmp/repo/scripts/test/$suite.sh"
   chmod +x "$tmp/repo/scripts/test/$suite.sh"
 done
@@ -44,6 +44,14 @@ if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'skip  affected: docs/non-c
   pass 'docs/non-code skips every unit suite and guard'
 else
   fail "docs/non-code skips every unit suite and guard (exit $code, stdout: ${out:-<empty>})"
+fi
+
+out="$(run_affected 'LICENSE')" && code=0 || code=$?
+if [ "$code" -eq 0 ] && printf '%s' "$out" | grep -q 'skip  affected: docs/non-code' &&
+  ! printf '%s' "$out" | grep -qE '^(guard|unit) '; then
+  pass 'repo meta skips every unit suite and guard'
+else
+  fail "repo meta skips every unit suite and guard (exit $code, stdout: ${out:-<empty>})"
 fi
 
 out="$(run_affected 'web/src/App.tsx')" && code=0 || code=$?

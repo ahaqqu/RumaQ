@@ -140,6 +140,11 @@ echo "=== CI: affected test selection guard ==="
 # ci-scope + unit-test-scope policy, without touching a real suite).
 "$ROOT_DIR/scripts/test.sh" affected-scope
 
+echo "=== CI: local e2e wrapper guard ==="
+# Offline: pins the local `scripts/test.sh e2e` wrapper and the shared
+# e2e verdict/spec parser the web-qa lane uses, without a browser.
+"$ROOT_DIR/scripts/test.sh" e2e-local
+
 echo "=== CI: install server/ ==="
 # server/ is a standalone package with its own lockfile, not a root
 # workspace. The root install's postinstall already ran it; this line keeps

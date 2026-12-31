@@ -5,7 +5,8 @@ set -euo pipefail
 #
 # The `server` suite runs `bun test` from `server/`: `server/`, `scripts/`,
 # root manifests and unknown paths run it; docs, skills, Markdown, `web/`, and
-# legacy v1 directories skip it.
+# legacy v1 directories skip it, and repo meta (`LICENSE`, `.gitignore`) skips
+# it exactly as `ci-scope.sh` does.
 #
 # The `web` suite (and CI's `web-qa` e2e job) runs on `web/`,
 # `server/openapi/web-api.json`, and the server CSP/SSR paths imported by
@@ -60,11 +61,13 @@ expect server 'server lockfile runs'       run  server/bun.lock
 expect server 'test runner runs'           run  scripts/test/unit.sh
 expect server 'workflow runs'              run  .github/workflows/ci.yml
 expect server 'root manifest runs'         run  package.json
-expect server 'unknown path runs'          run  LICENSE
+expect server 'unknown path runs'          run  some/new/dir/file.xyz
 expect server 'docs page skips'            skip docs/ARCHITECTURE.md
 expect server 'skill skips'                skip .agents/skills/code-audit/SKILL.md
 expect server 'automation skips'           skip automation/docker-compose.yml
 expect server 'root markdown skips'        skip README.md
+expect server 'license skips'              skip LICENSE
+expect server 'gitignore skips'            skip .gitignore
 expect server 'backend source skips'       skip backend/src/apps/api.ts
 expect server 'frontend source skips'      skip frontend/src/App.tsx
 expect server 'contract source skips'      skip contract/src/index.ts
@@ -102,11 +105,13 @@ expect web 'server admin module skips'     skip server/src/modules/admin/helpers
 expect web 'test runner runs'              run  scripts/test/unit.sh
 expect web 'workflow runs'                 run  .github/workflows/ci.yml
 expect web 'root manifest runs'            run  package.json
-expect web 'unknown path runs'             run  LICENSE
+expect web 'unknown path runs'             run  some/new/dir/file.xyz
 expect web 'docs page skips'               skip docs/ARCHITECTURE.md
 expect web 'skill skips'                   skip .agents/skills/code-audit/SKILL.md
 expect web 'automation skips'              skip automation/docker-compose.yml
 expect web 'root markdown skips'           skip README.md
+expect web 'license skips'                 skip LICENSE
+expect web 'gitignore skips'               skip .gitignore
 expect web 'backend source skips'          skip backend/src/apps/api.ts
 expect web 'frontend source skips'         skip frontend/src/App.tsx
 expect web 'contract source skips'         skip contract/src/index.ts

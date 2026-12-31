@@ -213,28 +213,7 @@ jobs:
         if: steps.web-scope.outputs.run == 'true'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          out="$(bash ./scripts/github/e2e-scope.sh)" || {
-            echo "e2e-scope gate errored"
-            exit 1
-          }
-          echo "e2e-scope: $out"
-          verdict_word="${out%%[[:space:]]*}"
-          case "$verdict_word" in
-            run)
-              specs="$(printf '%s\n' "$out" | tail -n +2 | tr '\n' ' ')"
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              echo "specs=$specs" >> "$GITHUB_OUTPUT"
-              ;;
-            skip)
-              echo "run=false" >> "$GITHUB_OUTPUT"
-              echo "e2e: skipped for this change set"
-              ;;
-            *)
-              echo "unknown e2e-scope verdict: $out"
-              exit 1
-              ;;
-          esac
+        run: bash ./scripts/github/e2e-selection.sh --github-output
 
       - if: steps.web-scope.outputs.run == 'true' && steps.e2e-scope.outputs.run == 'true'
         uses: oven-sh/setup-bun@v2

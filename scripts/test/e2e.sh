@@ -7,27 +7,21 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT_DIR/scripts/lib/quiet.sh"
+. "$ROOT_DIR/scripts/github/e2e-selection.sh"
 
 out="$(bash "$ROOT_DIR/scripts/github/e2e-scope.sh")" || {
   echo "  FAIL  e2e-scope gate errored" >&2
   exit 1
 }
-verdict=${out%%[[:space:]]*}
-case "$verdict" in
-  run)
-    specs="$(printf '%s\n' "$out" | tail -n +2 | tr '\n' ' ')"
-    if [ -z "$specs" ]; then
-      echo "  FAIL  e2e-scope selected no specs" >&2
-      exit 1
-    fi
-    ;;
+if ! e2e_selection_parse "$out"; then
+  echo "  FAIL  e2e-scope $E2E_SELECTION_ERROR: $out" >&2
+  exit 1
+fi
+case "$E2E_SELECTION_VERDICT" in
+  run) specs=$E2E_SELECTION_SPECS ;;
   skip)
-    printf '  skip  %s\n' "${out#skip }"
+    printf '  skip  %s\n' "$E2E_SELECTION_REASON"
     exit 0
-    ;;
-  *)
-    echo "  FAIL  e2e-scope printed no verdict: $out" >&2
-    exit 1
     ;;
 esac
 
