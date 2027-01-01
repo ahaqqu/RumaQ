@@ -33,7 +33,7 @@ import {
   type PromosSearchState,
 } from '../../lib/promo-search'
 import { withPreservedQueryParams } from '../../lib/query-params'
-import { isUuid } from '../../lib/search-params'
+import { asOptionalUuidCsv } from '../../lib/search-params'
 import { DatePickerModal } from './DatePickerModal'
 import {
   CATEGORY_GROUPS,
@@ -191,11 +191,11 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     const mergedQ = readQuery(merged.q)
     if (mergedQ.length > 0) clean.q = mergedQ
     if (typeof merged.region === 'string' && merged.region) clean.region = merged.region
-    // Multi-toko: keep only valid UUID entries, deduped, in canonical order.
-    const mergedStoreIds = (readOptionalString(merged.store) ?? '')
-      .split(',')
-      .filter((id) => isUuid(id.trim()))
-    if (mergedStoreIds.length > 0) clean.store = [...new Set(mergedStoreIds)].join(',')
+    // Multi-toko: the canonical CSV rule (valid UUID entries only, deduped,
+    // order kept) lives in `asOptionalUuidCsv` — same helper as the route
+    // validator, so one acceptance rule serves both (#1354 review B3).
+    const cleanStore = asOptionalUuidCsv(readOptionalString(merged.store))
+    if (cleanStore !== undefined) clean.store = cleanStore
     const mergedDate = promoDateFilterToSearch(
       normalizePromoDateFilter({ date: merged.date, dateTo: merged.dateTo })
     )

@@ -143,7 +143,7 @@ export function PasarCommodityCard({
           <Link
             to="/pasar/$slug"
             params={{ slug: commodity.slug }}
-            className="relative inline-flex items-center text-xs font-extrabold text-berry-deep hover:underline after:absolute after:-inset-y-3 after:-inset-x-2 after:content-['']"
+            className="relative inline-flex items-center text-xs font-extrabold text-berry-deep hover:underline after:absolute after:-inset-y-3.5 after:-inset-x-2 after:content-['']"
           >
             {t('pasar.viewPriceChart')}
           </Link>
