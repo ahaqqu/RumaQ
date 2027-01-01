@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
-import { ArrowLeft, Database, Info } from 'lucide-react'
+import { ArrowLeft, Database } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 import { getStatusBadgeDefinition, type CommodityStatusKind } from './pasar-utils'
@@ -54,7 +54,10 @@ export function PasarInfoPage() {
 
   return (
     <article className="mx-auto max-w-3xl space-y-6">
-      <div>
+      {/* Kembali hugs the page top and the title block (owner refinement
+          2027-01-01); the info chip above the h1 is gone — it only repeated
+          the page title. */}
+      <div className="-mt-2">
         <Link
           to="/pasar"
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] text-xs font-bold text-a1-cream-2 transition-colors hover:text-a1-gold-hi"
@@ -62,18 +65,14 @@ export function PasarInfoPage() {
           <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
           <span>{t('pasar.info.backToPasar')}</span>
         </Link>
-      </div>
 
-      <header className="space-y-2">
-        <div className="inline-flex items-center gap-2 rounded-full border border-a1-gold-line-mid bg-a1-wash-on-dark px-3 py-1 text-xs font-bold text-a1-cream">
-          <Info className="h-4 w-4 text-gold" aria-hidden="true" />
-          <span>{t('pasar.info.badge')}</span>
-        </div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
-          {t('pasar.info.title')}
-        </h1>
-        <p className="text-sm text-a1-muted">{t('pasar.info.subtitle')}</p>
-      </header>
+        <header className="mt-1 space-y-2">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-a1-cream sm:text-[2rem]">
+            {t('pasar.info.title')}
+          </h1>
+          <p className="text-sm text-a1-muted">{t('pasar.info.subtitle')}</p>
+        </header>
+      </div>
 
       <div className="space-y-4">
         {/* Section 1: Interactive Annotated Example Card */}

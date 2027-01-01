@@ -30,18 +30,13 @@ const copyFor = (locale: E2ELocale) => {
   return {
     pickDate: copy(locale, 'promos.pickDate'),
     modalTitle: catalog.promosDateModalTitle,
-    descSingle: catalog.promosDateModalDesc,
-    descRange: catalog.promosDateModalDescRange,
-    modeLabel: catalog.promosDateModeLabel,
-    modeSingle: catalog.promosDateModeSingle,
-    modeRange: catalog.promosDateModeRange,
     applySingle: catalog.promosApplyDate,
     applyRange: catalog.promosDateApplyRange,
     clear: catalog.promosClearDate,
     today: catalog.promosToday,
     next7: catalog.promosDatePresetNext7,
     summaryEmpty: catalog.promosDateRangeSummaryEmpty,
-    summaryStart: catalog.promosDateRangeSummaryStart,
+    summarySingleHint: catalog.promosDateRangeSingleHint,
     summaryComplete: catalog.promosDateRangeSummaryComplete,
     nextMonth: catalog.promosNextMonth,
     prevMonth: catalog.promosPrevMonth,
@@ -215,19 +210,14 @@ test.describe('Promos date-range mode (#1140)', () => {
         await gotoWithLocale(page, '/promos?fixture=one', locale)
         await expect(page.getByText('Sania Minyak Goreng Pouch')).toBeVisible()
 
-        // Open in single mode (window first month: November 2026).
+        // Open the unified picker (window first month: November 2026).
         await page.getByRole('button', { name: ui.pickDate, exact: true }).click()
         const dialog = page.getByRole('dialog')
         await expect(dialog).toBeVisible()
         await expect(dialog.getByRole('heading', { name: ui.modalTitle })).toBeVisible()
-        await expect(dialog).toHaveAccessibleDescription(ui.descSingle)
-        const singleRadio = dialog.getByRole('radio', { name: ui.modeSingle })
-        const rangeRadio = dialog.getByRole('radio', { name: ui.modeRange })
-        await expect(singleRadio).toHaveAttribute('aria-checked', 'true')
-        await expect(rangeRadio).toHaveAttribute('aria-checked', 'false')
+        await expect(dialog.getByRole('radiogroup')).toHaveCount(0)
         await expect(dialog.getByRole('button', { name: ui.applySingle })).toBeVisible()
         await expect(dialog.getByRole('button', { name: ui.applyRange })).toHaveCount(0)
-        await expect(dialog.getByRole('radiogroup', { name: ui.modeLabel })).toBeVisible()
         await expect(dialog.getByText('November 2026')).toBeVisible()
         await expectNoHorizontalOverflow(page, `single modal ${labelRoot}`)
         await expectNoSub12pxTextInDialog(page, `single modal ${labelRoot}`)
@@ -235,25 +225,20 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expectZeroCriticalOrSerious(page, `single modal ${labelRoot}`)
         await capture(page, viewport.label, locale, 'range-modal-single')
 
-        // Switch to range mode explicitly (does not apply).
-        await rangeRadio.click()
-        await expect(rangeRadio).toHaveAttribute('aria-checked', 'true')
-        await expect(singleRadio).toHaveAttribute('aria-checked', 'false')
-        await expect(dialog).toHaveAccessibleDescription(ui.descRange)
+        // Empty draft: the single-date apply is visible, disabled, and the
+        // status line asks for a start day.
+        const applySingle = dialog.getByRole('button', { name: ui.applySingle })
         await expect(dialog.getByRole('status')).toHaveText(ui.summaryEmpty)
-        const applyRange = dialog.getByRole('button', { name: ui.applyRange })
-        await expect(applyRange).toBeDisabled()
-        await expect(applyRange).toHaveAttribute('aria-disabled', 'true')
+        await expect(applySingle).toBeDisabled()
+        await expect(applySingle).toHaveAttribute('aria-disabled', 'true')
         await expectNoHorizontalOverflow(page, `range empty modal ${labelRoot}`)
         await expectZeroCriticalOrSerious(page, `range empty modal ${labelRoot}`)
         await capture(page, viewport.label, locale, 'range-modal-range-empty')
 
-        // Start selected: berry endpoint, live summary, apply still disabled.
+        // Start selected: berry endpoint, live guidance, start-only apply enabled.
         await dayButton(page, RANGE_FROM, locale).click()
-        await expect(dialog.getByRole('status')).toHaveText(
-          ui.summaryStart(formatWibDate(RANGE_FROM, locale))
-        )
-        await expect(applyRange).toBeDisabled()
+        await expect(dialog.getByRole('status')).toHaveText(ui.summarySingleHint)
+        await expect(applySingle).toBeEnabled()
         const startCell = dayButton(page, RANGE_FROM, locale)
         await expect(startCell).toHaveAttribute('aria-pressed', 'true')
         await expect(startCell).toHaveClass(/a1-berry-cta-active/)
@@ -271,6 +256,7 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expect(dialog.getByRole('status')).toHaveText(
           ui.summaryComplete(formatWibDateRange(RANGE_FROM, RANGE_TO, locale))
         )
+        const applyRange = dialog.getByRole('button', { name: ui.applyRange })
         await expect(applyRange).toBeEnabled()
         await expect(applyRange).not.toHaveAttribute('aria-disabled')
         await expect(dayButton(page, RANGE_TO, locale)).toHaveClass(/a1-berry-cta-active/)
@@ -298,7 +284,7 @@ test.describe('Promos date-range mode (#1140)', () => {
         await capture(page, viewport.label, locale, 'range-cross-month-start')
 
         // Apply: closes, writes both URL keys, shows trigger/chip/count.
-        await applyRange.click()
+        await dialog.getByRole('button', { name: ui.applyRange }).click()
         await expect(dialog).toHaveCount(0)
         await expect(page).toHaveURL(new RegExp(`[?&]date=${RANGE_FROM}&dateTo=${RANGE_TO}(&|$)`))
         const compactRange = formatWibDateRange(RANGE_FROM, RANGE_TO, locale, { year: false })
@@ -343,25 +329,39 @@ test.describe('Promos date-range mode (#1140)', () => {
         await expectZeroCriticalOrSerious(page, `range zero ${labelRoot}`)
         await capture(page, viewport.label, locale, 'range-zero-result', true)
 
-        // Home shares the modal but stays single-date only.
+        // Home shares the same unified picker (range-capable, no mode switch).
         await gotoWithLocale(page, '/?fixture=one', locale)
         await expect(page.getByRole('button', { name: ui.pickDate, exact: true })).toBeVisible()
         await page.getByRole('button', { name: ui.pickDate, exact: true }).click()
         const homeDialog = page.getByRole('dialog')
         await expect(homeDialog).toBeVisible()
         await expect(homeDialog.getByRole('radiogroup')).toHaveCount(0)
-        await expect(homeDialog.getByRole('button', { name: ui.modeSingle })).toHaveCount(0)
-        await expect(homeDialog.getByRole('button', { name: ui.modeRange })).toHaveCount(0)
         await expect(homeDialog.getByRole('button', { name: ui.applyRange })).toHaveCount(0)
         await expect(homeDialog.getByRole('button', { name: ui.applySingle })).toBeVisible()
-        await expect(homeDialog.getByRole('button', { name: ui.next7 })).toHaveCount(0)
+        // Presets exist only while today sits inside the fixture's promo
+        // window; the unified picker itself is date-independent (owner pass
+        // 2027-01-01 — mirrors the unit suite's window-aware expectations).
+        const fixtureOneRange = getCatalogFixture('one').meta.promoRange
+        const todayIso = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Jakarta',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date())
+        const todayInWindow =
+          fixtureOneRange !== null &&
+          todayIso >= fixtureOneRange.from &&
+          todayIso <= fixtureOneRange.to
+        if (todayInWindow) {
+          await expect(homeDialog.getByRole('button', { name: ui.next7 })).toBeVisible()
+        } else {
+          await expect(homeDialog.getByRole('button', { name: ui.next7 })).toHaveCount(0)
+        }
         const homeFooterPosition = await homeDialog
           .getByRole('button', { name: ui.applySingle })
           .locator('..')
           .evaluate((el) => window.getComputedStyle(el).position)
-        expect(homeFooterPosition, `Home footer should not be sticky at ${labelRoot}`).not.toBe(
-          'sticky'
-        )
+        expect(homeFooterPosition, `Home footer should be sticky at ${labelRoot}`).toBe('sticky')
         await expectNoHorizontalOverflow(page, `home modal ${labelRoot}`)
         await expectNoSub12pxTextInDialog(page, `home modal ${labelRoot}`)
         await expectTouchTargets44(page, `home modal ${labelRoot}`)
@@ -386,8 +386,7 @@ test.describe('Promos date-range mode (#1140)', () => {
       await gotoWithLocale(page, '/promos?fixture=one', 'id')
       await page.getByRole('button', { name: ui.pickDate, exact: true }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('radio', { name: ui.modeRange }).click()
-      await expectStickyFooterReachable(page, ui.applyRange, label)
+      await expectStickyFooterReachable(page, ui.applySingle, label)
       await expectNoHorizontalOverflow(page, `short modal ${label}`)
       await expectTouchTargets44(page, `short modal ${label}`)
       await capture(page, viewport.label, 'id', 'range-modal-short')
@@ -405,7 +404,7 @@ test.describe('Promos date-range mode (#1140)', () => {
     }
   })
 
-  test('mode radiogroup keyboard, Escape focus restore and deep-link hydration (#1140)', async ({
+  test('day keyboard selection, Escape focus restore and deep-link hydration (#1140)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -419,21 +418,9 @@ test.describe('Promos date-range mode (#1140)', () => {
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    const singleRadio = dialog.getByRole('radio', { name: ui.modeSingle })
-    const rangeRadio = dialog.getByRole('radio', { name: ui.modeRange })
-    await singleRadio.focus()
-    await expect(singleRadio).toHaveAttribute('tabindex', '0')
-    await expect(rangeRadio).toHaveAttribute('tabindex', '-1')
-    await page.keyboard.press('ArrowRight')
-    await expect(rangeRadio).toBeFocused()
-    await expect(rangeRadio).toHaveAttribute('aria-checked', 'true')
-    await expect(rangeRadio).toHaveAttribute('tabindex', '0')
-    await expect(singleRadio).toHaveAttribute('tabindex', '-1')
-    await page.keyboard.press('ArrowLeft')
-    await expect(singleRadio).toBeFocused()
-    await expect(singleRadio).toHaveAttribute('aria-checked', 'true')
+    await expect(dialog.getByRole('radiogroup')).toHaveCount(0)
 
-    // Enter on a focused day selects it; Tab reaches the mode switch and footer.
+    // Enter on a focused day selects it; Tab reaches the summary and footer.
     const day = dayButton(page, RANGE_FROM, 'id')
     await day.focus()
     await page.keyboard.press('Enter')
@@ -459,10 +446,6 @@ test.describe('Promos date-range mode (#1140)', () => {
     await expect(page.getByText(countLine('id', { range: fullRange }))).toBeVisible()
     await page.getByRole('button', { name: compactRange, exact: true }).click()
     const reopened = page.getByRole('dialog')
-    await expect(reopened.getByRole('radio', { name: COPY.id.modeRange })).toHaveAttribute(
-      'aria-checked',
-      'true'
-    )
     await expect(dayButton(page, RANGE_FROM, 'id')).toHaveAttribute('aria-pressed', 'true')
     await expect(reopened.getByRole('button', { name: COPY.id.applyRange })).toBeEnabled()
     await page.keyboard.press('Escape')
@@ -531,7 +514,6 @@ test.describe('Promos date-range mode (#1140)', () => {
     await expect(page.getByTestId('offer-tile').first()).toBeVisible()
     await page.getByRole('button', { name: COPY.id.pickDate, exact: true }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('radio', { name: COPY.id.modeRange }).click()
     const todayPreset = dialog.getByRole('button', { name: COPY.id.today, exact: true })
     const next7Preset = dialog.getByRole('button', { name: COPY.id.next7, exact: true })
     await expect(todayPreset).toBeVisible()

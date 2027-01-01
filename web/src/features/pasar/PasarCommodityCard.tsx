@@ -24,7 +24,8 @@ export interface PasarCommodityCardProps {
  * Expandable `.a1-panel` commodity card (#1276):
  * - Collapsed (default): tappable commodity name (`/pasar/$slug`), ONE unified
  *   status pill, rounded-100 retail price (`Rp X / unit`), secondary `Pasar induk`
- *   line directly underneath when available, optional `Acuan DKI` chip, and 44x44 toggle.
+ *   line directly underneath when available, optional `Acuan DKI` chip, and a
+ *   compact toggle with an extended 44px hit box.
  * - Expanded: `Beli eceran` ¼ kg / ½ kg strip, plain `Patokan normal` guide (no
  *   regulatory/source jargon), and `Lihat grafik harga →` link to `/pasar/$slug`.
  */
@@ -48,16 +49,19 @@ export function PasarCommodityCard({
   const normalGuide = formatPlainNormalGuide(commodity.regulation, commodity.baseUnit, locale)
 
   return (
+    // Compact padding (owner refinement 2027-01-01) so the list shows more
+    // commodities; the 44px touch targets survive via extended `after` hit
+    // boxes instead of 44px rows.
     <article
       data-testid={`pasar-card-${commodity.slug}`}
-      className="a1-panel rounded-2xl px-3.5 py-3 text-ink"
+      className="a1-panel rounded-2xl px-3 py-2 text-ink"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="min-w-0 font-display text-[15px] font-bold leading-snug text-ink">
           <Link
             to="/pasar/$slug"
             params={{ slug: commodity.slug }}
-            className="-my-1 inline-flex min-h-[44px] items-center py-1 hover:text-berry-deep hover:underline"
+            className="relative inline-flex items-center rounded-lg py-0.5 hover:text-berry-deep hover:underline after:absolute after:-inset-y-2.5 after:-inset-x-2 after:content-['']"
           >
             {displayName}
           </Link>
@@ -72,7 +76,7 @@ export function PasarCommodityCard({
         </span>
       </div>
 
-      <div className="mt-1 flex items-center justify-between gap-2">
+      <div className="mt-0.5 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-baseline gap-1">
             {roundedPrice !== null ? (
@@ -109,7 +113,7 @@ export function PasarCommodityCard({
             aria-controls={detailId}
             aria-label={t('pasar.cardDetailAria', { name: displayName })}
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+            className="relative inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-2 transition-colors after:absolute after:-inset-2 after:content-[''] hover:bg-surface-2 hover:text-ink"
           >
             <ChevronDown
               className={cn('h-4 w-4 transition-transform duration-150', expanded && 'rotate-180')}
@@ -120,9 +124,9 @@ export function PasarCommodityCard({
       </div>
 
       {expanded ? (
-        <div id={detailId} className="mt-2.5 space-y-2 border-t border-line-2 pt-2.5">
+        <div id={detailId} className="mt-2 space-y-2 border-t border-line-2 pt-2">
           {portions ? (
-            <p className="tabular-nums rounded-xl bg-surface-2 px-3 py-2 text-xs font-bold text-ink">
+            <p className="tabular-nums rounded-xl bg-surface-2 px-2.5 py-1.5 text-xs font-bold text-ink">
               {t('pasar.retailPortions', {
                 quarter: formatIdr(portions.quarterKg, locale),
                 half: formatIdr(portions.halfKg, locale),
@@ -136,15 +140,13 @@ export function PasarCommodityCard({
             </p>
           ) : null}
 
-          <div className="-mb-2">
-            <Link
-              to="/pasar/$slug"
-              params={{ slug: commodity.slug }}
-              className="inline-flex min-h-[44px] items-center text-xs font-extrabold text-berry-deep hover:underline"
-            >
-              {t('pasar.viewPriceChart')}
-            </Link>
-          </div>
+          <Link
+            to="/pasar/$slug"
+            params={{ slug: commodity.slug }}
+            className="relative inline-flex items-center text-xs font-extrabold text-berry-deep hover:underline after:absolute after:-inset-y-3.5 after:-inset-x-2 after:content-['']"
+          >
+            {t('pasar.viewPriceChart')}
+          </Link>
         </div>
       ) : null}
     </article>

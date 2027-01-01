@@ -232,7 +232,7 @@ export function AppShell({ children }: AppShellProps) {
           // 2026-12-27, replacing the mockup's porcelain tile and sparkle.
           // No divider under the top bar (owner review). Brand lockup only
           // (#997): Profil and Favorit stay in the bottom bar.
-          <header className="a1-topbar px-4 pb-1.5 pt-3.5">
+          <header className="a1-topbar px-4 pb-1 pt-2">
             <Link
               to="/"
               className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 rounded-[14px] px-0.5 pr-1"
@@ -253,7 +253,7 @@ export function AppShell({ children }: AppShellProps) {
           <div
             role="search"
             aria-label={t('nav.searchLandmark')}
-            className="a1-searchwrap sticky top-0 z-30 px-4 pb-2.5 pt-2"
+            className="a1-searchwrap sticky top-0 z-30 px-4 pb-2.5 pt-1"
           >
             <GlobalSearchBar />
           </div>

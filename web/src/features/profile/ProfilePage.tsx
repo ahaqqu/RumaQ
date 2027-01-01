@@ -233,7 +233,9 @@ export function ProfilePage({ onOpenImportPreview }: ProfilePageProps) {
   const localItemsText = t('profile.clearLocalItems', { count: localShoppingCount })
 
   return (
-    <div className="space-y-6">
+    // Tighter card rhythm (owner refinement 2027-01-01): 16px between panels
+    // shows more of the actual content above the fold than the old 24px.
+    <div className="space-y-4">
       {/* The bottom tab already labels this page, so the title block stays
           screen-reader-only at every width (owner refinement 2026-12-27). */}
       <header className="sr-only space-y-1">

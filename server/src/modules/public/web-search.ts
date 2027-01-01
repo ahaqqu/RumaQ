@@ -190,17 +190,34 @@ export function parseRouteSearch(c: Context): Record<string, unknown> {
 }
 
 // Mirrors web/src/routes/index.tsx `validateHomeSearch` so the server render
-// uses the same `?date=` the client router will validate after hydration
-// (#1116 QA: #418 on `/?date=...` when the SSR URL dropped the date).
-export function parseHomeSearch(c: Context): { date?: string } {
+// uses the same `?date=`/`?dateTo=` the client router will validate after
+// hydration (#1116 QA: #418 on `/?date=...` when the SSR URL dropped the
+// date). The inclusive range end only counts when a start date exists; a
+// degenerate `date===dateTo` collapses to the single date and a reversed pair
+// is swapped so `date <= dateTo`, both like the client's
+// `normalizePromoDateFilter`/`canonicalDateFields` (#1140; #1354 review A2 —
+// an unordered pair must never reach `daterange(lower > upper)` as a PG 22000
+// SSR 500). Legacy `from`/`to` coalesce the first PRESENT key raw like the
+// client's `raw.date ?? raw.to ?? raw.from`: a present-but-invalid winner
+// drops the filter instead of falling through to a later key (#1354 review A4).
+export function parseHomeSearch(c: Context): { date?: string; dateTo?: string } {
   const search = parseRouteSearch(c)
   const read = (value: unknown): string | undefined => {
     if (typeof value !== 'string') return undefined
     const text = value.trim()
     return text.length > 0 && isStrictIsoDate(text) ? text : undefined
   }
-  const date = read(search.date) ?? read(search.to) ?? read(search.from)
-  return date === undefined ? {} : { date }
+  const winner =
+    search.date !== undefined ? search.date : search.to !== undefined ? search.to : search.from
+  const date = read(winner)
+  if (date === undefined) {
+    return {}
+  }
+  const rawDateTo = read(search.dateTo)
+  if (rawDateTo === undefined || rawDateTo === date) {
+    return { date }
+  }
+  return rawDateTo < date ? { date: rawDateTo, dateTo: date } : { date, dateTo: rawDateTo }
 }
 
 function parseSsrEvidenceBbox(raw: unknown): string | undefined {

@@ -1213,6 +1213,8 @@ function currentOfferWhereSql(
     ignoreValidity?: boolean
     regionId: string | null
     storeSourceId?: string | null
+    /** Multi-store filter: offers from any listed store source. */
+    storeIds?: readonly string[]
     campaignId?: string | null
     campaignRevisionId?: string | null
     productId?: string | null
@@ -1244,6 +1246,11 @@ function currentOfferWhereSql(
         and r2.retailer_region_id = ${opts.regionId}::uuid
     ))
     ${opts.storeSourceId ? tx`and c.store_source_id = ${opts.storeSourceId}::uuid` : tx``}
+    ${
+      opts.storeIds && opts.storeIds.length > 0
+        ? tx`and c.store_source_id = any(${opts.storeIds}::uuid[])`
+        : tx``
+    }
     ${opts.campaignId ? tx`and c.id = ${opts.campaignId}::uuid` : tx``}
     ${opts.campaignRevisionId ? tx`and ov.campaign_revision_id = ${opts.campaignRevisionId}::uuid` : tx``}
     ${opts.productId ? tx`and ov.product_id = ${opts.productId}::uuid` : tx``}
@@ -1526,15 +1533,30 @@ export async function getPublicHome(
   input: {
     regionId?: string
     asOf?: string
+    /**
+     * Inclusive range end paired with `asOf` (#1140): every section covers
+     * offers active on at least one day of the WIB window `asOf..asOfTo`
+     * (overlap). A degenerate range collapses to the single-date path.
+     */
+    asOfTo?: string
     now?: Date
     publicEvidenceBaseUrl?: string | null
   } = {}
 ): Promise<PublicReadEnvelope<PublicHomeResponse>> {
   const regionId = input.regionId ?? null
+  // Same degenerate-range collapse as the offers endpoint (#1140).
+  const effectiveAsOfTo =
+    input.asOf !== undefined && input.asOfTo !== undefined && input.asOfTo !== input.asOf
+      ? input.asOfTo
+      : undefined
   return sql.begin('read only', async (tx) => {
     const clock = await readVersionClock(tx, input.asOf, input.now)
     const scopeStats = await readScopeStats(tx, regionId)
-    const predicate = currentOfferWhereSql(tx, { effectiveAsOf: clock.effectiveAsOf, regionId })
+    const predicate = currentOfferWhereSql(tx, {
+      effectiveAsOf: clock.effectiveAsOf,
+      effectiveAsOfTo,
+      regionId,
+    })
 
     const [countRow] = await tx`
       select
@@ -1646,7 +1668,7 @@ export async function getPublicHome(
     const etag = computePublicationEtag(
       clock,
       'GET:/api/v1/home',
-      { regionId, asOf: input.asOf ?? null },
+      { regionId, asOf: input.asOf ?? null, asOfTo: effectiveAsOfTo ?? null },
       input.publicEvidenceBaseUrl
     )
     return { data, etag, nextTransitionAt: clock.nextTransitionAt }
@@ -1660,6 +1682,7 @@ async function readOfferFallback(
     effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId: string | null
+    storeIds?: readonly string[]
     campaignId: string | null
     productId: string | null
     memberOnly: boolean
@@ -1673,6 +1696,7 @@ async function readOfferFallback(
     effectiveAsOfTo: opts.effectiveAsOfTo,
     regionId: opts.regionId,
     storeSourceId: opts.storeSourceId,
+    storeIds: opts.storeIds,
     campaignId: opts.campaignId,
     productId: opts.productId,
     memberOnly: opts.memberOnly,
@@ -1709,6 +1733,7 @@ async function readOfferCategoryCounts(
     effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId: string | null
+    storeIds?: readonly string[]
     campaignId: string | null
     productId: string | null
     memberOnly: boolean
@@ -1721,6 +1746,7 @@ async function readOfferCategoryCounts(
     effectiveAsOfTo: opts.effectiveAsOfTo,
     regionId: opts.regionId,
     storeSourceId: opts.storeSourceId,
+    storeIds: opts.storeIds,
     campaignId: opts.campaignId,
     productId: opts.productId,
     memberOnly: opts.memberOnly,
@@ -1750,6 +1776,7 @@ async function readOfferSuggestions(
     effectiveAsOfTo?: string
     regionId: string | null
     storeSourceId: string | null
+    storeIds?: readonly string[]
     campaignId: string | null
     productId: string | null
     memberOnly: boolean
@@ -1763,6 +1790,7 @@ async function readOfferSuggestions(
       effectiveAsOfTo: opts.effectiveAsOfTo,
       regionId: opts.regionId,
       storeSourceId: opts.storeSourceId,
+      storeIds: opts.storeIds,
       campaignId: opts.campaignId,
       productId: opts.productId,
       memberOnly: opts.memberOnly,
@@ -1793,7 +1821,16 @@ export async function queryPublicOffers(
   const sort: OfferSort = input.sort ?? (expandedTokens.length > 0 ? 'relevance' : 'ending_soon')
   const decodedCursor = decodeOfferCursor(input.cursor, sort)
   const regionId = input.regionId ?? null
-  const storeSourceId = input.storeSourceId ?? null
+  // Multi-store filter: the single id and the list combine into one deduped
+  // array; empty means unfiltered.
+  const storeIds = [
+    ...new Set(
+      [input.storeSourceId, ...(input.storeSourceIds ?? [])].filter(
+        (id): id is string => typeof id === 'string' && id.length > 0
+      )
+    ),
+  ]
+  const storeSourceId = storeIds.length === 1 ? storeIds[0] : null
   const campaignId = input.campaignId ?? null
   const productId = input.productId ?? null
   const memberOnly = input.memberOnly === true
@@ -1831,6 +1868,7 @@ export async function queryPublicOffers(
       effectiveAsOfTo,
       regionId,
       storeSourceId,
+      storeIds,
       campaignId,
       productId,
       memberOnly,
@@ -1854,6 +1892,7 @@ export async function queryPublicOffers(
         effectiveAsOfTo,
         regionId,
         storeSourceId,
+        storeIds,
         campaignId,
         productId,
         memberOnly,
@@ -1972,6 +2011,7 @@ export async function queryPublicOffers(
           effectiveAsOfTo,
           regionId,
           storeSourceId,
+          storeIds,
           campaignId,
           productId,
           memberOnly,
@@ -1990,6 +2030,7 @@ export async function queryPublicOffers(
           effectiveAsOfTo,
           regionId,
           storeSourceId,
+          storeIds,
           campaignId,
           productId,
           memberOnly,
@@ -2004,6 +2045,7 @@ export async function queryPublicOffers(
           effectiveAsOfTo,
           regionId,
           storeSourceId,
+          storeIds,
           campaignId,
           productId,
           memberOnly,
@@ -2033,6 +2075,10 @@ export async function queryPublicOffers(
       {
         regionId,
         storeSourceId,
+        // The merged multi-store list is the real filter identity: two calls
+        // with the same set (in any order or via the single id) share a
+        // validator.
+        storeIds: [...storeIds].sort().join(',') || null,
         campaignId,
         productId,
         q: input.q?.trim() || null,
@@ -2172,9 +2218,6 @@ async function queryCampaignRows(
         case
           when e.total_pointers > 0 and e.withdrawn_pointers = e.total_pointers then 'withdrawn'
           when e.active_current_pointers > 0 then 'current'
-          when e.rev_valid_during is not null
-               and e.rev_valid_during @> ${opts.effectiveAsOf}::date
-               and e.active_non_withdrawn_pointers = 0 then 'current'
           when e.eff_lower is not null and e.eff_lower > ${opts.effectiveAsOf}::date then 'upcoming'
           else 'ended'
         end as status
@@ -2182,8 +2225,14 @@ async function queryCampaignRows(
       where (
         ${opts.regionId}::uuid is null
         or (e.total_pointers > 0 and e.has_region_offer)
-        or (e.total_pointers = 0 and e.store_region_id = ${opts.regionId}::uuid)
       )
+        -- A brochure whose product list is permanently empty is never listed
+        -- or readable (owner 2027-01-01): a revision with zero non-withdrawn
+        -- accepted pointers (never published, or every pointer withdrawn)
+        -- would render an empty products tab that expiry cannot explain.
+        -- Expired brochures keep those pointers, so they stay listed and
+        -- readable in the archive.
+        and e.nonwithdrawn_offer_count > 0
     )
     select
       campaign_id,

@@ -47,6 +47,21 @@ export function asOptionalUuid(value: unknown): string | undefined {
   return text !== undefined && isUuid(text) ? text : undefined
 }
 
+/**
+ * Normalises an optional comma-separated UUID list search param (multi-store
+ * filter). Every list item must pass the same UUID check as `asOptionalUuid`;
+ * valid entries are deduped and re-joined in order, and the whole param reads
+ * as absent when no valid entry remains.
+ */
+export function asOptionalUuidCsv(value: unknown): string | undefined {
+  const text = asOptionalSearchString(value)
+  if (text === undefined) {
+    return undefined
+  }
+  const ids = [...new Set(text.split(',').filter((id) => isUuid(id.trim())))]
+  return ids.length > 0 ? ids.join(',') : undefined
+}
+
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 /**

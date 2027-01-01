@@ -306,6 +306,7 @@ describe('planGuestWatchPreviewQueries (#1165 A1)', () => {
       {
         regionId: 'region-1',
         storeSourceId: null,
+        storeSourceIds: null,
         campaignId: null,
         productId: 'prod-watch',
         q: null,

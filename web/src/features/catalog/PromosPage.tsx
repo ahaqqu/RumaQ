@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Calendar, Tag, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
+import { EspressoMultiSelect } from '../../components/EspressoMultiSelect'
 import { EspressoSelect } from '../../components/EspressoSelect'
 import { GlobalSearchBar } from '../../components/GlobalSearchBar'
 import { OfferTile } from '../../components/OfferTile'
@@ -32,6 +33,7 @@ import {
   type PromosSearchState,
 } from '../../lib/promo-search'
 import { withPreservedQueryParams } from '../../lib/query-params'
+import { asOptionalUuidCsv } from '../../lib/search-params'
 import { DatePickerModal } from './DatePickerModal'
 import {
   CATEGORY_GROUPS,
@@ -115,7 +117,12 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
   const dateFilter = normalizePromoDateFilter({ date: search.date, dateTo: search.dateTo })
   const offerAsOf = promoDateFilterAsOf(dateFilter)
   const region = readOptionalString(search.region)
-  const store = readOptionalString(search.store)
+  // Multi-toko filter: the URL keeps a CSV of store-source UUIDs; an empty
+  // list means every store.
+  const storeIds = useMemo(
+    () => (readOptionalString(search.store) ?? '').split(',').filter((id) => id.length > 0),
+    [search.store]
+  )
   const category = resolveCategoryGroup(search.category)
   const hasQuery = q.length > 0
   const defaultSort: OfferSort = hasQuery ? 'relevance' : 'ending_soon'
@@ -134,7 +141,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
 
   const offersParams = {
     regionId: rawSelectedRegion,
-    storeSourceId: store,
+    storeSourceIds: storeIds.length > 0 ? storeIds : undefined,
     q: q || undefined,
     categorySlugs: category ? categorySlugsForGroup(category) : undefined,
     sort,
@@ -184,7 +191,11 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     const mergedQ = readQuery(merged.q)
     if (mergedQ.length > 0) clean.q = mergedQ
     if (typeof merged.region === 'string' && merged.region) clean.region = merged.region
-    if (typeof merged.store === 'string' && merged.store) clean.store = merged.store
+    // Multi-toko: the canonical CSV rule (valid UUID entries only, deduped,
+    // order kept) lives in `asOptionalUuidCsv` — same helper as the route
+    // validator, so one acceptance rule serves both (#1354 review B3).
+    const cleanStore = asOptionalUuidCsv(readOptionalString(merged.store))
+    if (cleanStore !== undefined) clean.store = cleanStore
     const mergedDate = promoDateFilterToSearch(
       normalizePromoDateFilter({ date: merged.date, dateTo: merged.dateTo })
     )
@@ -253,7 +264,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
     return activeFixture ? sortOffersClientSide(filtered, sort) : filtered
   }, [activeFixture, allLoadedItems, search.date, search.dateTo, sort])
 
-  const hasActiveFilters = Boolean(hasQuery || store || dateFilter || category)
+  const hasActiveFilters = Boolean(hasQuery || storeIds.length > 0 || dateFilter || category)
 
   // The category dropdown: sum per-slug first-page facets into curated groups,
   // show groups with offers, and always keep an active deep-link group
@@ -383,14 +394,15 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
         className="a1-slab mt-0.5 space-y-2 rounded-[24px] p-4 text-a1-cream"
       >
         {stores.length > 1 ? (
-          <EspressoSelect
+          <EspressoMultiSelect
             ariaLabel={copy.promosStoreLabel}
-            value={store ?? ''}
-            onChange={(nextStore) => updateSearch({ store: nextStore || undefined })}
-            options={[
-              { value: '', label: copy.promosAllStores },
-              ...stores.map((store) => ({ value: store.id, label: store.name })),
-            ]}
+            values={storeIds}
+            onChange={(nextIds) =>
+              updateSearch({ store: nextIds.length > 0 ? nextIds.join(',') : undefined })
+            }
+            options={stores.map((store) => ({ value: store.id, label: store.name }))}
+            allLabel={copy.promosAllStores}
+            selectedLabel={copy.promosStoresSelected}
           />
         ) : null}
 
@@ -507,7 +519,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
               state="no-filter-result"
               query={q}
               when={dateFilter}
-              filtersActive={Boolean(store || category)}
+              filtersActive={Boolean(storeIds.length > 0 || category)}
               window={promoRange}
               lastCheckedAt={lastCheckedAt}
               suggestions={suggestions}
@@ -591,7 +603,7 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
                 type="button"
                 disabled={offersQuery.isFetchingNextPage}
                 onClick={() => void offersQuery.fetchNextPage()}
-                className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-a1-wash-on-dark-strong px-6 text-sm font-bold text-a1-espresso"
+                className="a1-gold-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
               >
                 {offersQuery.isFetchingNextPage ? copy.promosLoadingMore : t('common.loadMore')}
               </button>
@@ -602,7 +614,6 @@ export function PromosPage({ search: routeSearch }: PromosPageProps) {
 
       <DatePickerModal
         open={dateModalOpen}
-        rangeMode
         selectedDate={dateFilter?.kind === 'single' ? dateFilter.date : undefined}
         selectedRange={
           dateFilter?.kind === 'range' ? { from: dateFilter.from, to: dateFilter.to } : undefined

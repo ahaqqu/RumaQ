@@ -93,6 +93,25 @@ function validationHook(
   return noStoreJson(c, { error: 'bad_request', issues }, 400)
 }
 
+// Cross-field `asOf`/`asOfTo` range rules shared by the home and offers
+// handlers (#1354 review B2): `asOfTo` requires `asOf`, and a reversed pair is
+// a 400. Lives in the handlers (not a piped object schema) so hono-openapi
+// keeps emitting the plain query object schema (#1140). Returns the issue
+// list for a 400, or null when the pair is valid or absent.
+function asOfRangeIssues(query: {
+  asOf?: string
+  asOfTo?: string
+}): Array<{ path: string; message: string }> | null {
+  if (query.asOfTo === undefined) return null
+  if (query.asOf === undefined) {
+    return [{ path: 'asOfTo', message: 'asOfTo requires asOf' }]
+  }
+  if (query.asOfTo < query.asOf) {
+    return [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }]
+  }
+  return null
+}
+
 function badRequestResponse(description: string) {
   return {
     description,
@@ -303,7 +322,7 @@ export function publicRoutes({
     '/api/v1/home',
     describeRoute({
       description:
-        'Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns.',
+        'Single-hop home feed for the selected region: verified offer count and validity window, the biggest-discount offers in the whole scope, ending-soon offers, newly approved offers (disjoint from the discount rail), and current campaigns. When `asOfTo` is also supplied (inclusive, on or after `asOf`), every section covers offers active on at least one day of the inclusive WIB window `asOf..asOfTo` (overlap).',
       responses: {
         200: {
           description: 'Home feed for the requested region and effective Jakarta date.',
@@ -316,9 +335,15 @@ export function publicRoutes({
     validator('query', homeQuerySchema, validationHook),
     async (c) => {
       const query = c.req.valid('query')
+      // Same cross-field range rules as the offers endpoint (shared helper).
+      const rangeIssues = asOfRangeIssues(query)
+      if (rangeIssues !== null) {
+        return noStoreJson(c, { error: 'bad_request', issues: rangeIssues }, 400)
+      }
       const envelope = await getPublicHome(requireSql(sql), {
         regionId: query.regionId,
         asOf: query.asOf,
+        asOfTo: query.asOfTo,
         publicEvidenceBaseUrl,
       })
       return respondCachedJson(c, envelope)
@@ -329,7 +354,7 @@ export function publicRoutes({
     '/api/v1/offers',
     describeRoute({
       description:
-        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.',
+        'Cursor-paginated current verified offers with grouped shelf/member prices, conditions, and public brochure evidence. `asOf` selects offers active on that WIB calendar date; when `asOfTo` is also supplied (inclusive, on or after `asOf`), offers active on at least one day of the inclusive WIB window `asOf..asOfTo` are returned (overlap), with `meta.asOf` set to the range start. Optional `category` is a comma-separated list of taxonomy slugs; offers in any listed category are returned and uncategorised offers are excluded. Optional `storeSourceIds` is a comma-separated list of store source UUIDs; offers from any listed store are returned (a single `storeSourceId` combines with the list). First-page responses include `categoryCounts`, the non-empty category slug counts for the other active filters without the category filter.',
       responses: {
         200: {
           description: 'Paginated current offers matching the filter criteria.',
@@ -342,36 +367,16 @@ export function publicRoutes({
     validator('query', offersQuerySchema, validationHook),
     async (c) => {
       const query = c.req.valid('query')
-      // Cross-field range validation lives in the handler (not a piped object
-      // schema) so hono-openapi keeps emitting the plain query object schema
-      // (#1140): `asOfTo` requires `asOf`, and a reversed pair is a 400.
-      if (query.asOfTo !== undefined) {
-        if (query.asOf === undefined) {
-          return noStoreJson(
-            c,
-            {
-              error: 'bad_request',
-              issues: [{ path: 'asOfTo', message: 'asOfTo requires asOf' }],
-            },
-            400
-          )
-        }
-        if (query.asOfTo < query.asOf) {
-          return noStoreJson(
-            c,
-            {
-              error: 'bad_request',
-              issues: [{ path: 'asOfTo', message: 'asOfTo must not be before asOf' }],
-            },
-            400
-          )
-        }
+      const rangeIssues = asOfRangeIssues(query)
+      if (rangeIssues !== null) {
+        return noStoreJson(c, { error: 'bad_request', issues: rangeIssues }, 400)
       }
       try {
         const db = requireSql(sql)
         const envelope = await queryPublicOffers(db, {
           regionId: query.regionId,
           storeSourceId: query.storeSourceId,
+          storeSourceIds: query.storeSourceIds?.split(','),
           campaignId: query.campaignId,
           productId: query.productId,
           q: query.q,
@@ -409,7 +414,7 @@ export function publicRoutes({
     '/api/v1/campaigns',
     describeRoute({
       description:
-        'Cursor-paginated public campaigns classified as current, upcoming, ended, or withdrawn as of the Jakarta date. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns.',
+        'Cursor-paginated public campaigns classified as current, upcoming, or ended as of the Jakarta date. Brochures whose product list is permanently empty (no non-withdrawn published offer: never published, or every pointer withdrawn) are excluded, so expired brochures stay readable while empty ones are never listed. verifiedOfferCount counts as-of valid offers for current campaigns and every non-withdrawn published offer for non-current campaigns.',
       responses: {
         200: {
           description: 'Paginated public campaign summaries.',
@@ -446,7 +451,7 @@ export function publicRoutes({
     '/api/v1/campaigns/:id',
     describeRoute({
       description:
-        'Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a fully withdrawn campaign returns an empty offer list. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources.',
+        'Public campaign detail with brochure page evidence and its published offers. Offers stay visible for upcoming and ended campaigns and skip withdrawn offers; a brochure whose product list is permanently empty (no non-withdrawn published offer) returns 404 like an unknown source. pageOfferCount is the distinct union of offers whose source tile belongs to a public brochure page, under the same region/validity filters as the per-page offer endpoints. Returns 404 for unknown, incomplete, or hidden sources.',
       responses: {
         200: {
           description: 'Campaign detail.',

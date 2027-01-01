@@ -43,8 +43,15 @@ import {
   publicMetaQueryOptions,
   usePromoWindow,
 } from '../../lib/public-queries'
+import {
+  normalizePromoDateFilter,
+  promoDateFilterAsOf,
+  promoDateFilterLabel,
+  promoDateFilterToSearch,
+  type PromoDateFilter,
+} from '../../lib/promo-search'
 import { OfflineSnapshotBanner, useOfflineSnapshotBanner } from '../pwa/offline-snapshot'
-import { formatWibDate, formatWibShortDateTime } from '../../lib/truth-formatters'
+import { formatWibShortDateTime } from '../../lib/truth-formatters'
 import { useHydrated } from '../../lib/use-hydrated'
 import { cn } from '../../lib/cn'
 import {
@@ -170,7 +177,7 @@ function WatchPreviewNotice({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-current/30 bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-2"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink transition-colors hover:bg-surface-2"
         >
           <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{t('common.retry')}</span>
@@ -182,7 +189,7 @@ function WatchPreviewNotice({
 }
 
 export interface HomePageProps {
-  search?: { date?: string }
+  search?: { date?: string; dateTo?: string }
 }
 
 /**
@@ -202,16 +209,21 @@ export function HomePage({ search = {} }: HomePageProps) {
     : 'grid grid-cols-2 gap-3 max-[359px]:gap-2'
   const [dateModalOpen, setDateModalOpen] = useState(false)
 
-  // The route validator returns date explicitly, so the router merge
-  // overwrites a rejected raw value with undefined; this guard is defense in
-  // depth for direct component callers.
-  const activeDate = typeof search.date === 'string' ? search.date : undefined
+  // The route validator returns every key explicitly, so the router merge
+  // overwrites rejected raw values with undefined; these guards are defense
+  // in depth for direct component callers.
+  const dateFilter = normalizePromoDateFilter({
+    date: typeof search.date === 'string' ? search.date : undefined,
+    dateTo: typeof search.date === 'string' ? search.dateTo : undefined,
+  })
+  const activeDate = promoDateFilterAsOf(dateFilter)
+  const activeDateTo = dateFilter?.kind === 'range' ? dateFilter.to : undefined
 
-  const selectDate = (date?: string) => {
+  const selectDateFilter = (filter: PromoDateFilter | undefined) => {
     void navigate({
       to: '/',
-      search: (prev: { date?: string } & Record<string, unknown>) =>
-        withPreservedQueryParams(prev, date ? { date } : {}),
+      search: (prev: { date?: string; dateTo?: string } & Record<string, unknown>) =>
+        withPreservedQueryParams(prev, promoDateFilterToSearch(filter)),
     })
   }
 
@@ -219,16 +231,16 @@ export function HomePage({ search = {} }: HomePageProps) {
   // label wraps inside the chip at 320px beside the mascot instead of
   // overflowing toward the clear control (#1104 A1). The picker keeps the full
   // year.
-  const dateLabel = activeDate
-    ? formatWibDate(activeDate, locale, { year: false })
+  const dateLabel = dateFilter
+    ? promoDateFilterLabel(dateFilter, locale, { year: false })
     : t('promos.pickDate')
 
   const metaQuery = useQuery({
-    ...publicMetaQueryOptions(),
+    ...publicMetaQueryOptions(activeDate, { asOfTo: activeDateTo }),
     staleTime: activeFixture ? 0 : 60_000,
   })
   const homeQuery = useQuery({
-    ...publicHomeQueryOptions({ regionId, asOf: activeDate }),
+    ...publicHomeQueryOptions({ regionId, asOf: activeDate, asOfTo: activeDateTo }),
     staleTime: activeFixture ? 0 : 30_000,
   })
   const {
@@ -239,9 +251,10 @@ export function HomePage({ search = {} }: HomePageProps) {
     retry: retryHomeSnapshot,
   } = useOfflineSnapshotBanner({
     slice: 'home',
-    queryKey: publicHomeQueryKey(regionId, activeDate),
+    queryKey: publicHomeQueryKey(regionId, activeDate, activeDateTo),
     regionId,
     asOf: activeDate,
+    asOfTo: activeDateTo,
     data: homeQuery.data,
     dataUpdatedAt: homeQuery.dataUpdatedAt,
     error: homeQuery.isError ? homeQuery.error : undefined,
@@ -501,7 +514,7 @@ export function HomePage({ search = {} }: HomePageProps) {
               {activeDate !== undefined ? (
                 <button
                   type="button"
-                  onClick={() => selectDate(undefined)}
+                  onClick={() => selectDateFilter(undefined)}
                   aria-label={t('promos.allActiveDates')}
                   className="grid min-h-[44px] w-11 shrink-0 place-items-center text-gold-soft/80 transition-colors hover:bg-a1-gold-wash-22 hover:text-white"
                 >
@@ -745,11 +758,19 @@ export function HomePage({ search = {} }: HomePageProps) {
 
       <DatePickerModal
         open={dateModalOpen}
-        selectedDate={activeDate}
+        selectedDate={dateFilter?.kind === 'single' ? dateFilter.date : undefined}
+        selectedRange={
+          dateFilter?.kind === 'range' ? { from: dateFilter.from, to: dateFilter.to } : undefined
+        }
         referenceDate={homeQuery.data?.scope.asOf}
         minDate={promoRange?.from}
         maxDate={promoRange?.to}
-        onSelectDate={selectDate}
+        onSelectDate={(nextDate) =>
+          selectDateFilter(nextDate ? { kind: 'single', date: nextDate } : undefined)
+        }
+        onSelectRange={(nextRange) =>
+          selectDateFilter(nextRange ? { kind: 'range', ...nextRange } : undefined)
+        }
         onClose={() => setDateModalOpen(false)}
       />
     </div>

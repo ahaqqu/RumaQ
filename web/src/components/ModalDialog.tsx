@@ -162,8 +162,14 @@ export function ModalDialog({
             onClick={onClose}
             aria-label={t('common.close')}
             className={cn(
-              'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl border bg-surface text-ink hover:bg-surface-2 disabled:opacity-50',
-              tone === 'a1' ? 'border-a1-gold-line-strong' : 'border-line-control'
+              // Circular close control, matching the BrochureFullscreen
+              // prev/next/close family (gold hairline, 44px circle): the A1
+              // tone reuses the exact cream surface + espresso content, the
+              // light tone keeps the neutral white surface.
+              'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border disabled:opacity-50',
+              tone === 'a1'
+                ? 'border-a1-gold-line-strong bg-a1-cream text-a1-espresso transition-colors hover:bg-a1-cream-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi'
+                : 'border-line-control bg-surface text-ink transition-colors hover:bg-surface-2'
             )}
           >
             <X className="h-5 w-5" aria-hidden="true" />
