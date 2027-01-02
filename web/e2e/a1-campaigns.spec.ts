@@ -598,4 +598,24 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
       await expect(stickyBar).toHaveClass(/a1-panel/)
     })
   }
+
+  test('fullscreen coach mark shows once and stays dismissed after Mengerti (owner refinement 2027-01-02)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const route = `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`
+    await gotoWithLocale(page, route, 'id')
+
+    const coach = page.getByTestId('fullscreen-coach-mark')
+    await expect(coach).toBeVisible()
+    await expect(page.getByTestId('fullscreen-coach-dismiss')).toBeVisible()
+
+    await page.getByTestId('fullscreen-coach-dismiss').click()
+    await expect(coach).toHaveCount(0)
+
+    // The dismissal is permanent: a fresh page load on the same device never
+    // re-teaches the hint (rumaq:coach:fullscreen device-local key).
+    await page.reload()
+    await expect(page.getByTestId('fullscreen-coach-mark')).toHaveCount(0)
+  })
 })

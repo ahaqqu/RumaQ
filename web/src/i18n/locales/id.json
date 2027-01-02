@@ -140,7 +140,6 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "campaignCoverage": "{{count}} promo terverifikasi",
     "neverChecked": "Belum ada pemeriksaan selesai",
     "lastChecked": "Terakhir diperiksa {{checkedAt}}",
     "validRange": "Berlaku {{dateRange}}",

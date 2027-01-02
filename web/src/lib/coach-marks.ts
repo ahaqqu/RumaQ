@@ -11,12 +11,22 @@ import { useSyncExternalStore } from 'react'
  * `LOCAL_DEVICE_STORAGE_KEYS` so Clear local device data removes it and the
  * hint plays once again. Storage failures are treated as dismissed: without
  * storage the hint would nag on every visit, which is worse than not teaching.
+ * Reads can keep succeeding while writes throw (Safari private mode, quota),
+ * so a dismissal also lands in a module-level flag — reset by
+ * `clearFullscreenCoach()` so Clear local device data re-teaches the hint.
  */
 export const FULLSCREEN_COACH_STORAGE_KEY = 'rumaq:coach:fullscreen'
 
 const listeners = new Set<() => void>()
 
+// Write-failure fallback: when `localStorage.setItem` throws but reads still
+// succeed, the persisted key alone can never record the dismissal.
+let inMemoryDismissed = false
+
 function readDismissed(): boolean {
+  if (inMemoryDismissed) {
+    return true
+  }
   try {
     return window.localStorage.getItem(FULLSCREEN_COACH_STORAGE_KEY) !== null
   } catch {
@@ -41,16 +51,18 @@ function notify(): void {
 }
 
 export function dismissFullscreenCoach(): void {
+  inMemoryDismissed = true
   try {
     window.localStorage.setItem(FULLSCREEN_COACH_STORAGE_KEY, '1')
   } catch {
-    // Storage can be unavailable (private mode); the in-memory flag still
-    // hides the hint for this document.
+    // Storage can be unavailable (private mode/quota); `inMemoryDismissed`
+    // keeps the hint hidden for this document.
   }
   notify()
 }
 
 export function clearFullscreenCoach(): void {
+  inMemoryDismissed = false
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(FULLSCREEN_COACH_STORAGE_KEY)

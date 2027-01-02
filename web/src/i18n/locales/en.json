@@ -140,7 +140,6 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "campaignCoverage": "{{count}} verified promos",
     "neverChecked": "No completed check yet",
     "lastChecked": "Last checked {{checkedAt}}",
     "validRange": "Valid {{dateRange}}",

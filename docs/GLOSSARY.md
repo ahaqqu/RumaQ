@@ -30,6 +30,7 @@ new synonym; `web/src/i18n/glossary.test.ts` enforces the rules below.
 | **Login / Logout**    | Log in / Log out       | Tindakan masuk/keluar akun.                                                                                                                                                                                                                                                                                                                                | Tombol akun, Favorit, Privasi                                                       |
 | **Urungkan**          | Undo                   | Tindakan membatalkan penghapusan sementara dari toast (mis. "Pantauan dihapus — Urungkan").                                                                                                                                                                                                                                                                | Toast undo Favorit                                                                  |
 | **Batal**             | Cancel                 | Menutup dialog atau membatalkan tindakan sebelum disimpan; tidak pernah berarti undo.                                                                                                                                                                                                                                                                      | Tombol batal pada dialog dan modal                                                  |
+| **Mengerti**          | Got it                 | Menutup tips sekali-lihat tanpa mengubah apa pun; bukan cancel dan bukan undo.                                                                                                                                                                                                                                                                             | Tips layar penuh brosur (coach mark)                                                |
 
 ## Rules
 
@@ -50,4 +51,3 @@ new synonym; `web/src/i18n/glossary.test.ts` enforces the rules below.
 - **Kata kunci** — free-text keywords added from the Favorit field; each keyword lists matching promos the same way.
 
 Guest watches live in `localStorage` (`rumaq:v2:guest:v1`); signing in syncs them to the account, and the bell in the Favorit header explains the storage mode and offers Login.
-| **Mengerti** | Got it | Menutup tips sekali-lihat tanpa mengubah apa pun; bukan cancel dan bukan undo. | Tips layar penuh brosur (coach mark) |
