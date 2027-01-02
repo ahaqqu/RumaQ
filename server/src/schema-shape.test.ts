@@ -550,7 +550,7 @@ describePg('the schema-shape catalog lint', () => {
     }
   })
 
-  test('Phase 4 & Phase 9 seeds install Superindo and Hijrahfood Meatshop (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
+  test('Phase 4, Phase 9, and Indomaret A1 seeds install Superindo, Hijrahfood Meatshop, and Indomaret (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
     const d = db()
     const retailers = await d.app`
       select id, slug, name from app.retailers order by slug`
@@ -559,6 +559,11 @@ describePg('the schema-shape catalog lint', () => {
         id: '01930000-0000-7000-8000-000000000002',
         slug: 'hijrah-meatshop',
         name: 'Hijrahfood Meatshop',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000000003',
+        slug: 'indomaret',
+        name: 'Indomaret',
       },
       {
         id: '01930000-0000-7000-8000-000000000001',
@@ -582,6 +587,12 @@ describePg('the schema-shape catalog lint', () => {
         code: 'jabodetabek-palembang',
         name: 'Jabodetabek-Palembang',
       },
+      {
+        id: '01930000-0000-7000-8000-000000000103',
+        retailer_id: '01930000-0000-7000-8000-000000000003',
+        code: 'jawa-bali-lombok',
+        name: 'Jawa, Bali & Lombok',
+      },
     ])
 
     const sources = await d.app`
@@ -596,6 +607,17 @@ describePg('the schema-shape catalog lint', () => {
         store_code: 'hijrah-meatshop-jabodetabek-bandung',
         name: 'Hijrahfood Meatshop (Jabodetabek & Bandung)',
         plugin_slug: 'instagram-promo',
+        run_mode: 'manual_only',
+        public_visibility: 'hidden',
+        certification_state: 'uncertified',
+      },
+      {
+        id: '01930000-0000-7000-8000-000000000203',
+        retailer_id: '01930000-0000-7000-8000-000000000003',
+        region_id: '01930000-0000-7000-8000-000000000103',
+        store_code: 'indomaret-jawa-bali-lombok',
+        name: 'Indomaret (Jawa, Bali & Lombok)',
+        plugin_slug: 'indomaret',
         run_mode: 'manual_only',
         public_visibility: 'hidden',
         certification_state: 'uncertified',
@@ -622,7 +644,7 @@ describePg('the schema-shape catalog lint', () => {
     expect(indexes.length).toBe(1)
     expect((indexes[0] as { indexdef: string }).indexdef).toContain('UNIQUE INDEX')
 
-    // Re-running both seed statements (including the actual P9-1 migration SQL) is a clean no-op.
+    // Re-running all seed statements (including the actual P9-1 and Indomaret A1 migration SQL) is a clean no-op.
     await d.migrator.unsafe(`
       insert into app.retailers (id, slug, name)
       values ('01930000-0000-7000-8000-000000000001'::uuid, 'superindo', 'Superindo')
@@ -657,12 +679,20 @@ describePg('the schema-shape catalog lint', () => {
       'utf8'
     )
     await d.migrator.unsafe(hijrahMigrationSql)
+    const indomaretMigrationSql = readFileSync(
+      resolve(
+        import.meta.dir,
+        '../migrations/20270102002301_indomaret_jawa_bali_lombok_source.sql'
+      ),
+      'utf8'
+    )
+    await d.migrator.unsafe(indomaretMigrationSql)
     const [counts] = await d.app`
       select
         (select count(*)::int from app.retailers) as retailers,
         (select count(*)::int from app.retailer_regions) as regions,
         (select count(*)::int from app.store_sources) as sources`
-    expect(counts).toEqual({ retailers: 2, regions: 2, sources: 2 })
+    expect(counts).toEqual({ retailers: 3, regions: 3, sources: 3 })
   })
 
   test('Phase 5 sealed taxonomy v0.4 matches canonical SHA-256 across all 49 buckets', async () => {
