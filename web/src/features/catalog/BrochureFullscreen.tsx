@@ -7,9 +7,8 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Eye, X } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { cn } from '../../lib/cn'
 import { useBrochureSwipe } from './use-brochure-swipe'
 
 export interface BrochurePopupAnchor {
@@ -134,9 +133,6 @@ export interface BrochureFullscreenProps {
   onPrev: () => void
   onNext: () => void
   onClose: () => void
-  showHotspots: boolean
-  hasHotspots: boolean
-  onToggleHotspots: () => void
   hotspotOverlay: ReactNode
   popupContent: ReactNode | null
   popupAnchor: BrochurePopupAnchor | null
@@ -146,10 +142,13 @@ export interface BrochureFullscreenProps {
 
 /**
  * Full-viewport brochure lightbox: the page image fills the screen with no
- * chrome taking layout space, the exit control is a small high-contrast button,
- * and horizontal swipes (or ArrowLeft/ArrowRight, or the edge arrows) step
- * between pages. Product hotspots stay interactive; the selected tile opens a
- * product popup placed beside the tile instead of covering it.
+ * chrome taking layout space, and horizontal swipes (or ArrowLeft/ArrowRight,
+ * or the edge arrows) step between pages. Product hotspots stay interactive;
+ * the selected tile opens a product popup placed beside the tile instead of
+ * covering it. Owner refinement 2027-01-01: all chrome is the quiet
+ * outline-white ghost (a dark scrim keeps it legible over bright pages) and
+ * the product popup uses the porcelain product-card surface — filled espresso
+ * controls drew too much attention to rarely used buttons.
  */
 export function BrochureFullscreen({
   ariaLabel,
@@ -165,9 +164,6 @@ export function BrochureFullscreen({
   onPrev,
   onNext,
   onClose,
-  showHotspots,
-  hasHotspots,
-  onToggleHotspots,
   hotspotOverlay,
   popupContent,
   popupAnchor,
@@ -340,7 +336,7 @@ export function BrochureFullscreen({
                 href={pageSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="a1-secondary-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
+                className="a1-outline-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold"
               >
                 <span>{t('common.openOfficialSource')}</span>
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -350,37 +346,13 @@ export function BrochureFullscreen({
         )}
       </div>
 
-      {hasHotspots ? (
-        <button
-          type="button"
-          data-brochure-no-swipe
-          data-testid="brochure-zoom-toggle-hotspots"
-          aria-pressed={showHotspots}
-          aria-label={
-            showHotspots
-              ? t('campaigns.productBoxesToggleOn')
-              : t('campaigns.productBoxesToggleOff')
-          }
-          onClick={onToggleHotspots}
-          className={cn(
-            'absolute left-3 top-3 z-30 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold shadow-[var(--a1-shadow-panel)]',
-            showHotspots
-              ? 'a1-berry-cta border border-berry text-white'
-              : 'a1-secondary-cta text-a1-cream'
-          )}
-        >
-          <Eye className="h-4 w-4" aria-hidden="true" />
-          <span>{t('campaigns.productBoxesToggle')}</span>
-        </button>
-      ) : null}
-
       <button
         type="button"
         data-brochure-no-swipe
         data-testid="brochure-fullscreen-close"
         onClick={onClose}
         aria-label={t('common.close')}
-        className="absolute right-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-cream text-a1-espresso shadow-[var(--a1-shadow-panel)] transition-colors hover:bg-a1-cream-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi"
+        className="a1-outline-cta absolute right-3 top-3 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi"
       >
         <X className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -394,7 +366,7 @@ export function BrochureFullscreen({
             disabled={!hasPrev}
             onClick={onPrev}
             aria-label={t('common.previous')}
-            className="absolute left-2 top-1/2 z-30 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-espresso/85 text-a1-cream shadow-[var(--a1-shadow-panel)] backdrop-blur-sm transition-colors hover:bg-a1-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi disabled:opacity-35"
+            className="a1-outline-cta absolute left-2 top-1/2 z-30 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi disabled:opacity-35"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -405,13 +377,13 @@ export function BrochureFullscreen({
             disabled={!hasNext}
             onClick={onNext}
             aria-label={t('common.next')}
-            className="absolute right-2 top-1/2 z-30 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-espresso/85 text-a1-cream shadow-[var(--a1-shadow-panel)] backdrop-blur-sm transition-colors hover:bg-a1-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi disabled:opacity-35"
+            className="a1-outline-cta absolute right-2 top-1/2 z-30 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-a1-gold-hi disabled:opacity-35"
           >
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
           <div
             data-testid="brochure-fullscreen-page"
-            className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full border border-a1-gold-line-mid bg-a1-espresso/85 px-3 py-1 text-xs font-bold text-a1-cream shadow-[var(--a1-shadow-panel)] backdrop-blur-sm"
+            className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full border border-white/40 bg-black/45 px-3 py-1 text-xs font-bold text-a1-cream backdrop-blur-sm"
           >
             {t('common.pageOf', { page: pageNo, total: totalPages })}
           </div>
@@ -422,7 +394,7 @@ export function BrochureFullscreen({
         <div
           data-brochure-no-swipe
           data-testid="brochure-zoom-popup"
-          className="fixed z-40 flex flex-col overflow-hidden rounded-2xl bg-surface shadow-[var(--a1-shadow-panel)]"
+          className="a1-panel fixed z-40 flex flex-col overflow-hidden rounded-2xl text-ink"
           style={popupPlacement as CSSProperties}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
@@ -433,7 +405,7 @@ export function BrochureFullscreen({
               data-testid="brochure-zoom-popup-close"
               aria-label={t('common.close')}
               onClick={onClosePopup}
-              className="absolute right-1.5 top-1.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full border border-a1-gold-line-strong bg-a1-espresso text-a1-cream shadow-[var(--a1-shadow-add)] transition-colors hover:bg-a1-espresso-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+              className="a1-outline-cta-light absolute right-1.5 top-1.5 z-20 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-[var(--a1-shadow-add)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>

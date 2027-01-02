@@ -188,28 +188,20 @@ export function StatePanel({
               })
             : t('states.empty.lastCheckedNever')}
         </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-3">
-          <Link
-            to="/watchlist"
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
-          >
-            {t('states.empty.ctaWatchlist')}
-          </Link>
-          <Link
-            to="/shopping"
-            className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
-          >
-            {t('states.empty.ctaShopping')}
-          </Link>
-          {showCampaignsCta ? (
+        {/* One quiet recovery path (owner refinement 2027-01-01): the Favorit /
+            Belanja CTAs and their "Kamu tetap bisa…" body sentence are retired —
+            with no promo live neither feature has anything to work on — leaving
+            the archive link as the single gold action. */}
+        {showCampaignsCta ? (
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Link
               to="/campaigns"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-line-control bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2"
+              className="a1-gold-cta inline-flex min-h-[44px] items-center rounded-xl px-4 text-sm font-bold text-a1-espresso"
             >
               {t('states.empty.ctaCampaigns')}
             </Link>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </section>
     )
   }

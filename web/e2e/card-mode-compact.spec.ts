@@ -288,7 +288,7 @@ test.describe('Compact product card mode (#1105)', () => {
         { url: '/?fixture=partial-total', heading: copy(locale, 'home.topDiscount') },
         { url: '/promos?fixture=partial-total', heading: copy(locale, 'promos.title') },
         {
-          url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total`,
+          url: `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=partial-total&view=products`,
           heading: 'Katalog Mingguan Superindo',
         },
       ]

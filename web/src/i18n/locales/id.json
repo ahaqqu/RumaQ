@@ -37,6 +37,7 @@
     "close": "Tutup",
     "cancel": "Batal",
     "confirm": "Konfirmasi",
+    "gotIt": "Mengerti",
     "save": "Simpan",
     "delete": "Hapus",
     "undo": "Urungkan",
@@ -88,10 +89,8 @@
     },
     "empty": {
       "title": "Belum ada promo terverifikasi saat ini",
-      "body": "Belum ada promo supermarket yang lolos verifikasi untuk wilayah ini sekarang. Kamu tetap bisa menyimpan kata kunci di Favorit atau mencatat barang sendiri di Belanja.",
+      "body": "Belum ada promo supermarket yang lolos verifikasi untuk wilayah ini sekarang.",
       "lastCheckedNever": "Terakhir diperiksa: Belum ada pemeriksaan selesai",
-      "ctaWatchlist": "Buka Favorit",
-      "ctaShopping": "Buka Daftar Belanja",
       "ctaCampaigns": "Lihat arsip brosur"
     },
     "noFilterResult": {
@@ -130,6 +129,7 @@
     "expired": {
       "badge": "Berakhir",
       "banner": "Promo ini berakhir pada {{date}}. Ditampilkan sebagai arsip historis.",
+      "heroArchive": "Promo ini berakhir. Ditampilkan sebagai arsip historis.",
       "shoppingBadge": "Promo berakhir"
     },
     "withdrawn": {
@@ -140,7 +140,6 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "campaignCoverage": "{{count}} promo terverifikasi",
     "neverChecked": "Belum ada pemeriksaan selesai",
     "lastChecked": "Terakhir diperiksa {{checkedAt}}",
     "validRange": "Berlaku {{dateRange}}",
@@ -272,10 +271,8 @@
     "tabBrochure": "Brosur asli ({{pages}} halaman)",
     "brochureAlt": "Brosur {{store}} {{title}} halaman {{page}} dari {{total}}",
     "attributionLabel": "Sumber resmi",
-    "expandBrochure": "Perbesar brosur",
-    "productBoxesToggle": "Brosur interaktif",
-    "productBoxesToggleOn": "Brosur interaktif: Aktif",
-    "productBoxesToggleOff": "Brosur interaktif: Mati",
+    "openFullscreen": "Layar penuh",
+    "fullscreenCoachBody": "Ketuk untuk membuka brosur layar penuh — geser kiri/kanan untuk pindah halaman.",
     "hotspotAriaSingle": "{{name}} — {{price}}",
     "hotspotAriaMulti": "{{name}} ({{count}} varian) — mulai {{price}}",
     "hotspotVariantCount": "{{count}} varian",
@@ -285,7 +282,6 @@
   },
   "product": {
     "offersSectionTitle": "Promo Terverifikasi Saat Ini",
-    "historicalSectionTitle": "Ringkasan Promo Sebelumnya",
     "chooseStore": "Pilih toko",
     "viewBrochureEvidence": "Lihat brosur (Halaman {{page}})",
     "brochureProofTitle": "Bukti brosur",

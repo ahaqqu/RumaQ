@@ -1,4 +1,5 @@
 import { CARD_MODE_STORAGE_KEY, clearCardMode } from './card-mode'
+import { FULLSCREEN_COACH_STORAGE_KEY, clearFullscreenCoach } from './coach-marks'
 import { PUBLIC_SNAPSHOT_STORAGE_KEY, clearPublicSnapshot } from './pwa/public-snapshot'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { clearGuestStore } from './guest-store'
@@ -32,6 +33,7 @@ export const LOCAL_DEVICE_STORAGE_KEYS = [
   PASAR_AREA_STORAGE_KEY,
   CARD_MODE_STORAGE_KEY,
   MEMBER_PREFERENCE_STORAGE_KEY,
+  FULLSCREEN_COACH_STORAGE_KEY,
   PWA_VISITS_STORAGE_KEY,
   PWA_INSTALL_DISMISSED_STORAGE_KEY,
   PUBLIC_SNAPSHOT_STORAGE_KEY,
@@ -54,6 +56,7 @@ export function clearLocalDeviceData(): void {
   clearPasarArea()
   clearCardMode()
   clearMemberPreference()
+  clearFullscreenCoach()
   clearPwaInstallState()
   clearPublicSnapshot()
   // The allowlist is the single source of truth: also remove every registered

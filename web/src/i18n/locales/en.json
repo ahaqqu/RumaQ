@@ -37,6 +37,7 @@
     "close": "Close",
     "cancel": "Cancel",
     "confirm": "Confirm",
+    "gotIt": "Got it",
     "save": "Save",
     "delete": "Delete",
     "undo": "Undo",
@@ -88,10 +89,8 @@
     },
     "empty": {
       "title": "No verified promos right now",
-      "body": "No verified supermarket promos are currently published for this region. You can still track keywords in Watchlist or add your own items to Shopping.",
+      "body": "No verified supermarket promos are currently published for this region.",
       "lastCheckedNever": "Last checked: No completed check yet",
-      "ctaWatchlist": "Open Watchlist",
-      "ctaShopping": "Open Shopping List",
       "ctaCampaigns": "View brochure archive"
     },
     "noFilterResult": {
@@ -130,6 +129,7 @@
     "expired": {
       "badge": "Ended",
       "banner": "This promo ended on {{date}}. Shown as historical archive.",
+      "heroArchive": "This promo has ended. Shown as a historical archive.",
       "shoppingBadge": "Promo ended"
     },
     "withdrawn": {
@@ -140,7 +140,6 @@
   },
   "truth": {
     "scopeLine": "{{store}} · {{region}}",
-    "campaignCoverage": "{{count}} verified promos",
     "neverChecked": "No completed check yet",
     "lastChecked": "Last checked {{checkedAt}}",
     "validRange": "Valid {{dateRange}}",
@@ -274,10 +273,8 @@
     "tabBrochure": "Original brochure ({{pages}} pages)",
     "brochureAlt": "{{store}} {{title}} brochure page {{page}} of {{total}}",
     "attributionLabel": "Official source",
-    "expandBrochure": "Expand brochure",
-    "productBoxesToggle": "Interactive brochure",
-    "productBoxesToggleOn": "Interactive brochure: On",
-    "productBoxesToggleOff": "Interactive brochure: Off",
+    "openFullscreen": "Fullscreen",
+    "fullscreenCoachBody": "Tap to open the brochure fullscreen — swipe left or right to move between pages.",
     "hotspotAriaSingle": "{{name}} — {{price}}",
     "hotspotAriaMulti": "{{name}} ({{count}} variants) — from {{price}}",
     "hotspotVariantCount": "{{count}} variants",
@@ -287,7 +284,6 @@
   },
   "product": {
     "offersSectionTitle": "Current verified promos",
-    "historicalSectionTitle": "Previous promo summary",
     "chooseStore": "Choose store",
     "viewBrochureEvidence": "View brochure (Page {{page}})",
     "brochureProofTitle": "Brochure proof",

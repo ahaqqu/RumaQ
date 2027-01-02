@@ -1486,6 +1486,7 @@ describe('webRoutes SSR, CSR, static assets & cache headers', () => {
       { query: '?view="brochure"&page="2"', renderSearch: 'view=brochure&page=2' },
       { query: '?view=all', renderSearch: 'view=all' },
       { query: '?view=items', renderSearch: 'view=items' },
+      { query: '?view=products', renderSearch: 'view=products' },
       { query: '?view="all"&page="2"', renderSearch: 'view=all&page=2' },
       {
         query: '?view=all&page=2&bbox=0.1,0.2,0.5,0.6',

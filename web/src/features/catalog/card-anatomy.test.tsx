@@ -58,7 +58,7 @@ async function renderCampaignDetail(offers: PublicOfferDto[]) {
   const base = getCatalogFixture('partial-total')
   const detail = campaignDetailWithOffers(offers)
   const campaignId = detail.campaign.campaignId
-  return renderCatalogRoute(`/campaigns/${campaignId}`, {
+  return renderCatalogRoute(`/campaigns/${campaignId}?view=products`, {
     seedQueryClient: (qc) => {
       qc.setQueryData(publicMetaQueryKey(), base.meta)
       qc.setQueryData(publicCampaignQueryKey(campaignId), detail)
@@ -99,7 +99,9 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
   })
 
   it('renders the brochure product tab with OfferTile cards and shows store, dates and coverage once in the header', async () => {
-    await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
+    await renderCatalogRoute(
+      `/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total&view=products`
+    )
 
     const productsTab = await screen.findByRole('tab', { name: 'Produk (4)' })
     const itemsPanel = document.getElementById(
@@ -140,9 +142,11 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(
       within(header).getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))
     ).toHaveLength(1)
-    // #1317: coverage line shows only the verified count; the verified-products
-    // claim and the printed-basis note are retired.
-    expect(within(header).getAllByText('4 promo terverifikasi')).toHaveLength(1)
+    // Owner refinement 2027-01-01: the hero drops the verified count and
+    // last-checked meta (the Products tab label carries the count); the
+    // verified-products claim and the printed-basis note stay retired.
+    expect(within(header).queryByText('4 promo terverifikasi')).not.toBeInTheDocument()
+    expect(within(header).queryByText(/Terakhir diperiksa/)).not.toBeInTheDocument()
     expect(
       within(header).queryByText(/Hanya produk yang lolos pemeriksaan/)
     ).not.toBeInTheDocument()
@@ -150,7 +154,7 @@ describe('one card anatomy and brochure card layout (M7, #1043)', () => {
     expect(within(header).queryByText('Harga terverifikasi sebelumnya')).not.toBeInTheDocument()
 
     // Each repeated fact appears once on the page (in the header), not per card.
-    expect(screen.getAllByText('4 promo terverifikasi')).toHaveLength(1)
+    expect(screen.queryByText('4 promo terverifikasi')).not.toBeInTheDocument()
     expect(screen.getAllByText(formatWibDateRange('2026-11-28', '2026-12-04', 'id'))).toHaveLength(
       1
     )

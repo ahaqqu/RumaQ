@@ -120,7 +120,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     await expect(page.getByTestId('campaign-brochure-pager-page')).toHaveText('2/2')
     let url = new URL(page.url())
     expect(url.searchParams.get('fixture')).toBe('paged')
-    expect(url.searchParams.get('view')).toBe('brochure')
+    expect(url.searchParams.get('view')).toBeNull()
     expect(url.searchParams.get('page')).toBe('2')
     expect(url.searchParams.get('bbox')).toBeNull()
     expect(url.searchParams.get('lang')).toBe('id')
@@ -151,7 +151,7 @@ test.describe('Route state preservation and canonicalization (#1247)', () => {
     )
     await expect.poll(() => new URL(page.url()).searchParams.get('bbox')).toBeNull()
     url = new URL(page.url())
-    expect(url.searchParams.get('view')).toBeNull()
+    expect(url.searchParams.get('view')).toBe('products')
     expect(url.searchParams.get('fixture')).toBe('paged')
 
     // A manual bbox with no matching evidence stays on the current page.

@@ -349,7 +349,7 @@ const SSR_ROUTES = [
     name: '/campaigns/:id?view=brochure&page=2',
     path: `/campaigns/${SSR_CSP_CAMPAIGN_ID}?view=brochure&page=2`,
     heading: /Katalog Mingguan Superindo/,
-    minMainTextLength: 220,
+    minMainTextLength: 165,
     activeTab: /^Brosur/,
   },
   {
@@ -433,7 +433,9 @@ test.describe('SSR responses under the production CSP (#1116)', () => {
     page,
   }) => {
     const errors = monitorPage(page)
-    const path = `/campaigns/${SSR_CSP_STREAMING_CAMPAIGN_ID}`
+    // The >1 MB streamed boundary is the products list; the brochure-first
+    // default view streams the brochure tile instead, so pin the list view.
+    const path = `/campaigns/${SSR_CSP_STREAMING_CAMPAIGN_ID}?view=products`
     const response = await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' })
     expect(response?.status()).toBe(200)
     const nonce = await expectStrictProductionCsp(response!, {
@@ -633,49 +635,64 @@ test.describe('direct SSR campaign tabs keyboard regression (QA-F1 #1129)', () =
 
         await waitForHydration(page)
 
+        // Owner refinement 2027-01-02: the brochure flip view is the default
+        // and the first tab; the product list is one ArrowRight away via
+        // ?view=products.
         const productsTab = page.getByRole('tab', { name: labels.products })
         const brochureTab = page.getByRole('tab', { name: labels.brochure })
         await expect(page.getByRole('tab'), label).toHaveCount(2)
-        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
-        await expect(productsTab, label).toHaveAttribute('tabindex', '0')
-        await expect(brochureTab, label).toHaveAttribute('tabindex', '-1')
-        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
+        await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(brochureTab, label).toHaveAttribute('tabindex', '0')
+        await expect(productsTab, label).toHaveAttribute('tabindex', '-1')
+        await expect(page.getByRole('tabpanel', { name: labels.brochure }), label).toBeVisible()
+        await expect(page, label).not.toHaveURL(/[?&]view=/)
 
         await productsTab.focus()
         await expect(productsTab, label).toBeFocused()
+        // ArrowRight wraps from the last tab to the first.
         await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowRight')
         await expect(brochureTab, label).toBeFocused()
         await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
         await expect(brochureTab, label).toHaveAttribute('tabindex', '0')
         await expect(productsTab, label).toHaveAttribute('tabindex', '-1')
-        await expect(page, label).toHaveURL(/[?&]view=brochure(?:&|$)/)
+        await expect(page, label).not.toHaveURL(/[?&]view=/)
         await expect(page.getByRole('tabpanel', { name: labels.brochure }), label).toBeVisible()
+
+        await brochureTab.focus()
+        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowRight')
+        await expect(productsTab, label).toBeFocused()
+        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page, label).toHaveURL(/[?&]view=products(?:&|$)/)
+        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
 
         // Home jumps to the first tab, End to the last.
         await pressTabKeyAndExpectDefaultPrevented(page, 'Home')
-        await expect(productsTab, label).toBeFocused()
-        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
-        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
-
-        await pressTabKeyAndExpectDefaultPrevented(page, 'End')
         await expect(brochureTab, label).toBeFocused()
         await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page, label).not.toHaveURL(/[?&]view=/)
+        await expect(page.getByRole('tabpanel', { name: labels.brochure }), label).toBeVisible()
+
+        await pressTabKeyAndExpectDefaultPrevented(page, 'End')
+        await expect(productsTab, label).toBeFocused()
+        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page, label).toHaveURL(/[?&]view=products(?:&|$)/)
 
         // ArrowRight wraps from the last tab to the first; ArrowLeft wraps back
         // and steps to the previous tab.
         await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowRight')
-        await expect(productsTab, label).toBeFocused()
-        await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
-
-        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowLeft')
         await expect(brochureTab, label).toBeFocused()
         await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
 
         await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowLeft')
         await expect(productsTab, label).toBeFocused()
         await expect(productsTab, label).toHaveAttribute('aria-selected', 'true')
+        await expect(page, label).toHaveURL(/[?&]view=products(?:&|$)/)
+
+        await pressTabKeyAndExpectDefaultPrevented(page, 'ArrowLeft')
+        await expect(brochureTab, label).toBeFocused()
+        await expect(brochureTab, label).toHaveAttribute('aria-selected', 'true')
         await expect(page, label).not.toHaveURL(/[?&]view=/)
-        await expect(page.getByRole('tabpanel', { name: labels.products }), label).toBeVisible()
+        await expect(page.getByRole('tabpanel', { name: labels.brochure }), label).toBeVisible()
 
         expectNoBrowserErrors(errors, label)
       })

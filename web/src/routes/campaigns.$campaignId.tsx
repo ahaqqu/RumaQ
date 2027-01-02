@@ -13,8 +13,13 @@ function parseBboxSearchParam(raw: unknown): string | undefined {
 }
 
 export function validateCampaignDetailSearch(raw: Record<string, unknown>): CampaignDetailSearch {
+  // Owner refinement 2027-01-02: no `view` param is the brochure default;
+  // `products` (or a legacy `all`/`items` deep link) selects the product list.
+  const isBrochureView = raw.view === undefined || raw.view === 'brochure'
   const view =
-    raw.view === 'brochure' || raw.view === 'all' || raw.view === 'items' ? raw.view : undefined
+    raw.view === 'brochure' || raw.view === 'products' || raw.view === 'all' || raw.view === 'items'
+      ? raw.view
+      : undefined
   const parsedPage =
     typeof raw.page === 'number'
       ? raw.page
@@ -27,7 +32,7 @@ export function validateCampaignDetailSearch(raw: Record<string, unknown>): Camp
       : undefined
   const bbox = parseBboxSearchParam(raw.bbox)
   const fullscreen =
-    view === 'brochure' && (raw.fullscreen === 1 || raw.fullscreen === '1') ? 1 : undefined
+    isBrochureView && (raw.fullscreen === 1 || raw.fullscreen === '1') ? 1 : undefined
   const popup =
     fullscreen !== undefined && bbox !== undefined && (raw.popup === 1 || raw.popup === '1')
       ? 1

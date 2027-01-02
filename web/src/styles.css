@@ -268,6 +268,65 @@ body {
     cursor: not-allowed;
   }
 
+  /* Quiet outline-white ghost control (owner refinement 2027-01-01): secondary
+     actions on dark surfaces (brochure fullscreen chrome, A1 hero controls)
+     stop competing with content — no espresso fill, just a white hairline and
+     white content. Selected/active stays berry per the shared contract. On
+     porcelain surfaces use `.a1-outline-cta-light` (a white ghost is invisible
+     on porcelain). Floating controls over imagery add `bg-black/45
+     backdrop-blur-sm` utilities for legibility. */
+  .a1-outline-cta {
+    background-color: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    color: var(--a1-cream);
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease;
+  }
+
+  .a1-outline-cta:hover:not(:disabled) {
+    border-color: #fff;
+    background-color: var(--a1-wash-on-dark);
+  }
+
+  .a1-outline-cta:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-outline-cta:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Porcelain-surface variant of the outline ghost (owner refinement
+     2027-01-01): white surface + neutral hairline + ink content, mirroring the
+     quiet outline the disabled Belanja control already shows, so light panels
+     keep the same hierarchy without gold. */
+  .a1-outline-cta-light {
+    background-color: var(--surface);
+    border: 1px solid var(--line-control);
+    color: var(--ink);
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease;
+  }
+
+  .a1-outline-cta-light:hover:not(:disabled) {
+    border-color: var(--ink-3);
+    background-color: var(--surface-2);
+  }
+
+  .a1-outline-cta-light:focus-visible {
+    outline: 2.5px solid var(--focus-ring, var(--berry));
+    outline-offset: 2px;
+  }
+
+  .a1-outline-cta-light:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
   /* Quiet product-card add control (owner refinement 2026-12-27): the default
      OfferTile add is a neutral porcelain secondary icon button so product
      name, berry price and discount stay the focus. Gold stays for primary

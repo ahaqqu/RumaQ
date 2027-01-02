@@ -470,12 +470,10 @@ describe('shared UI primitives', () => {
     expect(
       screen.getByText('Terakhir diperiksa: Belum ada pemeriksaan selesai')
     ).toBeInTheDocument()
-    // The default empty state keeps all three entry CTAs.
-    expect(screen.getByRole('link', { name: 'Buka Favorit' })).toHaveAttribute('href', '/watchlist')
-    expect(screen.getByRole('link', { name: 'Buka Daftar Belanja' })).toHaveAttribute(
-      'href',
-      '/shopping'
-    )
+    // Owner refinement 2027-01-01: the Favorit/Belanja CTAs are retired and the
+    // archive link is the empty state's single (gold) CTA.
+    expect(screen.queryByRole('link', { name: 'Buka Favorit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Buka Daftar Belanja' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Lihat arsip brosur' })).toHaveAttribute(
       'href',
       '/campaigns'
@@ -487,8 +485,6 @@ describe('shared UI primitives', () => {
         <StatePanel state="empty" lastCheckedAt={null} showCampaignsCta={false} />
       </Wrapper>
     )
-    expect(screen.getByRole('link', { name: 'Buka Favorit' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Buka Daftar Belanja' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Lihat arsip brosur' })).not.toBeInTheDocument()
 
     rerender(

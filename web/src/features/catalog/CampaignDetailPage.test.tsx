@@ -200,7 +200,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
 
     const productsTab = await screen.findByRole('tab', { name: 'Produk (1)' })
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (1)', 'Brosur'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Brosur', 'Produk (1)'])
     expect(productsTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('tab', { name: 'Semua' })).not.toBeInTheDocument()
     expect(screen.getByRole('tablist')).toHaveClass('grid-cols-2')
@@ -232,7 +232,7 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     await waitFor(() =>
       expect(within(allPanel).getByText('Sania Produk Halaman 2')).toBeInTheDocument()
     )
-    expect(screen.getByText('2 promo terverifikasi')).toBeInTheDocument()
+    expect(screen.queryByText('2 promo terverifikasi')).not.toBeInTheDocument()
     expect(screen.queryByText(/Hanya produk yang lolos pemeriksaan/)).not.toBeInTheDocument()
     expect(screen.queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
     expect(screen.getByText('Harga terverifikasi sebelumnya')).toBeInTheDocument()
@@ -265,16 +265,14 @@ describe('CampaignDetailPage page URL canonicalization (#1131)', () => {
     expect(within(allPanel).queryByTestId('campaign-brochure-pager')).not.toBeInTheDocument()
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (3)', 'Brosur (3)'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Brosur (3)', 'Produk (3)'])
     expect(productsTab).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tablist')).toHaveClass('grid-cols-2')
 
     // Switching tabs updates ?view= so the tab survives reload and deep links.
     fireEvent.click(screen.getByRole('tab', { name: 'Brosur (3)' }))
     expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
-    await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
-    )
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('view'))
     view.unmount()
   })
 
@@ -355,11 +353,10 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     })
     expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
 
-    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    fireEvent.click(screen.getByTestId('campaign-open-fullscreen'))
     const dialog = await screen.findByTestId('brochure-fullscreen')
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         fullscreen: 1,
       })
     )
@@ -373,7 +370,6 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 2,
         fullscreen: 1,
       })
@@ -400,18 +396,16 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 2,
       })
     )
 
     // Replacing entry B with fullscreen=1 keeps one entry; paging inside the
     // dialog pushes entry C (page 3, fullscreen=1).
-    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    fireEvent.click(screen.getByTestId('campaign-open-fullscreen'))
     const dialog = await screen.findByTestId('brochure-fullscreen')
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 2,
         fullscreen: 1,
       })
@@ -422,7 +416,6 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 3,
         fullscreen: 1,
       })
@@ -435,7 +428,6 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 2,
         fullscreen: 1,
       })
@@ -468,7 +460,6 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     await waitFor(() => expect(screen.queryByTestId('brochure-fullscreen')).not.toBeInTheDocument())
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 3,
       })
     )
@@ -505,13 +496,12 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     })
     expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
 
-    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+    fireEvent.click(screen.getByTestId('campaign-open-fullscreen'))
     const dialog = await screen.findByTestId('brochure-fullscreen')
     fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
     expect(await screen.findByTestId('brochure-zoom-popup')).toBeInTheDocument()
     await waitFor(() =>
       expect(view.router.state.location.search).toMatchObject({
-        view: 'brochure',
         fullscreen: 1,
         popup: 1,
         bbox: '0.1,0.2,0.5,0.6',
@@ -525,7 +515,6 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     await waitFor(() => expect(screen.queryByTestId('brochure-zoom-popup')).not.toBeInTheDocument())
     expect(view.router.state.location.search).toMatchObject({
-      view: 'brochure',
       page: 2,
       fullscreen: 1,
     })
@@ -539,7 +528,6 @@ describe('CampaignDetailPage fullscreen keyboard and history (A2/A4)', () => {
     )
     await waitFor(() => expect(screen.getByTestId('brochure-zoom-popup')).toBeInTheDocument())
     expect(view.router.state.location.search).toMatchObject({
-      view: 'brochure',
       fullscreen: 1,
       popup: 1,
       bbox: '0.1,0.2,0.5,0.6',
@@ -586,8 +574,9 @@ describe('CampaignDetailPage route state (#1247)', () => {
     const productsTab = screen.getByRole('tab', { name: /^Produk/ })
     fireEvent.click(productsTab)
     await waitFor(() => expect(productsTab).toHaveAttribute('aria-selected', 'true'))
-    // Produk is the default view, so the canonical URL drops view and bbox.
-    expect(tabbed.router.state.location.search).not.toHaveProperty('view')
+    // The product list is the explicit ?view=products (brochure is the default
+    // since owner refinement 2027-01-02), so the switch drops only bbox.
+    expect(tabbed.router.state.location.search).toMatchObject({ view: 'products' })
     expect(tabbed.router.state.location.search).not.toHaveProperty('bbox')
     expectAmbientParams(tabbed.history.location.search)
     tabbed.unmount()
@@ -599,7 +588,6 @@ describe('CampaignDetailPage route state (#1247)', () => {
     fireEvent.click(screen.getByTestId('campaign-brochure-pager-next'))
     await waitFor(() =>
       expect(brochure.router.state.location.search).toMatchObject({
-        view: 'brochure',
         page: 2,
       })
     )
@@ -1016,14 +1004,16 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
 
   it('exposes the WAI-ARIA tabs pattern with roving tabindex and labelled tabpanels', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    // The brochure flip view is the default and the first tab (owner
+    // refinement 2027-01-02), so a bare load exercises the natural order.
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
 
     const tablist = screen.getByRole('tablist')
     const tabs = within(tablist).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (3)', 'Brosur (3)'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Brosur (3)', 'Produk (3)'])
     // Roving tabindex: only the active tab joins the page Tab order.
     expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1'])
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
@@ -1043,65 +1033,65 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     }
     // Only the active panel is exposed; the visible one is named by its tab.
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
-    expect(screen.getByRole('tabpanel', { name: 'Produk (3)' })).toBeInTheDocument()
+    expect(screen.getByRole('tabpanel', { name: 'Brosur (3)' })).toBeInTheDocument()
     view.unmount()
   })
 
   it('moves and activates tabs with ArrowRight/ArrowLeft, Home and End', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    // Brosur is the default and the first tab (owner refinement 2027-01-02).
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
 
     const produk = screen.getByRole('tab', { name: 'Produk (3)' })
     const brosur = screen.getByRole('tab', { name: 'Brosur (3)' })
 
-    produk.focus()
-    fireEvent.keyDown(produk, { key: 'ArrowRight' })
-    await waitFor(() => expect(brosur).toHaveFocus())
-    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
-    expect(brosur).toHaveAttribute('tabindex', '0')
-    expect(produk).toHaveAttribute('tabindex', '-1')
-    await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
-    )
-    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
-
-    // ArrowRight wraps from the last tab to the first (Products).
+    brosur.focus()
     fireEvent.keyDown(brosur, { key: 'ArrowRight' })
     await waitFor(() => expect(produk).toHaveFocus())
     await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
-    expect(view.router.state.location.search).not.toHaveProperty('view')
+    expect(produk).toHaveAttribute('tabindex', '0')
+    expect(brosur).toHaveAttribute('tabindex', '-1')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'products' })
+    )
+
+    // ArrowRight wraps from the last tab to the first.
+    fireEvent.keyDown(produk, { key: 'ArrowRight' })
+    await waitFor(() => expect(brosur).toHaveFocus())
+    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('view'))
+    expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
 
     // End jumps to the last tab; Home returns to the first; ArrowLeft wraps.
-    fireEvent.keyDown(produk, { key: 'End' })
-    await waitFor(() => expect(brosur).toHaveFocus())
-    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
-    )
-
-    fireEvent.keyDown(brosur, { key: 'Home' })
+    fireEvent.keyDown(brosur, { key: 'End' })
     await waitFor(() => expect(produk).toHaveFocus())
     await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
-    expect(view.router.state.location.search).not.toHaveProperty('view')
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'products' })
+    )
 
-    fireEvent.keyDown(produk, { key: 'ArrowLeft' })
+    fireEvent.keyDown(produk, { key: 'Home' })
     await waitFor(() => expect(brosur).toHaveFocus())
     await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
-    )
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('view'))
+
+    fireEvent.keyDown(brosur, { key: 'ArrowLeft' })
+    await waitFor(() => expect(produk).toHaveFocus())
+    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
+    expect(view.router.state.location.search).toMatchObject({ view: 'products' })
     view.unmount()
   })
 
   it('keys the keyboard handler by tab key when DOM ids differ from hydrated ids (direct SSR load)', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    // Brosur is the default and the first tab (owner refinement 2027-01-02).
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
 
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
     // Reproduce QA-F1 (#1292): on a direct SSR load the server-rendered DOM
@@ -1113,49 +1103,48 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     })
     const produk = screen.getByRole('tab', { name: 'Produk (3)' })
     const brosur = screen.getByRole('tab', { name: 'Brosur (3)' })
-    expect(produk).toHaveAttribute('id', '_R_5qj6_')
+    expect(brosur).toHaveAttribute('id', '_R_5qj6_')
 
-    // ArrowRight moves to Brosur, activates it, and prevents the default.
-    produk.focus()
-    expect(fireEvent.keyDown(produk, { key: 'ArrowRight' })).toBe(false)
-    await waitFor(() => expect(brosur).toHaveFocus())
-    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
-    expect(brosur).toHaveAttribute('tabindex', '0')
-    expect(produk).toHaveAttribute('tabindex', '-1')
+    // ArrowRight moves to Produk, activates it, and prevents the default.
+    brosur.focus()
+    expect(fireEvent.keyDown(brosur, { key: 'ArrowRight' })).toBe(false)
+    await waitFor(() => expect(produk).toHaveFocus())
+    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
+    expect(produk).toHaveAttribute('tabindex', '0')
+    expect(brosur).toHaveAttribute('tabindex', '-1')
     await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
+      expect(view.router.state.location.search).toMatchObject({ view: 'products' })
     )
 
     // Home/End/ArrowLeft keep resolving the tab by key after the hydrate-like
     // re-render with mismatched DOM ids.
-    expect(fireEvent.keyDown(brosur, { key: 'Home' })).toBe(false)
-    await waitFor(() => expect(produk).toHaveFocus())
-    await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
-    expect(view.router.state.location.search).not.toHaveProperty('view')
-
-    expect(fireEvent.keyDown(produk, { key: 'End' })).toBe(false)
+    expect(fireEvent.keyDown(produk, { key: 'Home' })).toBe(false)
     await waitFor(() => expect(brosur).toHaveFocus())
     await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
-    )
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('view'))
 
-    expect(fireEvent.keyDown(brosur, { key: 'ArrowLeft' })).toBe(false)
+    expect(fireEvent.keyDown(brosur, { key: 'End' })).toBe(false)
     await waitFor(() => expect(produk).toHaveFocus())
     await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
-    expect(view.router.state.location.search).not.toHaveProperty('view')
+    expect(view.router.state.location.search).toMatchObject({ view: 'products' })
+
+    expect(fireEvent.keyDown(produk, { key: 'ArrowLeft' })).toBe(false)
+    await waitFor(() => expect(brosur).toHaveFocus())
+    await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('view'))
     view.unmount()
   })
 
-  it('wraps between Produk and Brosur on a single-page campaign', async () => {
+  it('wraps between Brosur and Produk on a single-page campaign', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(1)
+    // Brosur is the default and the first tab (owner refinement 2027-01-02).
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
-    expect(await screen.findByRole('tab', { name: 'Produk (1)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur' })).toBeInTheDocument()
 
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (1)', 'Brosur'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Brosur', 'Produk (1)'])
     expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1'])
     expect(screen.queryByRole('tab', { name: 'Semua' })).not.toBeInTheDocument()
 
@@ -1165,14 +1154,12 @@ describe('CampaignDetailPage tabs accessibility (#1129)', () => {
     fireEvent.keyDown(produk, { key: 'ArrowRight' })
     await waitFor(() => expect(brosur).toHaveFocus())
     await waitFor(() => expect(brosur).toHaveAttribute('aria-selected', 'true'))
-    await waitFor(() =>
-      expect(view.router.state.location.search).toMatchObject({ view: 'brochure' })
-    )
+    await waitFor(() => expect(view.router.state.location.search).not.toHaveProperty('view'))
 
     fireEvent.keyDown(brosur, { key: 'ArrowRight' })
     await waitFor(() => expect(produk).toHaveFocus())
     await waitFor(() => expect(produk).toHaveAttribute('aria-selected', 'true'))
-    expect(view.router.state.location.search).not.toHaveProperty('view')
+    expect(view.router.state.location.search).toMatchObject({ view: 'products' })
     view.unmount()
   })
 })
@@ -1188,16 +1175,26 @@ describe('CampaignDetailPage tab labels and panel content (#1135)', () => {
 
   it('shows count-bearing Products and Brochure tabs without duplicate visible panel headings (id)', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(3)
+    // Brosur is the default and the first tab (owner refinement 2027-01-02);
+    // switching to Produk exercises the explicit ?view=products URL.
     const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
       seedQueryClient: seedCampaign,
     })
 
-    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brosur (3)' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Produk (3)', 'Brosur (3)'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Brosur (3)', 'Produk (3)'])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false'])
 
-    const productsTab = tabs[0]!
+    fireEvent.click(tabs[1]!)
+    expect(await screen.findByRole('tab', { name: 'Produk (3)' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'products' })
+    )
+    const productsTab = tabs[1]!
     const productsPanel = document.getElementById(
       productsTab.getAttribute('aria-controls') ?? ''
     ) as HTMLElement
@@ -1207,13 +1204,13 @@ describe('CampaignDetailPage tab labels and panel content (#1135)', () => {
     // The old visible panel h2s are retired; the tabs carry the counts.
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
 
-    fireEvent.click(tabs[1]!)
+    fireEvent.click(tabs[0]!)
     expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/3')
     const brochurePanel = document.getElementById(
-      tabs[1]!.getAttribute('aria-controls') ?? ''
+      tabs[0]!.getAttribute('aria-controls') ?? ''
     ) as HTMLElement
     expect(brochurePanel).toBeVisible()
-    expect(brochurePanel).toHaveAttribute('aria-labelledby', tabs[1]!.id)
+    expect(brochurePanel).toHaveAttribute('aria-labelledby', tabs[0]!.id)
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
     view.unmount()
   })
@@ -1225,13 +1222,21 @@ describe('CampaignDetailPage tab labels and panel content (#1135)', () => {
       seedQueryClient: seedCampaign,
     })
 
-    expect(await screen.findByRole('tab', { name: 'Products (2)' })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Brochure (2)' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Products (2)', 'Brochure (2)'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Brochure (2)', 'Products (2)'])
     expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false'])
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
 
     fireEvent.click(tabs[1]!)
+    expect(await screen.findByRole('tab', { name: 'Products (2)' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ view: 'products' })
+    )
+    fireEvent.click(tabs[0]!)
     expect(await screen.findByTestId('campaign-brochure-pager-page')).toHaveTextContent('1/2')
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0)
     view.unmount()
@@ -1267,7 +1272,7 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
     direct.unmount()
   })
 
-  it('shows the verified promo count without the verified-products claim or printed note (id/en)', async () => {
+  it('keeps the verified promo count and last-checked line out of the hero (id/en)', async () => {
     const { campaignId, seedCampaign } = buildPagedCampaign(2)
 
     const idView = await renderCatalogRoute(`/campaigns/${campaignId}`, {
@@ -1276,12 +1281,16 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
     const idHeader = (
       await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
     ).closest('header') as HTMLElement
-    expect(within(idHeader).getByText('2 promo terverifikasi')).toBeInTheDocument()
+    // Owner refinement 2027-01-01: the hero drops the coverage count and
+    // last-checked meta; the Products tab label carries the count.
+    expect(within(idHeader).queryByText('2 promo terverifikasi')).not.toBeInTheDocument()
+    expect(within(idHeader).queryByText(/Terakhir diperiksa/)).not.toBeInTheDocument()
     expect(
       within(idHeader).queryByText(/Hanya produk yang lolos pemeriksaan/)
     ).not.toBeInTheDocument()
     expect(within(idHeader).queryByText('Harga tertera di brosur')).not.toBeInTheDocument()
-    expect(within(idHeader).getByText(/Terakhir diperiksa/)).toBeInTheDocument()
+    // The single fullscreen entry sits left of the share button above the hero.
+    expect(screen.getByTestId('campaign-open-fullscreen')).toBeInTheDocument()
     idView.unmount()
 
     const enView = await renderCatalogRoute(`/campaigns/${campaignId}`, {
@@ -1291,10 +1300,10 @@ describe('CampaignDetailPage header spacing and coverage copy (#1317)', () => {
     const enHeader = (
       await screen.findByRole('heading', { level: 1, name: 'Katalog Mingguan Superindo' })
     ).closest('header') as HTMLElement
-    expect(within(enHeader).getByText('2 verified promos')).toBeInTheDocument()
+    expect(within(enHeader).queryByText('2 verified promos')).not.toBeInTheDocument()
+    expect(within(enHeader).queryByText(/Last checked/)).not.toBeInTheDocument()
     expect(within(enHeader).queryByText(/Only verified products are shown/)).not.toBeInTheDocument()
     expect(within(enHeader).queryByText('Brochure printed price')).not.toBeInTheDocument()
-    expect(within(enHeader).getByText(/Last checked/)).toBeInTheDocument()
     enView.unmount()
   })
 })

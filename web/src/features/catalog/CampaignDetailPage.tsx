@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
-import { ArrowLeft, Calendar, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Archive, Calendar, Maximize2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppShell } from '../../components/AppShellContext'
 import { parseEvidenceBbox } from '../../components/BrochureCropPreview'
@@ -16,20 +16,18 @@ import { usePersonalActions } from '../../lib/personal-actions'
 import { withPreservedQueryParams } from '../../lib/query-params'
 import { isUuid } from '../../lib/search-params'
 import { useHydrated } from '../../lib/use-hydrated'
+import { dismissFullscreenCoach, useFullscreenCoachDismissed } from '../../lib/coach-marks'
 import {
   publicCampaignPageOffersQueryOptions,
   publicCampaignQueryOptions,
   publicMetaQueryOptions,
 } from '../../lib/public-queries'
-import {
-  computeOfferDiscountPercent,
-  formatWibDateRange,
-  formatWibDateTime,
-} from '../../lib/truth-formatters'
+import { computeOfferDiscountPercent, formatWibDateRange } from '../../lib/truth-formatters'
 import type { PublicOfferDto } from '../../fixtures/catalog-fixtures'
 import { BrochureViewer } from './BrochureViewer'
 import { clampPageIndex } from './BrochurePager'
 import { offerBelongsToPage, resolveEvidencePageNos } from './brochure-evidence'
+import { FullscreenCoachMark } from './FullscreenCoachMark'
 import { DetailNotFoundPanel } from './DetailNotFoundPanel'
 import { StoreBadge } from '../../components/StoreBadge'
 import { demoBrochurePages } from '../../lib/demo-brochures'
@@ -44,7 +42,12 @@ import {
 } from './catalog-utils'
 
 export interface CampaignDetailSearch {
-  view?: 'items' | 'all' | 'brochure'
+  /**
+   * Owner refinement 2027-01-02 flipped the default: no `view` param means
+   * the brochure flip view, and `?view=products` (or a legacy `all`/`items`
+   * deep link) selects the verified product list.
+   */
+  view?: 'items' | 'all' | 'brochure' | 'products'
   page?: number
   bbox?: string
   /**
@@ -56,7 +59,10 @@ export interface CampaignDetailSearch {
   popup?: 1
 }
 
-const CAMPAIGN_TAB_KEYS = ['products', 'brochure'] as const
+// Owner refinement 2027-01-02: the brochure flip view is both the default and
+// the first tab — leftmost is primary, and the roving-focus keyboard order
+// starts on what the page opens with.
+const CAMPAIGN_TAB_KEYS = ['brochure', 'products'] as const
 type CampaignTabKey = (typeof CAMPAIGN_TAB_KEYS)[number]
 
 export interface CampaignDetailPageProps {
@@ -135,6 +141,10 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   const effectiveRegionId = resolveEffectiveRegionId(metaQuery.data, regionId)
   const personal = usePersonalActions(effectiveRegionId)
   const isStaleFixture = activeFixture === 'stale'
+  // One-time fullscreen hint (owner refinement 2027-01-02): the store reports
+  // dismissed on the server and during the hydration pass, so the popover can
+  // only ever appear client-side after the first render — no effect needed.
+  const fullscreenCoachDismissed = useFullscreenCoachDismissed()
 
   // The route validator returns bbox explicitly, so the router merge
   // overwrites a rejected raw value with undefined; this guard is defense in
@@ -149,9 +159,13 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
   // One page-count source for the brochure tab label and pager bounds.
   const pageCount = campaignPages.length
   // The old page-scoped "Produk" tab was retired (owner refinement 2026-12-31):
-  // the two tabs are the all-pages product list and the original brochure.
-  // Legacy `?view=all|items` links keep rendering the product list.
-  const activeTab: CampaignTabKey = search.view === 'brochure' ? 'brochure' : 'products'
+  // the two tabs are the original brochure and the all-pages product list.
+  // Owner refinement 2027-01-02: the brochure flip view is the default — a
+  // shopper tapping a brochure card came to see the brochure — and the
+  // verified-price list is one tab away via `?view=products`. Legacy
+  // `?view=all|items` deep links keep rendering the product list.
+  const activeTab: CampaignTabKey =
+    search.view === undefined || search.view === 'brochure' ? 'brochure' : 'products'
   // When the detail payload is complete (pageInfo.hasMore === false) it already
   // carries every offer for the campaign, so the brochure can derive the active
   // page's offers without a per-page request. Only a paginated detail (more than
@@ -265,7 +279,9 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     // clears any stale `?bbox=` unless the caller explicitly supplies one
     // (#1247). Ambient params are preserved by the helper.
     const owned: CampaignDetailSearch = {
-      view: next.view === 'brochure' ? 'brochure' : undefined,
+      // Absence is the brochure default now; only the product list takes an
+      // explicit `?view=products` (owner refinement 2027-01-02).
+      view: next.view === 'products' ? 'products' : undefined,
       page: next.page && next.page > 1 ? next.page : undefined,
       bbox: next.bbox,
       fullscreen: next.fullscreen,
@@ -294,7 +310,8 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       state: true,
       search: (prev: CampaignDetailSearch & Record<string, unknown>) => {
         const owned: CampaignDetailSearch = {
-          view: 'brochure',
+          // Absence is the brochure default (owner refinement 2027-01-02).
+          view: undefined,
           page: prev.page && prev.page > 1 ? prev.page : undefined,
           bbox: prev.bbox,
           fullscreen: prev.fullscreen,
@@ -322,7 +339,7 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     if (key === activeTab) {
       return
     }
-    updateViewSearch({ view: key === 'brochure' ? 'brochure' : undefined, page: activePageNo })
+    updateViewSearch({ view: key === 'products' ? 'products' : undefined, page: activePageNo })
   }
 
   // WAI-ARIA APG tabs keyboard model (#1129): Left/Right move between tabs and
@@ -428,6 +445,8 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
     demoPages.length > 0
       ? pages.map((page, index) => ({ ...page, url: demoPages[index] ?? page.url }))
       : pages
+  // The hint only renders where it points: the fullscreen entry exists.
+  const showFullscreenCoach = !fullscreenCoachDismissed && displayPages.length > 0
   // Scope the `?bbox=` highlight to the page its evidence belongs to: when the
   // current page is one of the evidence pages keep highlighting it, otherwise
   // aim the highlight at the first evidence page so the viewer suppresses it
@@ -484,8 +503,8 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
       ? t('campaigns.tabBrochureNavCount', { pages: pageCount })
       : t('campaigns.tabBrochureNav')
   const tabs: Array<{ key: CampaignTabKey; id: string; panelId: string; label: string }> = [
-    { key: 'products', id: productsTabId, panelId: productsPanelId, label: productsTabLabel },
     { key: 'brochure', id: brochureTabId, panelId: brochurePanelId, label: brochureTabLabel },
+    { key: 'products', id: productsTabId, panelId: productsPanelId, label: productsTabLabel },
   ]
   const tabButtonClassName = (isActive: boolean) =>
     cn(
@@ -537,21 +556,43 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
             <ArrowLeft className="h-4 w-4 text-gold" aria-hidden="true" />
             <span>{copy.backToCampaigns}</span>
           </Link>
-          <ShareButton
-            label={t('share.buttonCampaign')}
-            testId="campaign-share-button"
-            payload={() =>
-              buildCampaignSharePayload({
-                title: campaign.title,
-                storeName: campaign.storeName || campaign.retailerName,
-                validFrom: campaign.validFrom,
-                validUntilInclusive: campaign.validUntilInclusive,
-                offerCount: campaign.verifiedOfferCount,
-                locale,
-                url: currentShareUrl(locale),
-              })
-            }
-          />
+          {/* Owner refinement 2027-01-02: the fullscreen entry sits left of the
+              share button as a matched 44px icon control — one entry to the
+              fullscreen brochure per page (§1.9) — and a one-time coach mark
+              teaches it on the first visit. */}
+          <div className="relative flex shrink-0 items-start gap-2">
+            {displayPages.length > 0 ? (
+              <button
+                type="button"
+                data-testid="campaign-open-fullscreen"
+                aria-label={t('campaigns.openFullscreen')}
+                title={t('campaigns.openFullscreen')}
+                onClick={() => {
+                  dismissFullscreenCoach()
+                  updateBrochureViewState({ fullscreen: true, popup: false })
+                }}
+                className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl"
+              >
+                <Maximize2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+              </button>
+            ) : null}
+            <FullscreenCoachMark open={showFullscreenCoach} />
+            <ShareButton
+              label={t('share.buttonCampaign')}
+              testId="campaign-share-button"
+              payload={() =>
+                buildCampaignSharePayload({
+                  title: campaign.title,
+                  storeName: campaign.storeName || campaign.retailerName,
+                  validFrom: campaign.validFrom,
+                  validUntilInclusive: campaign.validUntilInclusive,
+                  offerCount: campaign.verifiedOfferCount,
+                  locale,
+                  url: currentShareUrl(locale),
+                })
+              }
+            />
+          </div>
         </div>
 
         {/* Coverage Header — A1 espresso hero with gold hairline, cream title and
@@ -583,27 +624,25 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
                 </span>
               </span>
             ) : null}
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-a1-gold-hi" aria-hidden="true" />
-              <span>{t('truth.campaignCoverage', { count: campaign.verifiedOfferCount })}</span>
-            </span>
-            <span className="text-a1-muted">
-              {t('truth.lastChecked', {
-                checkedAt: formatWibDateTime(campaign.createdAt, locale),
-              })}
-            </span>
             {hasPriorReference ? (
               <span className="text-a1-muted">{t('truth.discountBasisPriorUndated')}</span>
             ) : null}
           </div>
+
+          {/* Owner refinement 2027-01-01: the ended note lives inside the hero
+              (the standalone "Promo ini berakhir…" banner below duplicated it). */}
+          {status === 'ended' ? (
+            <p className="relative z-10 inline-flex items-center gap-1.5 text-xs font-semibold text-a1-cream-2">
+              <Archive className="h-4 w-4 shrink-0 text-gold" aria-hidden="true" />
+              <span>{t('states.expired.heroArchive')}</span>
+            </p>
+          ) : null}
         </header>
       </div>
 
-      {/* Temporal / Verification Status Banners */}
+      {/* Temporal / Verification Status Banners — "ended" is announced inside
+          the hero above (owner refinement 2027-01-01). */}
       {status === 'upcoming' ? <StatusBanner status="upcoming" date={campaign.validFrom} /> : null}
-      {status === 'ended' ? (
-        <StatusBanner status="expired" date={campaign.validUntilInclusive ?? campaign.validUntil} />
-      ) : null}
       {status === 'withdrawn' ? <StatusBanner status="withdrawn" /> : null}
       {isStaleFixture ? <StatusBanner status="stale" checkedAt={campaign.createdAt} /> : null}
 
@@ -665,8 +704,12 @@ export function CampaignDetailPage({ campaignId, search }: CampaignDetailPagePro
             ) : allOffersPending ? (
               <StatePanel state="loading" skeletonCount={4} />
             ) : allOffers.length === 0 ? (
+              // One honest empty message for every status: a non-current
+              // brochure still lists its products (they render muted), so the
+              // old "inactive brochure" notice described a behavior that does
+              // not exist (owner refinement 2027-01-02).
               <div className="a1-panel rounded-2xl p-5 text-sm font-semibold text-ink-2">
-                {status !== 'current' ? copy.campaignArchivedNotice : copy.campaignNoOffersYet}
+                {copy.campaignNoOffersYet}
               </div>
             ) : (
               renderOfferGrid(allOffers)

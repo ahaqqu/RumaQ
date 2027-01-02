@@ -380,42 +380,44 @@ test.describe('Keyboard navigation, focus visibility, dialog focus trap & brochu
     for (const locale of E2E_LOCALES) {
       await page.setViewportSize({ width: 390, height: 844 })
       await gotoWithLocale(page, `/campaigns/${CAMPAIGN_CURRENT_ID}?fixture=paged`, locale)
+      // Owner refinement 2027-01-02: the brochure flip view is the default and
+      // the first tab; the product list is one ArrowRight away.
       const productsTab = page.getByRole('tab', { name: /^(Produk|Products)/ })
       const brochureTab = page.getByRole('tab', { name: /^(Brosur|Brochure)/ })
       await expect(page.getByRole('tab')).toHaveCount(2)
-      await expect(productsTab).toHaveAttribute('tabindex', '0')
-      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
-      await expect(brochureTab).toHaveAttribute('tabindex', '-1')
-      await expect(page.getByRole('tabpanel', { name: /^(Produk|Products)/ })).toBeVisible()
+      await expect(brochureTab).toHaveAttribute('tabindex', '0')
+      await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
+      await expect(productsTab).toHaveAttribute('tabindex', '-1')
+      await expect(page.getByRole('tabpanel', { name: /^(Brosur|Brochure)/ })).toBeVisible()
 
       await productsTab.focus()
+      // ArrowRight wraps from the last tab to the first.
       await page.keyboard.press('ArrowRight')
       await expect(brochureTab).toBeFocused()
       await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
       await expect(brochureTab).toHaveAttribute('tabindex', '0')
       await expect(productsTab).toHaveAttribute('tabindex', '-1')
-      await expect(page).toHaveURL(/view=brochure/)
       await expect(page.getByRole('tabpanel', { name: /^(Brosur|Brochure)/ })).toBeVisible()
 
       await page.keyboard.press('Home')
-      await expect(productsTab).toBeFocused()
-      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('tabpanel', { name: /^(Produk|Products)/ })).toBeVisible()
-
-      await page.keyboard.press('End')
       await expect(brochureTab).toBeFocused()
       await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: /^(Brosur|Brochure)/ })).toBeVisible()
+
+      await page.keyboard.press('End')
+      await expect(productsTab).toBeFocused()
+      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
 
       // ArrowRight wraps from the last tab to the first; ArrowLeft wraps back.
       await page.keyboard.press('ArrowRight')
+      await expect(brochureTab).toBeFocused()
+      await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
+      await page.keyboard.press('ArrowLeft')
       await expect(productsTab).toBeFocused()
-      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
       await page.keyboard.press('ArrowLeft')
       await expect(brochureTab).toBeFocused()
-      await page.keyboard.press('ArrowLeft')
-      await expect(productsTab).toBeFocused()
-      await expect(productsTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByRole('tabpanel', { name: /^(Produk|Products)/ })).toBeVisible()
+      await expect(brochureTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tabpanel', { name: /^(Brosur|Brochure)/ })).toBeVisible()
     }
   })
 

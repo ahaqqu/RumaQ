@@ -244,12 +244,18 @@ function parseSsrEvidenceBbox(raw: unknown): string | undefined {
 // client-only overlay state gated by `useHydrated()` (A3), so the server omits
 // them and renders the overlays closed; do not start mirroring them here.
 // `view=all` (Semua) is a client-valid tab too and must survive the SSR mirror
-// (#1245).
+// (#1245), and so must `products` — the brochure-first flip made it the
+// explicit product-list value, and dropping it here rendered the brochure tab
+// server-side while the client rendered the list (React #418 hydration
+// mismatch on the streamed route boundary).
 export function parseCampaignDetailSearch(c: Context): Record<string, string> {
   const search = parseRouteSearch(c)
   const params: Record<string, string> = {}
   const view =
-    search.view === 'brochure' || search.view === 'all' || search.view === 'items'
+    search.view === 'brochure' ||
+    search.view === 'products' ||
+    search.view === 'all' ||
+    search.view === 'items'
       ? search.view
       : undefined
   if (view !== undefined) {

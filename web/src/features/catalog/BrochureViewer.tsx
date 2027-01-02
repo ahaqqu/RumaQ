@@ -1,15 +1,6 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { SearchPreservingLink as Link } from '../../components/SearchPreservingLink'
-import {
-  BookOpen,
-  Check,
-  ExternalLink,
-  Eye,
-  Heart,
-  Info,
-  Maximize2,
-  ShoppingBag,
-} from 'lucide-react'
+import { BookOpen, Check, ExternalLink, Heart, Info, ShoppingBag } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { parseEvidenceBbox, type EvidenceBbox } from '../../components/BrochureCropPreview'
 import { ConditionBadges } from '../../components/ConditionBadges'
@@ -39,9 +30,12 @@ export interface BrochureHotspotGroup {
   primaryPriceLabel: string
 }
 
+// Owner refinement 2027-01-01: the selected-product actions are the quiet
+// porcelain outline (they sit on the porcelain panel inline and on the
+// porcelain fullscreen popup); only a selected state turns berry.
 const BROCHURE_ACTION_BASE =
   'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold'
-const BROCHURE_ACTION_CLASS = `${BROCHURE_ACTION_BASE} a1-secondary-cta text-a1-cream`
+const BROCHURE_ACTION_CLASS = `${BROCHURE_ACTION_BASE} a1-outline-cta-light`
 const BROCHURE_ACTION_SELECTED_CLASS = `${BROCHURE_ACTION_BASE} a1-berry-cta border border-berry text-white`
 
 const INSTAGRAM_HANDLE_PATTERN =
@@ -365,7 +359,6 @@ export function BrochureViewer({
 
   const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set())
   const [fullscreenOpen, setFullscreenOpen] = useState(fullscreenRequested)
-  const [showHotspots, setShowHotspots] = useState(true)
   const [popupSelection, setPopupSelection] = useState<{
     groupKey: string
     rect: BrochurePopupAnchor
@@ -396,7 +389,6 @@ export function BrochureViewer({
     locale,
     t('common.priceUnavailable')
   )
-  const hasHotspots = hotspotGroups.length > 0
 
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(highlightKey)
   const [lastLocalSelectionKey, setLastLocalSelectionKey] = useState<string | null>(highlightKey)
@@ -530,19 +522,6 @@ export function BrochureViewer({
     emitViewStateChange({ bbox: null, popup: false })
   }
 
-  const toggleHotspots = () => {
-    const next = !showHotspots
-    setShowHotspots(next)
-    if (!next) {
-      const hadOpenPopup = popupSelection !== null || popupRestorePending
-      setPopupRestorePending(false)
-      setPopupSelection(null)
-      if (hadOpenPopup) {
-        emitViewStateChange({ popup: false })
-      }
-    }
-  }
-
   const handleHotspotClick = (
     group: BrochureHotspotGroup,
     event: ReactMouseEvent<HTMLButtonElement>,
@@ -660,61 +639,61 @@ export function BrochureViewer({
         />
       ) : null}
 
-      {showHotspots
-        ? hotspotGroups.map((group) => {
-            const isSelected = group.key === selectedGroup?.key
-            const firstOffer = group.offers[0]
-            const baseName = formatProductTitle(firstOffer.product)
-            const ariaLabel =
-              group.offers.length > 1
-                ? t('campaigns.hotspotAriaMulti', {
-                    name: baseName,
-                    count: group.offers.length,
-                    price: group.primaryPriceLabel,
-                  })
-                : t('campaigns.hotspotAriaSingle', {
-                    name: baseName,
-                    price: group.primaryPriceLabel,
-                  })
-            return (
-              <button
-                key={group.key}
-                type="button"
-                data-testid={`${testIdPrefix}-hotspot-${group.key}`}
-                aria-pressed={isSelected}
-                aria-label={ariaLabel}
-                onClick={(event) => handleHotspotClick(group, event, mode)}
-                className={cn(
-                  'group absolute cursor-pointer rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry',
-                  isSelected
-                    ? 'z-20 border-2 border-berry bg-berry/20 ring-2 ring-berry ring-offset-1'
-                    : 'z-10 border-berry/45 bg-surface/5 hover:border-2 hover:border-berry hover:bg-berry/15 focus-visible:border-2 focus-visible:border-berry focus-visible:bg-berry/15'
-                )}
-                style={{
-                  left: `${group.bbox[0] * 100}%`,
-                  top: `${group.bbox[1] * 100}%`,
-                  width: `${(group.bbox[2] - group.bbox[0]) * 100}%`,
-                  height: `${(group.bbox[3] - group.bbox[1]) * 100}%`,
-                }}
-              >
-                <span
-                  className={cn(
-                    'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-a1-gold-line-strong bg-a1-espresso px-2 py-0.5 text-xs font-bold text-a1-cream shadow-[var(--a1-shadow-add)] transition-opacity',
-                    group.bbox[1] < 0.06 ? 'top-1' : '-top-6',
-                    isSelected
-                      ? 'opacity-100'
-                      : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-                  )}
-                >
-                  {group.primaryPriceLabel}
-                  {group.offers.length > 1
-                    ? ` · ${t('campaigns.hotspotVariantCount', { count: group.offers.length })}`
-                    : ''}
-                </span>
-              </button>
-            )
-          })
-        : null}
+      {/* Hotspots are always on (owner refinement 2027-01-01): the
+          "Brosur interaktif" toggle was retired with the toolbar. */}
+      {hotspotGroups.map((group) => {
+        const isSelected = group.key === selectedGroup?.key
+        const firstOffer = group.offers[0]
+        const baseName = formatProductTitle(firstOffer.product)
+        const ariaLabel =
+          group.offers.length > 1
+            ? t('campaigns.hotspotAriaMulti', {
+                name: baseName,
+                count: group.offers.length,
+                price: group.primaryPriceLabel,
+              })
+            : t('campaigns.hotspotAriaSingle', {
+                name: baseName,
+                price: group.primaryPriceLabel,
+              })
+        return (
+          <button
+            key={group.key}
+            type="button"
+            data-testid={`${testIdPrefix}-hotspot-${group.key}`}
+            aria-pressed={isSelected}
+            aria-label={ariaLabel}
+            onClick={(event) => handleHotspotClick(group, event, mode)}
+            className={cn(
+              'group absolute cursor-pointer rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry',
+              isSelected
+                ? 'z-20 border-2 border-berry bg-berry/20 ring-2 ring-berry ring-offset-1'
+                : 'z-10 border-berry/45 bg-surface/5 hover:border-2 hover:border-berry hover:bg-berry/15 focus-visible:border-2 focus-visible:border-berry focus-visible:bg-berry/15'
+            )}
+            style={{
+              left: `${group.bbox[0] * 100}%`,
+              top: `${group.bbox[1] * 100}%`,
+              width: `${(group.bbox[2] - group.bbox[0]) * 100}%`,
+              height: `${(group.bbox[3] - group.bbox[1]) * 100}%`,
+            }}
+          >
+            <span
+              className={cn(
+                'pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-a1-gold-line-strong bg-a1-espresso px-2 py-0.5 text-xs font-bold text-a1-cream shadow-[var(--a1-shadow-add)] transition-opacity',
+                group.bbox[1] < 0.06 ? 'top-1' : '-top-6',
+                isSelected
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+              )}
+            >
+              {group.primaryPriceLabel}
+              {group.offers.length > 1
+                ? ` · ${t('campaigns.hotspotVariantCount', { count: group.offers.length })}`
+                : ''}
+            </span>
+          </button>
+        )
+      })}
     </>
   )
 
@@ -737,18 +716,16 @@ export function BrochureViewer({
     return (
       <section
         aria-label={t('campaigns.tabBrochure', { pages: 0 })}
-        className="a1-panel-dark rounded-2xl p-6 text-center"
+        className="a1-panel rounded-2xl p-6 text-center text-ink"
       >
         <BookOpen className="mx-auto h-8 w-8 text-gold" aria-hidden="true" />
-        <p className="mt-2 text-sm font-semibold text-a1-cream-2">
-          {copy.campaignBrochureUnavailable}
-        </p>
+        <p className="mt-2 text-sm font-semibold text-ink-2">{copy.campaignBrochureUnavailable}</p>
         {officialSourceUrl ? (
           <a
             href={officialSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="a1-secondary-cta mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
+            className="a1-outline-cta-light mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -765,58 +742,19 @@ export function BrochureViewer({
     total: totalPages,
   })
   const popupGroup =
-    showHotspots && selectedGroup && popupSelection?.groupKey === selectedGroup.key
-      ? selectedGroup
-      : null
+    selectedGroup && popupSelection?.groupKey === selectedGroup.key ? selectedGroup : null
 
   return (
+    // Porcelain brochure section (owner refinement 2027-01-01): the espresso
+    // chrome panel becomes the same porcelain surface as product cards; the
+    // page image keeps the espresso media well for contrast.
     <section
       aria-label={t('campaigns.tabBrochure', { pages: totalPages })}
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="a1-panel-dark space-y-3 rounded-2xl p-4 focus-visible:outline-2"
+      className="a1-panel space-y-3 rounded-2xl p-4 text-ink focus-visible:outline-2"
     >
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {hasHotspots ? (
-          <button
-            type="button"
-            data-testid="brochure-toggle-hotspots"
-            aria-pressed={showHotspots}
-            aria-label={
-              showHotspots
-                ? t('campaigns.productBoxesToggleOn')
-                : t('campaigns.productBoxesToggleOff')
-            }
-            onClick={toggleHotspots}
-            className={cn(
-              'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold',
-              showHotspots
-                ? 'a1-berry-cta border border-berry text-white'
-                : 'a1-secondary-cta text-a1-cream'
-            )}
-          >
-            <Eye className="h-4 w-4" aria-hidden="true" />
-            <span>{t('campaigns.productBoxesToggle')}</span>
-          </button>
-        ) : null}
-
-        <button
-          type="button"
-          disabled={!showImage}
-          onClick={() => {
-            setPopupRestorePending(false)
-            setPopupSelection(null)
-            setFullscreenOpen(true)
-            emitViewStateChange({ fullscreen: true, popup: false })
-          }}
-          className="a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold text-a1-cream"
-        >
-          <Maximize2 className="h-4 w-4" aria-hidden="true" />
-          <span>{t('campaigns.expandBrochure')}</span>
-        </button>
-      </div>
-
-      <div className="flex items-center justify-center">
+      <div className="flex items-center justify-center pt-1">
         <BrochurePager
           activePageNo={activePageNo}
           totalPages={totalPages}
@@ -853,7 +791,7 @@ export function BrochureViewer({
                 href={pageSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="a1-secondary-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold text-a1-cream"
+                className="a1-outline-cta mt-1 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-xs font-bold"
               >
                 <span>{t('common.openOfficialSource')}</span>
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -865,7 +803,7 @@ export function BrochureViewer({
 
       {renderSelectedProductPanel('brochure-selected-product-panel')}
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-a1-gold-line-mid pt-3 text-xs text-a1-cream-2">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line-2 pt-3 text-xs text-ink-2">
         <span>
           {renderAttributionText(
             copy.campaignAttributionFooter(currentPage.attribution ?? retailerName),
@@ -877,7 +815,7 @@ export function BrochureViewer({
             href={pageSourceUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="a1-secondary-cta inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-a1-cream"
+            className="a1-outline-cta-light inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold"
           >
             <span>{t('common.openOfficialSource')}</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -905,9 +843,6 @@ export function BrochureViewer({
           onNext={goNext}
           onClose={closeFullscreen}
           onClosePopup={closePopup}
-          showHotspots={showHotspots}
-          hasHotspots={hasHotspots}
-          onToggleHotspots={toggleHotspots}
           hotspotOverlay={renderHotspotOverlays('brochure-zoom', 'fullscreen')}
           popupContent={
             popupGroup
