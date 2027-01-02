@@ -293,11 +293,9 @@ for (const locale of E2E_LOCALES) {
         `/campaigns/${CAMPAIGN_CURRENT_ID}?view=brochure&fixture=partial-total`,
         locale
       )
-      await page
-        .getByRole('button', {
-          name: locale === 'id' ? /Perbesar brosur/i : /Expand brochure/i,
-        })
-        .click()
+      // The fullscreen entry moved beside the share button (owner refinement
+      // 2027-01-02); the viewer toolbar button was retired.
+      await page.getByTestId('campaign-open-fullscreen').click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await expectZeroCriticalOrSerious(page, `brochure-zoom-dialog [${locale}]`)
       await page.keyboard.press('Escape')

@@ -568,30 +568,30 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(
       within(campaignsPanel).queryByRole('link', { name: 'Lihat arsip brosur' })
     ).not.toBeInTheDocument()
-    expect(within(campaignsPanel).getByRole('link', { name: 'Buka Favorit' })).toHaveAttribute(
-      'href',
-      '/watchlist?fixture=empty'
-    )
+    // Owner refinement 2027-01-01: the Favorit/Belanja CTAs are retired.
     expect(
-      within(campaignsPanel).getByRole('link', { name: 'Buka Daftar Belanja' })
-    ).toHaveAttribute('href', '/shopping?fixture=empty')
+      within(campaignsPanel).queryByRole('link', { name: 'Buka Favorit' })
+    ).not.toBeInTheDocument()
+    expect(
+      within(campaignsPanel).queryByRole('link', { name: 'Buka Daftar Belanja' })
+    ).not.toBeInTheDocument()
     campaignsRender.unmount()
 
     const homeRender = await renderCatalogRoute('/?fixture=empty')
     const homeHeading = await screen.findByText('Belum ada promo terverifikasi saat ini')
     const homePanel = homeHeading.closest('section') as HTMLElement
+    // The archive link is now the empty state's single (gold) CTA.
     expect(within(homePanel).getByRole('link', { name: 'Lihat arsip brosur' })).toHaveAttribute(
       'href',
       '/campaigns?fixture=empty'
     )
-    expect(within(homePanel).getByRole('link', { name: 'Buka Favorit' })).toHaveAttribute(
-      'href',
-      '/watchlist?fixture=empty'
+    expect(within(homePanel).getByRole('link', { name: 'Lihat arsip brosur' })).toHaveClass(
+      'a1-gold-cta'
     )
-    expect(within(homePanel).getByRole('link', { name: 'Buka Daftar Belanja' })).toHaveAttribute(
-      'href',
-      '/shopping?fixture=empty'
-    )
+    expect(within(homePanel).queryByRole('link', { name: 'Buka Favorit' })).not.toBeInTheDocument()
+    expect(
+      within(homePanel).queryByRole('link', { name: 'Buka Daftar Belanja' })
+    ).not.toBeInTheDocument()
     homeRender.unmount()
   })
 
@@ -659,15 +659,22 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(await screen.findByText(/Brosur ini akan berlaku mulai/)).toBeInTheDocument()
     upcomingRender.unmount()
 
-    const expiredRender = await renderCatalogRoute('/campaigns/c-exp?fixture=expired')
-    expect(await screen.findByText(/Promo ini berakhir pada/)).toBeInTheDocument()
+    const expiredRender = await renderCatalogRoute('/campaigns/c-exp?fixture=expired&view=products')
+    // Owner refinement 2027-01-01: the ended note lives inside the hero and
+    // the standalone banner is gone.
+    expect(
+      await screen.findByText(/Promo ini berakhir\. Ditampilkan sebagai arsip/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Promo ini berakhir pada/)).not.toBeInTheDocument()
     expiredRender.unmount()
 
-    const staleRender = await renderCatalogRoute('/campaigns/c-stale?fixture=stale')
+    const staleRender = await renderCatalogRoute('/campaigns/c-stale?fixture=stale&view=products')
     expect(await screen.findByText(/Data tidak lagi mutakhir/)).toBeInTheDocument()
     staleRender.unmount()
 
-    const missingImgRender = await renderCatalogRoute('/campaigns/c-img?fixture=missing-image')
+    const missingImgRender = await renderCatalogRoute(
+      '/campaigns/c-img?fixture=missing-image&view=products'
+    )
     // The brochure product tab renders the offer as an OfferTile; a missing product
     // image falls back to the package placeholder, never a broken <img>.
     expect(await screen.findByText('Bango Kecap Manis Refill')).toBeInTheDocument()
@@ -742,7 +749,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     )
 
     const viewer = screen.getByRole('region', { name: /Brosur asli/i })
-    expect(viewer).toHaveClass('a1-panel-dark')
+    // Porcelain brochure section (owner refinement 2027-01-01).
+    expect(viewer).toHaveClass('a1-panel')
+    expect(viewer).not.toHaveClass('a1-panel-dark')
     fireEvent.keyDown(viewer, { key: 'ArrowRight' })
     expect(onPageChange).toHaveBeenCalledWith(2)
 
@@ -760,7 +769,20 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     fireEvent.keyDown(viewer, { key: 'ArrowLeft' })
     expect(onPageChange).toHaveBeenCalledWith(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Perbesar brosur' }))
+    // The toolbar (and its `Perbesar brosur` button) was retired; the viewer
+    // opens fullscreen through the URL-backed `fullscreenRequested` prop.
+    rerender(
+      <BrochureViewer
+        campaignTitle="Katalog Mingguan"
+        storeName="Superindo"
+        retailerName="Superindo"
+        pages={pages}
+        officialSourceUrl="https://www.superindo.co.id/promosi"
+        activePageNo={2}
+        onPageChange={onPageChange}
+        fullscreenRequested
+      />
+    )
     const zoomDialog = screen.getByRole('dialog')
     expect(zoomDialog).toBeInTheDocument()
     expect(zoomDialog).toHaveAttribute('data-testid', 'brochure-fullscreen')
@@ -798,7 +820,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       },
     })
     expect(await screen.findByText(/Promo ini telah ditarik/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Belanja' })).toBeDisabled()
+    // Owner refinement 2027-01-02: an offerless product drops the Belanja
+    // button instead of disabling it — the banner explains why nothing can be
+    // added — and both remaining actions match the active product's outline.
+    expect(screen.queryByRole('button', { name: 'Belanja' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Favorit produk ini' })).toBeEnabled()
+    expect(screen.getByRole('link', { name: 'Lihat promo aktif lainnya' })).toHaveClass(
+      'a1-outline-cta-light'
+    )
   })
 
   it('localises the product-detail category chip in id and en (#1086)', async () => {
@@ -971,8 +1000,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       .closest('header') as HTMLElement
     expect(identityHeader).toHaveClass('a1-panel', 'text-ink')
 
-    // Belanja and Favorit share one 50/50 row outside the identity card,
-    // with the same 48px gold button format.
+    // Belanja and Favorit share one 50/50 row outside the identity card, with
+    // the same 48px quiet outline format (owner refinement 2027-01-01: this
+    // page carries no gold — only a selected state turns berry).
     const addButton = screen.getByRole('button', { name: 'Belanja' })
     const watchButton = screen.getByRole('button', { name: 'Favorit produk ini' })
     expect(watchButton).toHaveAttribute('aria-pressed', 'false')
@@ -985,8 +1015,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'px-3',
       'text-sm',
       'font-bold',
-      'a1-gold-cta',
-      'text-a1-espresso',
+      'a1-outline-cta-light',
     ]) {
       expect(addButton).toHaveClass(className)
       expect(watchButton).toHaveClass(className)
@@ -1411,7 +1440,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(stickyPrice).not.toHaveClass('text-a1-gold-hi')
     const stickyAdd = within(stickyBar).getByRole('button', { name: 'Belanja' })
     expect(stickyAdd).toHaveAttribute('aria-pressed', 'false')
-    expect(stickyAdd).toHaveClass('a1-gold-cta', 'text-a1-espresso')
+    // Owner refinement 2027-01-01: the product page carries no gold — the
+    // sticky add defaults to the quiet porcelain outline.
+    expect(stickyAdd).toHaveClass('a1-outline-cta-light')
     // The page's bottom padding grows by the bar's height while it is docked.
     const root = stickyBar.parentElement
     expect(root).toHaveClass('pb-14')
@@ -1584,9 +1615,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(IntersectionObserverStub.instances).toHaveLength(0)
     expect(screen.queryByTestId('product-sticky-bar')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Belanja' })).toBeDisabled()
+    // Owner refinement 2027-01-01: the withdrawn StatusBanner is the single
+    // inactive warning; the duplicated add-disabled note is gone.
     expect(
-      screen.getByText('Promo tidak aktif (tidak dapat ditambahkan ke Belanja)')
-    ).toBeInTheDocument()
+      screen.queryByText('Promo tidak aktif (tidak dapat ditambahkan ke Belanja)')
+    ).not.toBeInTheDocument()
   })
 
   it('renders distinct offline, error-500, and error-429 states across public routes', async () => {
@@ -3447,7 +3480,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     })
 
     const viewer = screen.getByRole('region', { name: /Brosur asli/i })
-    expect(viewer).toHaveClass('a1-panel-dark')
+    // Porcelain brochure section (owner refinement 2027-01-01).
+    expect(viewer).toHaveClass('a1-panel')
+    expect(viewer).not.toHaveClass('a1-panel-dark')
     const hotspot = await screen.findByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')
     expect(hotspot).toHaveAttribute('aria-label', expect.stringContaining('2 varian'))
 
@@ -3475,9 +3510,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     expect(within(panel).getByText('PWP')).toBeInTheDocument()
     expect(panel.querySelectorAll('a[href^="/products/"]')).toHaveLength(2)
 
-    // Zoom modal also displays clickable hotspots and selected product panel
-    fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
-    expect(screen.getByRole('dialog')).toHaveAttribute('data-testid', 'brochure-fullscreen')
+    // Zoom modal also displays clickable hotspots and selected product panel;
+    // the fullscreen entry is the hero's ghost button (owner refinement
+    // 2027-01-01 — the viewer toolbar was retired).
+    fireEvent.click(screen.getByTestId('campaign-open-fullscreen'))
+    expect(await screen.findByRole('dialog')).toHaveAttribute('data-testid', 'brochure-fullscreen')
     const zoomHotspot = await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600')
     fireEvent.click(zoomHotspot)
     expect(
@@ -3487,13 +3524,13 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     ).toBeInTheDocument()
 
-    // Close fullscreen and toggle Brosur interaktif OFF
+    // Close fullscreen; hotspots stay on (the Brosur interaktif toggle was
+    // retired — interactive mode is always enabled).
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() =>
       expect(screen.queryByTestId('brochure-zoom-selected-product-panel')).not.toBeInTheDocument()
     )
-    fireEvent.click(screen.getByTestId('brochure-toggle-hotspots'))
-    expect(screen.queryByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).not.toBeInTheDocument()
+    expect(screen.getByTestId('brochure-hotspot-0.100,0.200,0.500,0.600')).toBeInTheDocument()
   })
 
   it('keeps the public brochure view at the 12px text floor (#1038)', async () => {
@@ -3575,8 +3612,11 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       expect(within(inlinePanel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
       expect(inlinePanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(0)
 
-      fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
-      expect(screen.getByRole('dialog')).toHaveAttribute('data-testid', 'brochure-fullscreen')
+      fireEvent.click(screen.getByTestId('campaign-open-fullscreen'))
+      expect(await screen.findByRole('dialog')).toHaveAttribute(
+        'data-testid',
+        'brochure-fullscreen'
+      )
       fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
       const zoomPanel = await screen.findByTestId('brochure-zoom-selected-product-panel')
       expect(within(zoomPanel).getByText('Sania Produk Halaman 1')).toBeInTheDocument()
@@ -3619,7 +3659,8 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       const inlinePanel = await screen.findByTestId('brochure-selected-product-panel')
       expect(inlinePanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(1)
 
-      fireEvent.click(screen.getByRole('button', { name: /Perbesar brosur/i }))
+      fireEvent.click(screen.getByTestId('campaign-open-fullscreen'))
+      await screen.findByRole('dialog')
       fireEvent.click(await screen.findByTestId('brochure-zoom-hotspot-0.100,0.200,0.500,0.600'))
       const zoomPanel = await screen.findByTestId('brochure-zoom-selected-product-panel')
       expect(zoomPanel.querySelectorAll('a[href^="/products/"]')).toHaveLength(1)
@@ -3687,7 +3728,9 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       })
     }
 
-    const first = await renderCatalogRoute(`/campaigns/${campaignId}`, { seedQueryClient: seed })
+    const first = await renderCatalogRoute(`/campaigns/${campaignId}?view=products`, {
+      seedQueryClient: seed,
+    })
     const productsTab = await screen.findByRole('tab', { name: 'Produk (15)' })
     const productsPanel = document.getElementById(
       productsTab.getAttribute('aria-controls') ?? ''
@@ -3715,7 +3758,6 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       await waitFor(() => expect(pageMarker()).toHaveTextContent(`${pageNo}/15`))
       await waitFor(() =>
         expect(first.router.state.location.search).toMatchObject({
-          view: 'brochure',
           page: pageNo,
         })
       )
@@ -3787,7 +3829,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       )
     ).toBe(true)
 
-    const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=2`, {
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?page=2&view=products`, {
       seedQueryClient: (qc) => {
         seedDetail(qc)
         qc.setQueryData(publicCampaignPageOffersQueryKey(campaignId, 1), pageOffersPayload(1))
@@ -3806,14 +3848,14 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
     view.unmount()
   })
 
-  it('shows the no-offers and archived notices when a page succeeds with zero offers (#1046)', async () => {
+  it('shows one honest no-offers notice regardless of campaign status (#1046, owner refinement 2027-01-02)', async () => {
     const current = buildPagedCampaign(2)
     const emptyPageDetail: PublicCampaignDetailDto = {
       ...current.detail,
       offers: [],
       pageOfferCount: 0,
     }
-    const currentView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
+    const currentView = await renderCatalogRoute(`/campaigns/${current.campaignId}?view=products`, {
       seedQueryClient: (qc) => {
         current.seedDetail(qc, emptyPageDetail)
         for (const pageNo of [1, 2]) {
@@ -3828,36 +3870,36 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       await screen.findByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).toBeInTheDocument()
     expect(await screen.findByRole('tab', { name: 'Produk (0)' })).toBeInTheDocument()
-    expect(
-      screen.queryByText(
-        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
-      )
-    ).not.toBeInTheDocument()
     currentView.unmount()
 
+    // The retired "inactive brochure" notice claimed non-current brochures hide
+    // their promos — they do not (offers stay readable for ended campaigns).
     const archivedDetail: PublicCampaignDetailDto = {
       ...emptyPageDetail,
       status: 'ended',
       campaign: { ...emptyPageDetail.campaign, status: 'ended' },
     }
-    const archivedView = await renderCatalogRoute(`/campaigns/${current.campaignId}`, {
-      seedQueryClient: (qc) => {
-        current.seedDetail(qc, archivedDetail)
-        for (const pageNo of [1, 2]) {
-          qc.setQueryData(
-            publicCampaignPageOffersQueryKey(current.campaignId, pageNo),
-            current.pageOffersPayload(pageNo, [])
-          )
-        }
-      },
-    })
+    const archivedView = await renderCatalogRoute(
+      `/campaigns/${current.campaignId}?view=products`,
+      {
+        seedQueryClient: (qc) => {
+          current.seedDetail(qc, archivedDetail)
+          for (const pageNo of [1, 2]) {
+            qc.setQueryData(
+              publicCampaignPageOffersQueryKey(current.campaignId, pageNo),
+              current.pageOffersPayload(pageNo, [])
+            )
+          }
+        },
+      }
+    )
     expect(
-      await screen.findByText(
-        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
-      )
+      await screen.findByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
     ).toBeInTheDocument()
     expect(
-      screen.queryByText('Belum ada promo aktif yang ditampilkan untuk brosur ini.')
+      screen.queryByText(
+        'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.'
+      )
     ).not.toBeInTheDocument()
     archivedView.unmount()
   })
@@ -3868,7 +3910,7 @@ describe('P3-7 Public Explorer & Evidence routes', () => {
       'fetch',
       vi.fn(() => new Promise<Response>(() => {}))
     )
-    const view = await renderCatalogRoute(`/campaigns/${campaignId}`, {
+    const view = await renderCatalogRoute(`/campaigns/${campaignId}?view=products`, {
       seedQueryClient: (qc) => seedDetail(qc, { ...detail, offers: [] }),
     })
     expect(await screen.findByRole('tab', { name: 'Produk (2)' })).toBeInTheDocument()

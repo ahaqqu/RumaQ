@@ -1,8 +1,11 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+// Quiet porcelain outline pager (owner refinement 2027-01-01): the pager lives
+// on the porcelain brochure section, so it uses the light outline control
+// instead of the espresso secondary CTA.
 const A1_PAGER_BUTTON_CLASS =
-  'a1-secondary-cta inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-3 text-xs font-bold text-a1-cream'
+  'a1-outline-cta-light inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-3 text-xs font-bold'
 
 /** 0-based index of `activePageNo` clamped to a page list of `totalPages` entries. */
 export function clampPageIndex(activePageNo: number, totalPages: number): number {
@@ -76,7 +79,7 @@ export function BrochurePager({
       <span
         data-testid={testId ? `${testId}-page` : undefined}
         aria-label={t('common.pageOf', { page: currentPageNo, total: totalPages })}
-        className="min-w-9 px-1 text-center text-xs font-bold tabular-nums text-a1-cream-2"
+        className="min-w-9 px-1 text-center text-xs font-bold tabular-nums text-ink-2"
       >
         {t('common.pageRatio', { page: currentPageNo, total: totalPages })}
       </span>

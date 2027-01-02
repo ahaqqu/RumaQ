@@ -34,15 +34,10 @@ export const CATALOG_COPY = {
     campaignStoreRegion: 'Toko & wilayah',
     campaignZoomDialogTitle: 'Pratinjau Brosur Penuh',
     campaignNoOffersYet: 'Belum ada promo aktif yang ditampilkan untuk brosur ini.',
-    campaignArchivedNotice:
-      'Brosur ini tidak sedang aktif sehingga promonya tidak ditayangkan sebagai promo berlaku.',
     campaignBrochureUnavailable: 'Halaman brosur belum tersedia.',
     campaignAttributionFooter: (retailer: string) => `Sumber materi resmi: ${retailer}`,
     productCategoryLabel: 'Kategori',
     productActiveOffersCount: (count: number) => `${count} promo terverifikasi berlaku`,
-    productArchivedSummary: 'Produk ini tidak memiliki promo yang sedang aktif saat ini.',
-    productLastKnownEnd: (dateText: string) => `Berlaku terakhir hingga ${dateText}`,
-    productAddDisabledNonCurrent: 'Promo tidak aktif (tidak dapat ditambahkan ke Belanja)',
     productBrowseCurrentPromos: 'Lihat promo aktif lainnya',
     privacyAnalyticsHeading: 'Analitik Pihak Pertama yang Menjaga Privasi',
     privacyAnalyticsBody:
@@ -100,15 +95,10 @@ export const CATALOG_COPY = {
     campaignStoreRegion: 'Store & region',
     campaignZoomDialogTitle: 'Full Brochure View',
     campaignNoOffersYet: 'No active promos are currently displayed for this brochure.',
-    campaignArchivedNotice:
-      'This brochure is not currently active, so its promos are not shown as live promos.',
     campaignBrochureUnavailable: 'Brochure pages are not available yet.',
     campaignAttributionFooter: (retailer: string) => `Official source attribution: ${retailer}`,
     productCategoryLabel: 'Category',
     productActiveOffersCount: (count: number) => `${count} current verified promos`,
-    productArchivedSummary: 'This product has no currently active verified promos right now.',
-    productLastKnownEnd: (dateText: string) => `Last valid through ${dateText}`,
-    productAddDisabledNonCurrent: 'Promo inactive (cannot be added to Shopping)',
     productBrowseCurrentPromos: 'Browse current verified promos',
     privacyAnalyticsHeading: 'Privacy-Safe First-Party Analytics',
     privacyAnalyticsBody:

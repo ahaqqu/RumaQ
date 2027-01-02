@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { PUBLIC_SNAPSHOT_STORAGE_KEY } from './pwa/public-snapshot'
 import { CARD_MODE_STORAGE_KEY, setCardMode, useCardMode } from './card-mode'
+import { FULLSCREEN_COACH_STORAGE_KEY } from './coach-marks'
 import { GUEST_STORE_KEY } from './guest-contract'
 import { addGuestKeywordWatch, readGuestStore } from './guest-store'
 import {
@@ -88,6 +89,7 @@ describe('local device data clearing (#1249)', () => {
       PASAR_AREA_STORAGE_KEY,
       CARD_MODE_STORAGE_KEY,
       MEMBER_PREFERENCE_STORAGE_KEY,
+      FULLSCREEN_COACH_STORAGE_KEY,
       PWA_VISITS_STORAGE_KEY,
       PWA_INSTALL_DISMISSED_STORAGE_KEY,
       PUBLIC_SNAPSHOT_STORAGE_KEY,

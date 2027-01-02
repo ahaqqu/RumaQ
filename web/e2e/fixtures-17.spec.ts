@@ -214,15 +214,8 @@ test.describe('Deterministic fixtures truth & edge-state verification (20-key re
   test('11. expired: retains ended shopping item marked for recheck and excludes from subtotal', async ({
     page,
   }) => {
-    const expired = getCatalogFixture('expired').campaignDetail.campaign
     await gotoWithLocale(page, `/campaigns/${CAMPAIGN_ENDED_ID}?fixture=expired`, 'id')
-    await expect(
-      page.getByText(
-        copy('id', 'states.expired.banner', {
-          date: formatWibDate(expired.validUntilInclusive ?? expired.validUntil ?? '', 'id'),
-        })
-      )
-    ).toBeVisible()
+    await expect(page.getByText(copy('id', 'states.expired.heroArchive'))).toBeVisible()
 
     await gotoWithLocale(page, '/shopping?fixture=expired', 'id')
     await expect(

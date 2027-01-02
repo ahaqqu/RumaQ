@@ -23,6 +23,7 @@ import {
   OFFER_BUNDLE_MEMBER_ONLY,
   OFFER_BUNDLE_UNREACHABLE,
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
+  OFFER_ENDED_CAMPAIGN,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_LONG,
   OFFER_MEMBER_DUAL,
@@ -43,6 +44,7 @@ import {
   buildOffersDto,
   makeEvidence,
   makeOffer,
+  makeSampleTileDataUri,
   type PublicCampaignDetailDto,
   type PublicCampaignSummaryDto,
   type PublicCampaignsDto,
@@ -80,6 +82,7 @@ export {
   OFFER_BUNDLE_MEMBER_ONLY,
   OFFER_BUNDLE_UNREACHABLE,
   OFFER_EXACT_PACKSHOT_WITH_BBOX,
+  OFFER_ENDED_CAMPAIGN,
   OFFER_ILLUSTRATIVE_WITH_BBOX,
   OFFER_LONG,
   OFFER_MEMBER_DUAL,
@@ -433,6 +436,9 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
       })
 
     case 'expired':
+      // The ended campaign keeps its published products readable (server
+      // contract): the Products tab shows the offer muted, never an
+      // "inactive brochure" notice.
       return buildStandardSet({
         offers: [],
         campaigns: [CAMPAIGN_ENDED],
@@ -446,8 +452,8 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
               pageNo: 1,
             },
           ],
-          offers: [],
-          pageOfferCount: 0,
+          offers: [OFFER_ENDED_CAMPAIGN],
+          pageOfferCount: 1,
           pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
           meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
         },
@@ -477,8 +483,22 @@ export function getCatalogFixture(key: FixtureKey): CatalogFixtureSet {
               pageNo: 1,
             },
           ],
-          offers: [],
-          pageOfferCount: 0,
+          // Same contract as `expired`: the ended campaign's products stay visible.
+          offers: [
+            {
+              ...OFFER_ENDED_CAMPAIGN,
+              evidence: [
+                makeEvidence(
+                  'c4',
+                  true,
+                  [0.1, 0.25, 0.85, 0.55],
+                  makeSampleTileDataUri('C4 tile'),
+                  1
+                ),
+              ],
+            },
+          ],
+          pageOfferCount: 1,
           pageInfo: { hasMore: false, nextCursor: null, limit: 20 },
           meta: { asOf: AS_OF, nextTransitionAt: NEXT_TRANSITION_AT },
         },

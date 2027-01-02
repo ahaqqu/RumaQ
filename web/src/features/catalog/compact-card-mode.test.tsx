@@ -236,7 +236,9 @@ describe('compact product card mode (#1105)', () => {
 
   it('uses a single-column compact items grid on the campaign Products tab', async () => {
     window.localStorage.setItem(CARD_MODE_STORAGE_KEY, 'compact')
-    await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
+    await renderCatalogRoute(
+      `/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total&view=products`
+    )
 
     const productsTab = await screen.findByRole('tab', { name: 'Produk (4)' })
     const itemsPanel = document.getElementById(
@@ -254,7 +256,9 @@ describe('compact product card mode (#1105)', () => {
   })
 
   it('keeps the campaign detail two-column items grid in the default image mode', async () => {
-    await renderCatalogRoute(`/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total`)
+    await renderCatalogRoute(
+      `/campaigns/${FIXTURE_CAMPAIGN_CURRENT_ID}?fixture=partial-total&view=products`
+    )
     const productsTab = await screen.findByRole('tab', { name: 'Produk (4)' })
     const itemsPanel = document.getElementById(
       productsTab.getAttribute('aria-controls') ?? ''

@@ -5,6 +5,8 @@ Conventions for the RumaQ v2 frontend (`web/`): React 19, TypeScript, TanStack R
 ## Styling and design system
 
 - Follow [`docs/UX_DESIGN_SYSTEM.md`](UX_DESIGN_SYSTEM.md) for visual tokens, typography (`Fraunces` + `Plus Jakarta Sans`), card craft, Indonesian-first copy voice, and UX invariants.
+- **One statement per fact, one control per action** (UX invariant §1.9, owner refinement 2027-01-01): a page states each fact exactly once and renders each action exactly once. Before adding copy or a button, check the page for an existing instance of the same fact/action (status banner, date, count, disabled-state explanation, entry to the same view) and merge or remove instead of appending — no duplicate warnings, no repeated dates, no second button that opens the same view.
+- Buttons follow the §3.6 color contract: at most **one gold CTA per page** (`.a1-gold-cta`); every other action uses the quiet outline pair (`.a1-outline-cta` on dark surfaces, `.a1-outline-cta-light` on porcelain) or `.a1-secondary-cta`/`.a1-card-add` where that contract assigns them; only selected/active states turn berry.
 - Use Tailwind v4 utility classes and the semantic tokens in `web/src/styles/tokens.css`.
 - Public routes use the **A1 "Roast & Ember"** dark espresso/berry/gold palette (`.a1-page-outer` / `.a1-canvas`). Only `/admin*` remains on the light editorial tokens.
 - Render `Rp` smaller than the digits with `font-variant-numeric: tabular-nums`.

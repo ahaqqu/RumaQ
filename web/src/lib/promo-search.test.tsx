@@ -308,7 +308,9 @@ describe('Campaign detail overlay search validation (#1350 A5)', () => {
   })
 
   it('rejects fullscreen/popup outside their valid combinations', () => {
-    expect(validateCampaignDetailSearch({ fullscreen: 1 }).fullscreen).toBeUndefined()
+    // Absence is the brochure view (owner refinement 2027-01-02), so a bare
+    // fullscreen=1 stays valid; only the product-list views reject it.
+    expect(validateCampaignDetailSearch({ fullscreen: 1 }).fullscreen).toBe(1)
     expect(
       validateCampaignDetailSearch({ view: 'items', fullscreen: 1 }).fullscreen
     ).toBeUndefined()

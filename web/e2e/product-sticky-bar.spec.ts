@@ -69,8 +69,9 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
 
     // A1 porcelain sticky bar on the dark product detail stage (owner refinement
     // 2026-12-29): panel surface with a gold hairline, berry-deep price consistent
-    // with the product card, and a gold action CTA by default (berry selected
-    // state with white content after adding).
+    // with the product card, and the quiet porcelain outline add by default
+    // (owner refinement 2027-01-01: the product page carries no gold; the
+    // selected state still turns berry with white content after adding).
     const theme = await page.evaluate(() => {
       const bar = document.querySelector<HTMLElement>('[data-testid="product-sticky-bar"]')
       const price = bar?.querySelector('span.sr-only')?.parentElement ?? null
@@ -93,8 +94,8 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     expect(theme.barClass).toContain('a1-panel')
     expect(theme.barClass).not.toContain('bg-a1-espresso/95')
     expect(theme.barBackground).toBe('rgb(250, 242, 229)')
-    expect(theme.buttonClass).toContain('a1-gold-cta')
-    expect(theme.buttonClass).not.toContain('a1-berry-cta')
+    expect(theme.buttonClass).toContain('a1-outline-cta-light')
+    expect(theme.buttonClass).not.toContain('a1-gold-cta')
     expect(theme.barBorderTop).toMatch(/^rgba\(245, 166, 23, /)
     // --berry-deep (#980942): high-contrast berry ink on porcelain.
     expect(theme.priceColor).toBe('rgb(152, 9, 66)')
@@ -214,9 +215,11 @@ test.describe('Product-detail sticky add bar (#1085)', () => {
     await page.setViewportSize({ width: 390, height: 640 })
     await gotoWithLocale(page, `/products/${PRODUCT_SANIA_ID}?fixture=expired`, 'id')
 
+    // Owner refinement 2027-01-02: an offerless product drops the Belanja
+    // button instead of disabling it — the banner explains why.
     await expect(
       page.getByRole('button', { name: copy('id', 'truth.addToShoppingShort') })
-    ).toBeDisabled()
+    ).toHaveCount(0)
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     await expect(page.getByTestId('product-sticky-bar')).toHaveCount(0)
   })

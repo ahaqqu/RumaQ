@@ -43,7 +43,6 @@ import {
   formatProductBrandName,
   formatProductDescriptor,
   formatProductTitle,
-  formatWibDate,
   formatWibDateRange,
 } from '../../lib/truth-formatters'
 import { formatCategorySlugLabel, getCatalogCopy } from './catalog-copy'
@@ -404,11 +403,13 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       decidedAt: null,
     } satisfies PublicOfferDto)
 
-  // Belanja and Favorit share one 50/50 row and the same 48px button format;
-  // both default to the gold action CTA and switch to berry when selected.
+  // Belanja and Favorit share one 50/50 row and the same 48px button format.
+  // Owner refinement 2027-01-01: this page carries no gold — every default
+  // action is a quiet outline (porcelain twin inside panels, white ghost on
+  // the dark canvas) and only a selected state turns berry.
   const actionButtonClass =
     'inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold'
-  const watchButton = (
+  const renderWatchButton = (defaultClass: string) => (
     <button
       type="button"
       onClick={() => void personal.toggleProductWatch(watchTargetOffer)}
@@ -419,7 +420,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
         actionButtonClass,
         watched
           ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
-          : 'a1-gold-cta text-a1-espresso'
+          : defaultClass
       )}
     >
       <Heart className={cn('h-4 w-4 shrink-0', watched && 'fill-current')} aria-hidden="true" />
@@ -547,44 +548,28 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
       {/* Direct-Link Temporal / Verification Banners */}
       {status === 'expired' ? (
-        <StatusBanner status="expired" date={lastKnownValidUntilInclusive} />
+        <StatusBanner status="expired" date={lastKnownValidUntilInclusive} className="mt-3" />
       ) : null}
-      {status === 'withdrawn' ? <StatusBanner status="withdrawn" /> : null}
-      {isStaleFixture ? <StatusBanner status="stale" checkedAt={lastCheckedAt} /> : null}
+      {status === 'withdrawn' ? <StatusBanner status="withdrawn" className="mt-3" /> : null}
+      {isStaleFixture ? (
+        <StatusBanner status="stale" checkedAt={lastCheckedAt} className="mt-3" />
+      ) : null}
 
-      {/* Archived products keep the prior-offer summary; current products show one price block. */}
+      {/* Archived products keep the prior-offer actions; current products show one price
+          block. Owner refinement 2027-01-02: the "Ringkasan Promo Sebelumnya" card is
+          retired — its only facts (inactive status, end date, add-disabled note) all
+          duplicated the banner above, so an offerless product shows just its actions
+          directly under that banner, in the same outline style as an active product.
+          The Belanja button is removed rather than disabled: with no live offer there
+          is nothing to add, and the banner already explains why. The public detail
+          payload carries no archived offer list, so there is no further summary. */}
       {currentOffers.length === 0 ? (
-        <section aria-labelledby="product-offers-heading" className="mt-4 space-y-4">
-          <h2 id="product-offers-heading" className="font-display text-xl font-bold text-a1-cream">
-            {t('product.historicalSectionTitle')}
-          </h2>
-          <div className="a1-panel space-y-4 rounded-2xl p-5 text-ink">
-            <p className="text-sm font-semibold text-ink">{copy.productArchivedSummary}</p>
-            {lastKnownValidUntilInclusive ? (
-              <p className="text-xs font-semibold text-ink-2">
-                {copy.productLastKnownEnd(formatWibDate(lastKnownValidUntilInclusive, locale))}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                disabled
-                className={cn(
-                  actionButtonClass,
-                  'cursor-not-allowed border border-line-control bg-surface text-ink-3 opacity-60'
-                )}
-              >
-                <ShoppingBasket className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{t('truth.addToShoppingShort')}</span>
-              </button>
-              {watchButton}
-              <Link to="/promos" className={cn(actionButtonClass, 'a1-gold-cta text-a1-espresso')}>
-                {copy.productBrowseCurrentPromos}
-              </Link>
-            </div>
-            <p className="text-xs text-ink-3">{copy.productAddDisabledNonCurrent}</p>
-          </div>
-        </section>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {renderWatchButton('a1-outline-cta-light')}
+          <Link to="/promos" className={cn(actionButtonClass, 'a1-outline-cta-light')}>
+            {copy.productBrowseCurrentPromos}
+          </Link>
+        </div>
       ) : selectedOffer ? (
         <>
           <div ref={sentinelRef} aria-hidden="true" className="h-0" />
@@ -673,7 +658,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 actionButtonClass,
                 selectedInShopping
                   ? 'a1-berry-cta a1-berry-cta-active border-a1-wash-on-dark-strong text-white'
-                  : 'a1-gold-cta text-a1-espresso'
+                  : 'a1-outline-cta-light'
               )}
             >
               {selectedInShopping ? (
@@ -685,11 +670,8 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 {selectedInShopping ? t('truth.inShopping') : t('truth.addToShoppingShort')}
               </span>
             </button>
-            {watchButton}
+            {renderWatchButton('a1-outline-cta-light')}
           </div>
-          {isNonCurrent ? (
-            <p className="mt-1.5 text-xs text-a1-muted">{copy.productAddDisabledNonCurrent}</p>
-          ) : null}
           {canChooseShoppingList && !isNonCurrent ? (
             <div className="mt-2 space-y-1.5">
               <button
@@ -952,7 +934,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
                 'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold',
                 selectedInShopping
                   ? 'a1-berry-cta a1-berry-cta-active text-white'
-                  : 'a1-gold-cta text-a1-espresso'
+                  : 'a1-outline-cta-light'
               )}
             >
               {selectedInShopping ? (

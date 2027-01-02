@@ -36,7 +36,7 @@ const SAMPLE_SVG_DATA_URI =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 440"><rect width="320" height="440" fill="#FAF6F0"/><rect x="16" y="16" width="288" height="72" rx="12" fill="#211C19"/><text x="32" y="58" fill="#FAF6F0" font-family="sans-serif" font-size="22" font-weight="700">Superindo Promo</text><rect x="24" y="112" width="272" height="140" rx="12" fill="#FFFFFF" stroke="#DFD3C3"/><text x="40" y="156" fill="#211C19" font-family="sans-serif" font-size="18" font-weight="700">Sania Minyak Goreng 2L</text><text x="40" y="206" fill="#980942" font-family="sans-serif" font-size="28" font-weight="800">Rp 34.900</text></svg>'
   )
 
-function makeSampleTileDataUri(label: string): string {
+export function makeSampleTileDataUri(label: string): string {
   return (
     'data:image/svg+xml;utf8,' +
     encodeURIComponent(
@@ -113,6 +113,27 @@ export const OFFER_SANIA = makeOffer({
   offerId: '01930000-0000-7000-8000-000000001001',
   productId: '01930000-0000-7000-8000-000000002001',
   quantityLimit: 2,
+})
+
+/**
+ * A published offer of the ended campaign. The public contract keeps offers
+ * readable for ended campaigns (only withdrawn ones are skipped), so the
+ * fixture's ended brochure carries its product list like the real API does.
+ * Same product as OFFER_SANIA: its product page is the expired-archive view.
+ */
+export const OFFER_ENDED_CAMPAIGN = makeOffer({
+  offerId: '01930000-0000-7000-8000-000000001021',
+  productId: '01930000-0000-7000-8000-000000002001',
+  product: OFFER_SANIA.product,
+  campaignId: FIXTURE_CAMPAIGN_ENDED_ID,
+  campaignRevisionId: FIXTURE_CAMPAIGN_ENDED_ID,
+  campaignTitle: 'Katalog Superindo Periode Lalu',
+  validFrom: '2026-11-21',
+  validUntil: '2026-11-29',
+  validUntilInclusive: '2026-11-28',
+  evidence: [
+    makeEvidence('c3', true, [0.1, 0.25, 0.85, 0.55], makeSampleTileDataUri('C3 tile'), 1),
+  ],
 })
 
 /** PWP preview fixture: 94.900 promo price gated by 120.000 minimum spend (Maks 14). */
@@ -517,7 +538,8 @@ export const CAMPAIGN_ENDED: PublicCampaignSummaryDto = {
   validUntil: '2026-11-29',
   validUntilInclusive: '2026-11-28',
   status: 'ended',
-  verifiedOfferCount: 0,
+  // Non-current campaigns count every non-withdrawn published offer (server contract).
+  verifiedOfferCount: 1,
 }
 
 export const CAMPAIGN_SBY: PublicCampaignSummaryDto = {

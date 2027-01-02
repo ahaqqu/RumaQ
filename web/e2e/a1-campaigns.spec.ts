@@ -469,7 +469,6 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
       page,
     }) => {
       const campaignsTitle = locale === 'id' ? 'Brosur' : 'Brochures'
-      const expandBrochure = locale === 'id' ? /Perbesar brosur/i : /Expand brochure/i
 
       for (const width of [320, 390] as const) {
         await page.setViewportSize({ width, height: 844 })
@@ -551,8 +550,12 @@ test.describe('A1 brochure cards, campaign detail & product detail (#1161, #1163
         const detailHeader = page.locator('main h1').first().locator('xpath=ancestor::header[1]')
         await expect(detailHeader).toHaveClass(/a1-hero/)
         const viewer = page.getByRole('region', { name: /Brosur asli|Original brochure/i })
-        await expect(viewer).toHaveClass(/a1-panel-dark/)
-        await page.getByRole('button', { name: expandBrochure }).click()
+        // Porcelain brochure section (owner refinement 2027-01-01).
+        await expect(viewer).toHaveClass(/a1-panel/)
+        await expect(viewer).not.toHaveClass(/a1-panel-dark/)
+        // The fullscreen entry moved beside share; the toolbar button was retired
+        // (owner refinement 2027-01-02).
+        await page.getByTestId('campaign-open-fullscreen').click()
         const zoomDialog = page.getByRole('dialog')
         await expect(zoomDialog).toBeVisible()
         await expect(zoomDialog).toHaveAttribute('data-testid', 'brochure-fullscreen')
