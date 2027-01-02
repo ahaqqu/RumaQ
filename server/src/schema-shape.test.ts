@@ -550,11 +550,16 @@ describePg('the schema-shape catalog lint', () => {
     }
   })
 
-  test('Phase 4, Phase 9, and Indomaret A1 seeds install Superindo, Hijrahfood Meatshop, and Indomaret (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
+  test('Phase 4, Phase 9, Indomaret A1, and Alfamart B2 seeds install Alfamart, Hijrahfood Meatshop, Indomaret, and Superindo (manual_only, hidden, uncertified), unique store_code index, and are idempotent', async () => {
     const d = db()
     const retailers = await d.app`
       select id, slug, name from app.retailers order by slug`
     expect([...retailers]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000004',
+        slug: 'alfamart',
+        name: 'Alfamart',
+      },
       {
         id: '01930000-0000-7000-8000-000000000002',
         slug: 'hijrah-meatshop',
@@ -588,6 +593,12 @@ describePg('the schema-shape catalog lint', () => {
         name: 'Jabodetabek-Palembang',
       },
       {
+        id: '01930000-0000-7000-8000-000000000104',
+        retailer_id: '01930000-0000-7000-8000-000000000004',
+        code: 'jawa',
+        name: 'Pulau Jawa',
+      },
+      {
         id: '01930000-0000-7000-8000-000000000103',
         retailer_id: '01930000-0000-7000-8000-000000000003',
         code: 'jawa-bali-lombok',
@@ -600,6 +611,17 @@ describePg('the schema-shape catalog lint', () => {
              run_mode::text as run_mode, public_visibility, certification_state
       from app.store_sources order by store_code`
     expect([...sources]).toEqual([
+      {
+        id: '01930000-0000-7000-8000-000000000204',
+        retailer_id: '01930000-0000-7000-8000-000000000004',
+        region_id: '01930000-0000-7000-8000-000000000104',
+        store_code: 'alfamart-jawa',
+        name: 'Alfamart (Pulau Jawa)',
+        plugin_slug: 'instagram-promo',
+        run_mode: 'manual_only',
+        public_visibility: 'hidden',
+        certification_state: 'uncertified',
+      },
       {
         id: '01930000-0000-7000-8000-000000000202',
         retailer_id: '01930000-0000-7000-8000-000000000002',
@@ -644,7 +666,7 @@ describePg('the schema-shape catalog lint', () => {
     expect(indexes.length).toBe(1)
     expect((indexes[0] as { indexdef: string }).indexdef).toContain('UNIQUE INDEX')
 
-    // Re-running all seed statements (including the actual P9-1 and Indomaret A1 migration SQL) is a clean no-op.
+    // Re-running all seed statements (including the actual P9-1, Indomaret A1, and Alfamart B2 migration SQL) is a clean no-op.
     await d.migrator.unsafe(`
       insert into app.retailers (id, slug, name)
       values ('01930000-0000-7000-8000-000000000001'::uuid, 'superindo', 'Superindo')
@@ -687,12 +709,17 @@ describePg('the schema-shape catalog lint', () => {
       'utf8'
     )
     await d.migrator.unsafe(indomaretMigrationSql)
+    const alfamartMigrationSql = readFileSync(
+      resolve(import.meta.dir, '../migrations/20270102002401_alfamart_jawa_source.sql'),
+      'utf8'
+    )
+    await d.migrator.unsafe(alfamartMigrationSql)
     const [counts] = await d.app`
       select
         (select count(*)::int from app.retailers) as retailers,
         (select count(*)::int from app.retailer_regions) as regions,
         (select count(*)::int from app.store_sources) as sources`
-    expect(counts).toEqual({ retailers: 3, regions: 3, sources: 3 })
+    expect(counts).toEqual({ retailers: 4, regions: 4, sources: 4 })
   })
 
   test('Phase 5 sealed taxonomy v0.4 matches canonical SHA-256 across all 49 buckets', async () => {
